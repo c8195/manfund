@@ -83,3 +83,10 @@ function checkInventory({ observedUtc, versions, support, runtime }, text) {
     assert.ok(lines.has(tool + '=' + versions[tool]), 'missing observation for ' + tool);
   }
 }
+
+test('B01.2 requires both an LTS designation and the exact project pin', async () => {
+  const { checkLts } = await import('./check-lts.mjs');
+  assert.throws(() => checkLts('1.2.3', '1.2.3', undefined), /LTS required/);
+  assert.throws(() => checkLts('1.2.3', '1.2.4', 'Example'), /pin mismatch/);
+  assert.doesNotThrow(() => checkLts('1.2.3', '1.2.3', 'Example'));
+});
