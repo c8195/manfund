@@ -7,10 +7,14 @@
     "pnpm": "12.30.1"
   },
   "scripts": {
-    "test:integration": "node --test db/migration.integration.mjs",
+    "test:pool": "node --test db/pool.integration.mjs",
+    "test:integration": "node --test db/migration.integration.mjs db/pool.integration.mjs",
     "client:generate": "node tools/generate-health-client.mjs",
     "client:check": "node tools/generate-health-client.mjs --check && tsc --noEmit --strict --target es2022 --module esnext --allowImportingTsExtensions tools/health-client.types.ts && node --test tools/health-client.test.mjs",
     "contract:check": "node --test tools/health-contract.test.mjs",
     "check:tools": "node --test tools/check-toolchain.test.mjs"
+  },
+  "devDependencies": {
+    "pg": "8.23.1"
   }
 }
