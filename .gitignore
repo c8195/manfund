@@ -1,3 +1,7 @@
 node_modules/
 .env
 .env.local
+apps/*/dist/
+apps/web/.next/
+*.tsbuildinfo
+apps/web/.generated/

@@ -28,8 +28,8 @@ async function isReady(probe) {
   }
 }
 
-export function start(probe = () => false) {
-  return createServer(async (req, res) => {
+export function healthHandler(probe = () => false) {
+  return async (req, res) => {
     const [path, query] = req.url.split('?', 2);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -57,7 +57,11 @@ export function start(probe = () => false) {
       <h2>${title}</h2><p>${ok ? up : down}</p>
       <nav><a href="?lang=en">English</a> · <a href="?lang=te">తెలుగు</a> · <a href="?lang=hi">हिन्दी</a></nav>
       </main></html>`);
-  }).listen(0, '127.0.0.1');
+  };
+}
+
+export function start(probe) {
+  return createServer(healthHandler(probe)).listen(0, '127.0.0.1');
 }
 
 export function startWithPostgres(pool) {

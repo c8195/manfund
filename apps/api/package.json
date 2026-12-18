@@ -1,0 +1,19 @@
+{
+  "scripts": {
+    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.json"
+  },
+  "private": true,
+  "name": "@manfund/api",
+  "dependencies": {
+    "@nestjs/common": "11.2.12",
+    "rxjs": "7.8.2",
+    "@nestjs/core": "11.2.12",
+    "reflect-metadata": "0.2.2",
+    "@nestjs/platform-express": "11.2.12"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "22.20.7"
+  }
+}
