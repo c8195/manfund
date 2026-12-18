@@ -1,8 +1,17 @@
 # Session handoff
-Stage — planning baseline only. No product build, commit, tests, deployment or live approvals established here.
-Next — B01.1. Inspect the intended working folder and Git status. Preserve existing work. Verify the tracker and establish the first local test.
-Read — MASTER.md start, first three changes, scope decisions and MF-179, MF-180.
-Last tested revision — none. Active change — none. Test result — NOT RUN.
-Blockers — live identity provider, retention, confidential client support, human review and cost. Synthetic local work can proceed on user instruction.
-Replace this checkpoint after every slice with UTC timestamp, branch, HEAD, last tested code revision, dirty files, active ticket, completed work, commands and results, evidence, failed assumptions, blockers and next exact action. Keep history in developer notes and Git.
-Active B01.1 on main at a7f0f96. Next run node --test tools/check-tracker.test.mjs for duplicate MF IDs. Scope tools/check-tracker*.mjs, tracker, tests, reuse and continuity notes.
+
+2026-12-18T18:34:45Z · main · B01 IN_PROGRESS · B01.1 complete · no active edit.
+HEAD at test time and last tested code revision 752466ca65178a01c534825e511134a89ed84aa5.
+The subsequent checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
+Existing untracked references to preserve are CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
+The folder initially lacked Git history. Local planning baseline a7f0f96. MANIFEST.json covers the seed only.
+
+AT-B01.1 PASS · node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs
+20/20 passed and both CSVs validated. node --test passed 20/20. See DEVELOPER_NOTES.md#b011.
+Broader AT-B01 and MF-169/179/180 NOT RUN. No product or live approval.
+Before resuming run git status --short --branch, git log -3 --oneline, git diff, git diff --cached and git diff 752466c..HEAD.
+Rerun the focused check above. Never replace local progress with the seed.
+
+Next B01.2 only · Read MASTER.md B01.2, then run git --version, node --version and pnpm --version.
+Resolve competing tool versions and verify container eligibility before pinning. Existing PostgreSQL occupies 5432.
+Live identity, retention, confidential client support, human review and cost decisions remain open. Keep live operations off.

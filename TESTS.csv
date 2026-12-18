@@ -1,5 +1,6 @@
 ﻿id,parent,test,result,command,revision,evidence,reviewer
 AT-B01,B01,"A fresh session locates one next task. The checker rejects duplicate IDs, false passes and unknown dependencies. No paid services.",NOT RUN,,,,
+AT-B01.1,B01,Validate tracker IDs and links and require complete PASS records on synthetic fixtures and repository CSVs.,PASS,node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs,752466ca65178a01c534825e511134a89ed84aa5,DEVELOPER_NOTES.md#b011,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
 AT-B04,B04,"A newcomer qualifies with one clean item while another is held. Validate assignment, deletion and cross-project denials.",NOT RUN,,,,
