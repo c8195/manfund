@@ -227,3 +227,31 @@ Inspected unchanged lockfile with empty importer. No generated client or migrati
 AT-B02 NOT RUN. B01 tool approval and isolated runtime remain unresolved. Official templates,
 scoped database, migrations, fixture seed, contract generation and CI remain pending.
 Reverse by reverting the checkpoint then 9e07025 after preserving subsequent edits.
+
+## B02.1 OpenAPI
+
+2026-12-18T19:10:16Z · main · Engineering · Founder review pending
+AT-B02.1-OPENAPI PASS at 9a603eed7743b385d629e97dd0aec0ff9818a7d7.
+ADR-006. Chose OpenAPI 3.0.3 JSON with relative paths and stable operation IDs.
+openapi/health.json documents the existing unauthenticated GET operations only.
+GET /api/v1/health/live returns 200 live. GET /api/v1/health/ready returns 200 ready
+or 503 unavailable. All responses require Cache-Control no-store and exactly one
+status field. No route, runtime, schema, database or client changes.
+
+RED · node --test tools/health-contract.test.mjs failed 4/4 before the contract existed.
+GREEN · same command passed 4/4. pnpm contract:check passed 4/4 on committed code.
+Tests start disposable loopback handlers and inject synthetic probes including a thrown error.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm contract:check
+node --test tools/health.test.mjs
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+git diff --cached --check
+```
+
+PASS · health 5/5, offline frozen install, toolchain 8/8, tracker 20/20, CSV validation,
+full suite 37/37. Inspected JSON, package script and unchanged lockfile.
+Independent OpenAPI validation and client generation NOT RUN. R21 remains unpinned.
+No external services or credentials. B01 integration prerequisites remain blocked.
+Revert the documentation checkpoint then 9a603ee after preserving subsequent edits.

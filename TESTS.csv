@@ -8,6 +8,7 @@ AT-B01.2-LTS,B01,Running Node matches pin and reports LTS.,FAIL,node tools/check
 AT-B01.2-CANDIDATE,B01,Disposable export with temporary 24.22.3 pin and synthetic inventory only.,PASS,node tools/check-lts.mjs && node --test,4091b603ea29681a5368004f48ea141c1427fe6e,DEVELOPER_NOTES.md#b012-candidate-trial,
 AT-B01.2,B01,Confirm current support and container eligibility or isolated database fallback.,BLOCKED,,56b3a151ceb0a8c92f5f4468fa9610b389b5680e,docs/compatibility.md,
 AT-B02.1-HEALTH,B02,Loopback synthetic health probes cover failure and recovery with safe translated output.,PASS,node --test tools/health.test.mjs,9e07025ab3b5e99ec5f96a21f81b95168e213ed9,DEVELOPER_NOTES.md#b021-health,
+AT-B02.1-OPENAPI,B02,Public GET health responses match OpenAPI including closed JSON bodies and cache policy on failure.,PASS,pnpm contract:check,9a603eed7743b385d629e97dd0aec0ff9818a7d7,DEVELOPER_NOTES.md#b021-openapi,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
 AT-B04,B04,"A newcomer qualifies with one clean item while another is held. Validate assignment, deletion and cross-project denials.",NOT RUN,,,,
