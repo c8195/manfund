@@ -1,0 +1,45 @@
+B01.2 local observation on Windows 10 Pro 10.0.19045
+observedUtc=2026-12-18T18:48:08Z
+git=2.50.1.windows.1
+node=26.5.0
+corepack=0.37.0
+pnpm=12.30.1
+dockerDesktop=4.103.0.249122
+dockerCli=29.9.3
+compose=5.8.1
+psql=19.0
+postgres=19.0
+python=3.14.0
+
+Normalized local outputs above omit CLI prefixes. Docker CLI build 5457199.
+Node reported "no LTS label". PostgreSQL binaries were invoked by full path.
+psql PATH matches 0. postgresql-x64-19 Running. TCP 5432 occupied.
+TCP 5433, 3000 and 3001 had no listeners. Free disk on C 278297116672 bytes.
+Free RAM 8515892 KiB of 14598192 KiB visible.
+Docker Desktop, com.docker.backend, com.docker.build and docker-agent observed.
+Three matching pipes found (docker_engine, dockerDesktopLinuxEngine, docker_engine_linux).
+BLOCKED upstream support, advisory review, engine eligibility, database isolation and CI parity.
+No daemon or database queries. No credentials. No network verification.
+
+PowerShell commands
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+Get-Date -AsUTC -Format o
+git --version
+node --version
+node -p "process.release.lts || 'no LTS label'"
+corepack --version
+pnpm --version
+docker --version
+docker compose version
+Get-Command psql -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count
+& 'C:\Program Files\PostgreSQL\19\bin\psql.exe' --version
+& 'C:\Program Files\PostgreSQL\19\bin\postgres.exe' --version
+python --version
+Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,FreePhysicalMemory,TotalVisibleMemorySize
+(Get-PSDrive C).Free
+Get-NetTCPConnection -State Listen | Sort-Object LocalPort -Unique | ForEach-Object LocalPort
+Get-Service postgresql* | Format-List Name,Status
+[IO.Directory]::GetFiles('\\.\pipe\') | Where-Object {$_ -match 'docker_engine|dockerDesktopLinuxEngine'} | Measure-Object | Select-Object -ExpandProperty Count
+[IO.Directory]::GetFiles('\\.\pipe\') | Where-Object {$_ -match 'docker_engine|dockerDesktopLinuxEngine'}
+Get-Process '*docker*' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -Unique
+(Get-Item "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe").VersionInfo.ProductVersion
