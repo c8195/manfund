@@ -201,3 +201,29 @@ pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tool
 
 Next verify standalone distribution and dated support evidence before repinning.
 Workspace regression with default PATH and the same offline settings and command chain passed 8/8 focused, 20/20 tracker, CSV validation and 28/28 overall. node tools/check-lts.mjs still exits 1 on 26.5.0.
+
+## B02.1 health
+
+2026-12-18T19:04:52Z · main · Engineering · Founder review pending
+No B01.3 found. User requested B02 next. B01 remains BLOCKED. Only a reversible offline
+prototype at 9e07025ab3b5e99ec5f96a21f81b95168e213ed9 was tested. No template approval implied.
+
+AT-B02.1-HEALTH · node --test tools/health.test.mjs
+RED 5/5 failed with an empty HTTP handler. GREEN 5/5 passed including on the committed code.
+GET /api/v1/health/live returns 200 independently. GET /api/v1/health/ready returns 200 only
+on explicit success and 503 on absent, failed or stalled probes. One-second deadline.
+Tests exercise recovery, rejected writes, hidden debug routes and sanitized English,
+Telugu and Hindi status output. No real service, secrets or database. No schema changes.
+Run node tools/health.mjs for an ephemeral loopback URL. Stop with Ctrl+C.
+The standalone process deliberately reports unavailable without a database adapter.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+```
+
+PASS frozen install, 8 tool checks, 20 tracker checks, CSV validation and 33/33 total.
+Inspected unchanged lockfile with empty importer. No generated client or migrations.
+AT-B02 NOT RUN. B01 tool approval and isolated runtime remain unresolved. Official templates,
+scoped database, migrations, fixture seed, contract generation and CI remain pending.
+Reverse by reverting the checkpoint then 9e07025 after preserving subsequent edits.
