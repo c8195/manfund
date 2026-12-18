@@ -1,0 +1,58 @@
+{
+  "TEAM.txt": {
+    "bytes": 105875,
+    "sha256": "fe9caf68f2176e52e2eb7fc4b46e80910ac0e4f5e7f5380a0be70db5aef45cf7"
+  },
+  "EARLIER.md": {
+    "bytes": 110636,
+    "sha256": "2adbd3ccf9d4273b57aaab900f3629f675b5b235113fc9df59c322290b5a2275"
+  },
+  "Model.mmd": {
+    "bytes": 1347,
+    "sha256": "f8bb826cd7dd0ea42a274c97405f51f6c4e1ca54ed9b6b997e0deb70e294c015"
+  },
+  "SOURCES.csv": {
+    "bytes": 10284,
+    "sha256": "b972acd17aec161b54396cf19a08f5a51eec7be68bae0e07059552c0031dfe70"
+  },
+  "AGENTS.md": {
+    "bytes": 1085,
+    "sha256": "0720acc4feacca65299c3c20a8311a33cc77fcd020fb74263cde2b87b839bf15"
+  },
+  "SESSION_HANDOFF.md": {
+    "bytes": 868,
+    "sha256": "4f4e75002f12a27bd3af2b27b60820763633e62105a934a8a6804b0e1908c528"
+  },
+  "DEVELOPER_NOTES.md": {
+    "bytes": 556,
+    "sha256": "5a59fcd2a10657808c6c8d24296622a684df47d8c3fadb60855f4b5907ed5ef3"
+  },
+  "CHECKLISTS.md": {
+    "bytes": 2550,
+    "sha256": "c11f2134f195886b21877558493865b8f3ab8916aa95d5eb15f7c71218b57982"
+  },
+  "DECISIONS.md": {
+    "bytes": 5706,
+    "sha256": "e593ffae990b21195483a4c2be1c2d3c16377bb99e20b19d6047fe1eaf22f363"
+  },
+  "REUSE.csv": {
+    "bytes": 25957,
+    "sha256": "5d868df1220860c9a0155ce7c06ff3caab9091e1c254f1cc15191ba1e69484c9"
+  },
+  "FEATURE_TRACKER.csv": {
+    "bytes": 54072,
+    "sha256": "58b9f5777a982bf25a288d2079c1a09555f69da39324ebe4f398163cd3f10bc5"
+  },
+  "TESTS.csv": {
+    "bytes": 35909,
+    "sha256": "cca5c77a432609a666e5a0cbd06aa6a96c1591be59b46e0375c5211b48a60999"
+  },
+  "CROSSWALK.csv": {
+    "bytes": 373357,
+    "sha256": "14d1b43178a40170047d4d2690a9c4833ebaaa21a254da475cc5132eb1ea3bbb"
+  },
+  "MASTER.md": {
+    "bytes": 377276,
+    "sha256": "d1307aa5968de0670fe8c96d4464737f8c56b48b3ecf26bafd2854b90fd35fd9"
+  }
+}

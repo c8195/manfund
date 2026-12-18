@@ -1,0 +1,41 @@
+# What changes after the comparison
+**Build the verified hire first.** The earlier report defines when the product has delivered value. The team blueprint supplies stable IDs, operational discipline and a broader roadmap. Combining them requires moving several Vault and trust tasks ahead of social features, Android and resource listings.
+| Decision | Earlier report and team delta | Working resolution |
+|---|---|---|
+| Pilot | Earlier 50–100 people across 5–10 productions. Team 200–300 registrations and 10–30 users at once. | Invite the smaller cohort. Use 300 synthetic accounts for capacity. Hyderabad and age 18+ are team pilot proposals, with an all-format, all-department model. |
+| Outcome | Earlier 60% verified hiring. Team 30 listings, 10 applications and 5 outcomes. | Keep the 60% rule. Display team counts as secondary demo targets. A collaboration counts as a verified hire only after all eight steps. |
+| Enrollment | Team step-up phone and risk-based identity. Earlier verified email and phone. | Require both contacts at registration. Keep three application proof routes, higher assurance for publication and offer, and later risk-triggered renewal. |
+| Hiring | Team phases place some offers and onboarding before workspace controls. | Advertise without a Vault. Verify the project first. Require a ready Vault before issue. Accept terms outside it, then open restricted onboarding. |
+| Protection | Team Vault Lite covers access, marking and audit. Earlier requires lockdown for confidential operations. | Lite limits optional functions. Confidential material still requires approved client proof. A separate assessment room never confers membership. |
+| Technology | Earlier Django and HTMX. Team Next.js and NestJS. | Recommend the team TypeScript stack with a PostgreSQL core. Retain Python as a fallback only if a measured spike changes the decision. |
+| Devices | Team Android in six months. Earlier mobile and desktop web. | Deliver routine onboarding on both web form factors. Test actual phones. Start Flutter only after the web release gates hold. |
+| Credits | Team badges and completed credits. Founder deferred credits. | Save work and assignment receipts. Leave badges, public credits, points, rewards and their economics deferred pending policy. |
+| Time and money | Team 24-week ambition. Earlier observation period undecided and ₹0 target. | Use exit criteria over dates. No paid commitment. The pilot measurement window remains open. |
+
+# Decision register
+These are working recommendations. T464 reports general planning approval with a numbering error. No named license, security, identity or budget clearance follows from that note. Record a changed decision with author, date, evidence and affected tests.
+| ID | Team proposal | Recommended disposition |
+|---|---|---|
+| ADR-001 | Creative-professional-first, film-fan mini-surface later | Keep creator hiring first. Delay fan features until moderation capacity is measured. |
+| ADR-002 | One identity and multi-role persona memberships | One account, scoped roles. Never infer privileges from the selected persona. |
+| ADR-003 | Modular monolith, not microservices | Adopt one application boundary. Split processes for isolated work. |
+| ADR-004 | NestJS/TypeScript with hexagonal module interiors | Trial a typed API. Change only after comparing operational cost and test coverage. |
+| ADR-005 | PostgreSQL/Prisma and migrations | Make SQL review part of acceptance, including policies and partial indexes. |
+| ADR-006 | REST + OpenAPI and generated clients | Use /api/v1 and generate clients. The identity-provider reference at T464 belongs to ADR-008. |
+| ADR-007 | Next.js web and Flutter Android | Deliver responsive web first. Native Android is conditional on parity and support. |
+| ADR-008 | OIDC provider adapter, external identity source | Keep the vendor open. Compare Keycloak, ZITADEL and SuperTokens against common cases. |
+| ADR-009 | Postgres full-text search initially | Test public-only search and multilingual aliases before running another index. |
+| ADR-010 | R2/S3-compatible private storage via adapter | Use private storage through a port. No public signed links to confidential originals. |
+| ADR-011 | Studio Vault Lite in six months | Keep all eight steps and confidential-client checks. Cut optional boards and reports. |
+| ADR-012 | No client custody / escrow / investment in beta | Exclude runtime finance, escrow and investment code from this pilot. |
+| ADR-013 | Risk-based verification, not blanket KYC | Retain mandatory contact and high-assurance gates. Risk controls decide repeat checks. |
+| ADR-014 | Age 18+ beta | Use adult invitations for the proposed pilot and review age assurance before real intake. |
+| ADR-015 | Invite-only 200–300 registered beta | Reserve 300 as synthetic capacity, then review expansion after the 50–100 pilot. |
+| ADR-016 | Least-privilege contacts and no mandatory public phone | Keep phone private even after contact verification. Require specific consent. |
+| ADR-017 | App and production phase names explicitly distinct | Use B for engineering waves, MF for features and named stages for film production. |
+| ADR-018 | No automatic irreversible bans from content classifiers | Keep automated holds reversible with explanation and independent appeal. |
+| ADR-019 | No mandated fingerprint/selfie attendance collection | No attendance biometrics. The separate ID check still requires live matching. |
+| ADR-020 | No video hosting for initial mass feed | Keep large public video out. Allow bounded approved previews only. |
+
+## Changes
+Append accepted changes with reviewer, date, rationale, affected IDs and superseded decision.
