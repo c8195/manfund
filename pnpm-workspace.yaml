@@ -1,0 +1,3 @@
+# Corepack selects the exact packageManager. Keep pnpm from fetching itself again.
+pmOnFail: ignore
+engineStrict: true
