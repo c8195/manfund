@@ -10,6 +10,8 @@ AT-B01.2,B01,Confirm current support and container eligibility or isolated datab
 AT-B02.1-HEALTH,B02,Loopback synthetic health probes cover failure and recovery with safe translated output.,PASS,node --test tools/health.test.mjs,9e07025ab3b5e99ec5f96a21f81b95168e213ed9,DEVELOPER_NOTES.md#b021-health,
 AT-B02.1-OPENAPI,B02,Public GET health responses match OpenAPI including closed JSON bodies and cache policy on failure.,PASS,pnpm contract:check,9a603eed7743b385d629e97dd0aec0ff9818a7d7,DEVELOPER_NOTES.md#b021-openapi,
 AT-B02.1-CLIENT,B02,Generated health client matches contract and compiles strictly with typed 503 and safe failures.,PASS,pnpm client:check,b13b1a4ebe0e407f96c77e12450eff15c1fa197d,DEVELOPER_NOTES.md#b021-client,
+AT-B02.1-PG,B02,Loopback endpoint with synthetic PostgreSQL pool including timeout and recovery.,PASS,node --test tools/postgres-readiness.test.mjs,2e82cfea60d0a800804c2580ceb3e64b2e2f1b08,DEVELOPER_NOTES.md#b021-postgresql,
+AT-B02.1-PG-INTEGRATION,B02,Verify query execution and cleanup with an approved isolated PostgreSQL instance and real pool.,BLOCKED,,2e82cfea60d0a800804c2580ceb3e64b2e2f1b08,DEVELOPER_NOTES.md#b021-postgresql,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
 AT-B04,B04,"A newcomer qualifies with one clean item while another is held. Validate assignment, deletion and cross-project denials.",NOT RUN,,,,

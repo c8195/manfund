@@ -287,3 +287,35 @@ Inspected the generated operations. Appending a temporary comment caused --check
 Regeneration restored the same SHA-256. Contract 4/4, frozen offline install, tooling 8/8,
 tracker 20/20, CSV validation and full suite 40/40 passed. No schema, server or lock changes.
 Revert the checkpoint then b13b1a4 to reverse. AT-B02 NOT RUN. B01 prerequisites remain blocked.
+
+## B02.1 PostgreSQL
+
+2026-12-18T19:16:57Z · main · Engineering · Founder review pending
+AT-B02.1-PG PASS at 2e82cfea60d0a800804c2580ceb3e64b2e2f1b08.
+Use startWithPostgres(pool) from tools/health.mjs with a caller-owned pg.Pool-compatible
+pool. Configure a finite connectionTimeoutMillis and close the pool at application shutdown.
+The adapter shares pending checks and runs SELECT 1 AS ok. Only one row with numeric ok=1
+passes. The existing one-second HTTP deadline discards a busy client. A pending checkout
+cannot be cancelled directly. Late clients return unused. No credentials or implicit defaults.
+The status page uses the same readiness check. Liveness never checks out a client.
+No API, schema, generated output, dependency or lockfile changes.
+
+RED · node --test tools/postgres-readiness.test.mjs failed 4/5 with a no-op adapter.
+GREEN · 5/5 passed with synthetic pools including access denial, unexpected rows, redaction,
+stalls, late checkout and recovery. No database connection was attempted.
+AT-B02.1-PG-INTEGRATION BLOCKED. No installed project driver or approved isolated server.
+A constant query only checks SQL connectivity. Schema and migration readiness remain untested.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+node --test tools/postgres-readiness.test.mjs
+pnpm client:check
+pnpm contract:check
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+git diff --check
+```
+
+PASS · generated client freshness, strict compilation, client 3/3, contract 4/4,
+frozen install, tools 8/8, tracker 20/20, CSV validation and suite 45/45.
+Reverse by reverting the checkpoint then 2e82cfe. No database repair needed.
+Next verify the adapter against an approved disposable instance when permitted.
