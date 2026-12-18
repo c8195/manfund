@@ -255,3 +255,35 @@ full suite 37/37. Inspected JSON, package script and unchanged lockfile.
 Independent OpenAPI validation and client generation NOT RUN. R21 remains unpinned.
 No external services or credentials. B01 integration prerequisites remain blocked.
 Revert the documentation checkpoint then 9a603ee after preserving subsequent edits.
+
+## B02.1 client
+
+2026-12-18T19:13:16Z · main · Engineering · Founder review pending
+AT-B02.1-CLIENT PASS at b13b1a4ebe0e407f96c77e12450eff15c1fa197d.
+ADR-006. R21 CLI unavailable locally. The repository generator covers only the public
+parameterless health GET subset in openapi/health.json. It derives operation IDs,
+paths, HTTP codes and status literals. No external packages, services or credentials.
+Import createHealthClient from clients/health.mts, supply the loopback origin and
+await getLiveness() or getReadiness(). Branch on code. A 503 returns unavailable.
+The Fetch client omits credentials, rejects redirects and redacts unexpected failures.
+
+RED · node --test tools/health-client.test.mjs and the strict tsc command below failed
+before generation due to the missing client. Switched the generated extension from
+.ts to .mts for explicit ESM. Local tsc --version returned 5.9.2, required on PATH.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm client:generate
+pnpm client:check
+node tools/generate-health-client.mjs --check
+tsc --noEmit --strict --target es2022 --module esnext --allowImportingTsExtensions tools/health-client.types.ts
+node --test tools/health-client.test.mjs
+pnpm contract:check
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+```
+
+GREEN · stale output check, strict no-emit compilation and 3/3 runtime tests passed.
+Inspected the generated operations. Appending a temporary comment caused --check to exit 1.
+Regeneration restored the same SHA-256. Contract 4/4, frozen offline install, tooling 8/8,
+tracker 20/20, CSV validation and full suite 40/40 passed. No schema, server or lock changes.
+Revert the checkpoint then b13b1a4 to reverse. AT-B02 NOT RUN. B01 prerequisites remain blocked.
