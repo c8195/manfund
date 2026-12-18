@@ -127,3 +127,32 @@ Docker Desktop processes and pipes now exist. They do not establish engine eligi
 Node 26.5.0 reports no LTS label. AT-B01.2 remains BLOCKED per docs/compatibility.md.
 No API, database or pin changes. Reverse this checkpoint then b773e4c after preserving later work.
 Next B01.2 needs dated official evidence, an eligible isolated runtime and clean-machine proof.
+
+## B01.2 recheck
+
+2026-12-18T18:59:23Z · main · Engineering · Founder review pending
+
+User transcript at e8e9c851a8432ab48862740cb90b5511c758b76f · AT-B01.2-CLONE PASS.
+A fresh local clone with separate COREPACK_HOME and PNPM_HOME downloaded pnpm 12.30.1
+via Corepack 0.37.0. Both `pnpm install --frozen-lockfile --ignore-scripts` and
+`pnpm install --offline --frozen-lockfile --ignore-scripts` passed. 27/27 tests passed.
+Only temporary cache directories appeared untracked there. Same host, no second machine.
+The user's `docker image ls --digests` listed no images. No image argument reached inspect
+or run. Container execution BLOCKED. The four PostgreSQL binaries reported 19.0 after
+correcting command order. No isolated server proof. No raw transcript stored.
+
+Local code 56b3a151ceb0a8c92f5f4468fa9610b389b5680e. No new components or pin changes.
+RED · node --test tools/check-toolchain.test.mjs failed 1/8 against an empty checker.
+GREEN · same command passed 8/8 including rejection of a non-LTS pin and a mismatched LTS copy.
+AT-B01.2-LTS FAIL · node tools/check-lts.mjs exited 1. Node 26.5.0 has no LTS label.
+Get-Command node.exe -All | ForEach-Object { & $_.Source tools/check-lts.mjs }
+also rejected the Codex-only 24.22.3 executable due to pin mismatch.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+```
+
+PASS · exit 0. Frozen install, 8 toolchain tests, 20 tracker tests, CSV validation and 28/28 overall.
+Lockfile still has one empty importer. No API, data or service changes. Revert checkpoint
+then 56b3a15 after preserving subsequent work. Next verify an officially supported LTS pin.

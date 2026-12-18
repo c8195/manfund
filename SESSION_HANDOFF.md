@@ -1,20 +1,22 @@
 # Session handoff
 
-2026-12-18T18:49:01Z · main · Engineering · B01.2 BLOCKED · no active edit.
-HEAD at verification and last tested code b773e4c7e123b3504ef4ecdd29509dfe105e1a40.
-The subsequent checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
+2026-12-18T18:59:23Z · main · Engineering · B01.2 BLOCKED · no active edit.
+HEAD at verification and last tested code 56b3a151ceb0a8c92f5f4468fa9610b389b5680e.
+The subsequent checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, docs/compatibility.md, DEVELOPER_NOTES.md and this file.
 Preserve untracked CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
 MANIFEST.json covers the original seed. No product features or live approvals.
 
 AT-B01.2-INVENTORY PASS. Frozen offline install using cached Corepack passed.
-Toolchain 7/7, tracker 20/20, CSV validation PASS, full suite 27/27.
+Toolchain 8/8, tracker 20/20, CSV validation PASS, full suite 28/28.
+AT-B01.2-CLONE PASS at e8e9c85 on same host. AT-B01.2-LTS FAIL at 56b3a15.
+First run node tools/check-lts.mjs. See DEVELOPER_NOTES.md#b012-recheck.
 See DEVELOPER_NOTES.md#b012-inventory, docs/evidence/B01-toolchain.txt and docs/compatibility.md.
 AT-B01.2 BLOCKED. Pinned Node 26.5.0 reports no LTS label. Docker processes and pipes
-exist but readiness is unverified. Existing PostgreSQL occupies 5432. Leave it untouched.
+exist. User listed zero images. Isolation remains unverified. Existing PostgreSQL occupies 5432. Leave it untouched.
 Broader AT-B01 and MF-169/179/180 NOT RUN. No live services or credentials.
 
 Resume only B01.2. Inspect git status --short --branch, git log -3 --oneline, git diff,
-git diff --cached and git diff b773e4c..HEAD. First recheck with the existing cache.
+git diff --cached and git diff 56b3a15..HEAD. First recheck with the existing cache.
 
 ```powershell
 $env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
