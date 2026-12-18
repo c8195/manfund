@@ -101,3 +101,29 @@ Git, Docker and PostgreSQL are observations only. No approval to use live data.
 Resume B01.2 with local release and runtime evidence. Recheck frozen install
 before accepting any changed pins. Preserve later work and revert this checkpoint
 then 76881d1 to roll back. No database repair needed.
+
+## B01.2 inventory
+
+2026-12-18T18:49:01Z · Engineering · Founder review pending · main
+Resumed at 6332d2b. Tested b773e4c7e123b3504ef4ecdd29509dfe105e1a40.
+Playbook sections 2 and 8 informed the inventory and compatibility matrix.
+The offline restriction excludes daemon and database queries. No credentials or new dependencies.
+
+- RED · `node --test tools/check-toolchain.test.mjs` failed 3/7 with the inventory absent.
+- GREEN · Same command passed 7/7. Synthetic missing and mismatched observations failed closed.
+  Local version observations cannot approve support or runtime eligibility.
+- AT-B01.2-INVENTORY PASS · At b773e4c the following PowerShell commands exited 0.
+  Frozen install passed, focused 7/7, tracker 20/20, CSV validation PASS, full suite 27/27.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+```
+
+Inspected tools/toolchain.json, docs/evidence/B01-toolchain.txt and the unchanged empty root
+importer in pnpm-lock.yaml. The evidence file contains the exact local preflight commands.
+Removed one trailing space flagged by git diff --cached --check and repeated successfully.
+Docker Desktop processes and pipes now exist. They do not establish engine eligibility.
+Node 26.5.0 reports no LTS label. AT-B01.2 remains BLOCKED per docs/compatibility.md.
+No API, database or pin changes. Reverse this checkpoint then b773e4c after preserving later work.
+Next B01.2 needs dated official evidence, an eligible isolated runtime and clean-machine proof.
