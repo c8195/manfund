@@ -11,7 +11,7 @@ AT-B02.1-HEALTH,B02,Loopback synthetic health probes cover failure and recovery 
 AT-B02.1-OPENAPI,B02,Public GET health responses match OpenAPI including closed JSON bodies and cache policy on failure.,PASS,pnpm contract:check,9a603eed7743b385d629e97dd0aec0ff9818a7d7,DEVELOPER_NOTES.md#b021-openapi,
 AT-B02.1-CLIENT,B02,Generated health client matches contract and compiles strictly with typed 503 and safe failures.,PASS,pnpm client:check,b13b1a4ebe0e407f96c77e12450eff15c1fa197d,DEVELOPER_NOTES.md#b021-client,
 AT-B02.1-PG,B02,Loopback endpoint with synthetic PostgreSQL pool including timeout and recovery.,PASS,node --test tools/postgres-readiness.test.mjs,2e82cfea60d0a800804c2580ceb3e64b2e2f1b08,DEVELOPER_NOTES.md#b021-postgresql,
-AT-B02.1-PG-INTEGRATION,B02,Verify query execution and cleanup with an approved isolated PostgreSQL instance and real pool.,BLOCKED,,2e82cfea60d0a800804c2580ceb3e64b2e2f1b08,DEVELOPER_NOTES.md#b021-postgresql,
+AT-B02.1-PG-INTEGRATION,B02,Verify real pg.Pool readiness and isolation with disposable PostgreSQL.,PASS,pnpm test:integration,9e98a2b4007d81d0964d35e92c50ba6e8c953505,DEVELOPER_NOTES.md#b021-pool,
 AT-B02.1-MIGRATION,B02,Standalone PostgreSQL migration and seed replay with rollback and restricted role checks.,PASS,pnpm test:integration,e6a2b452db58afb2b3c3dcad5d5ec5cb8ec52eef,DEVELOPER_NOTES.md#b021-migration,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,

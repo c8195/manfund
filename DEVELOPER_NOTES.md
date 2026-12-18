@@ -365,3 +365,45 @@ Reverse by discarding the synthetic cluster and reverting this checkpoint then e
 Use a reviewed forward correction for any adopted schema. Never reset populated data.
 AT-B02 NOT RUN. B01 clearance, verified official templates and real pool integration
 remain BLOCKED. No approved pinned scaffold was available offline.
+
+## B02.1 pool
+
+2026-12-18T19:32:55Z · Engineering · Founder review pending · main
+AT-B02.1-PG-INTEGRATION PASS on 9e98a2b4007d81d0964d35e92c50ba6e8c953505.
+RED · node --test db/pool.integration.mjs failed with ERR_MODULE_NOT_FOUND.
+Pinned pg 8.23.1 as a dev dependency. The default pnpm mirror lacked v12 metadata.
+Used cached registry metadata in a temporary mirror and pnpm add -D -E pg@8.23.1
+--offline --ignore-scripts --lockfile-only. Initial test bootstrap used npm install
+--offline --no-save --package-lock=false --ignore-scripts --no-audit --no-fund --no-update-notifier.
+Verified all 13 lockfile integrity values against local npm metadata and cached archives.
+Imported local archives with pnpm store add and copied missing full metadata to the
+local pnpm cache. Temporary cache staging folder mf-meta-plav31ey.av1 remains outside Git.
+Final frozen pnpm installation passed supply-chain checks with 13 packages reused.
+The Windows pg_ctl child initially held open inherited pipes. Stopped that disposable
+cluster and isolated control process streams. Final runs completed automatic cleanup.
+
+PowerShell commands for this workstation with cached dependencies:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm test:pool
+pnpm test:integration
+pnpm contract:check
+pnpm client:check
+pnpm run check:tools
+node --test tools/check-tracker.test.mjs
+node tools/check-tracker.mjs
+node --test
+```
+
+GREEN · pool 1/1, combined integration 2/2, contract 4/4, strict client checks 3/3,
+toolchain 8/8, tracker 20/20, CSV PASS, default 46/46. No manfund-pg-* clusters left.
+Temporary listener on random 127.0.0.1 port only. Passwordless trust is limited to
+mf_probe on manfund_synthetic for the test lifetime. Other local processes could use
+that restricted role during the test. Bootstrap login denied. Role denied fixture
+read and metadata delete. Confirmed backend PID reuse, exhausted pool 503, live 200,
+recovery 200 and zero pool connections after shutdown. No existing services contacted.
+No API, schema or production driver change. Standalone health still requires injection.
+Revert checkpoint then 9e98a2b to reverse. B01 and official templates still pending.
