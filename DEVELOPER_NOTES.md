@@ -319,3 +319,49 @@ PASS · generated client freshness, strict compilation, client 3/3, contract 4/4
 frozen install, tools 8/8, tracker 20/20, CSV validation and suite 45/45.
 Reverse by reverting the checkpoint then 2e82cfe. No database repair needed.
 Next verify the adapter against an approved disposable instance when permitted.
+
+## B02.1 migration
+
+2026-12-18T19:22:51Z · main · Engineering · Founder review pending
+AT-B02.1-MIGRATION PASS on e6a2b452db58afb2b3c3dcad5d5ec5cb8ec52eef.
+ADR-005. PostgreSQL 19.0 single-user mode with no network listener. Test runner always
+initializes its own temporary cluster with reject authentication. PG_BIN selects the
+binary directory only. Do not point the SQL at an existing database. No credentials.
+Elevated Windows PostgreSQL rejected startup. The Windows-only fallback uses installed
+Python 3.14 and pywin32 312 to launch postgres --single with reduced privileges.
+Prefer a non-elevated shell. No downloaded dependencies or global changes.
+
+Migration 0001 creates mf_meta.schema_version with an immutable-on-replay timestamp.
+Separate fixture SQL requires manfund_synthetic and session setting manfund.fixture_mode
+equal to on. These guard against mistakes. Schema permissions enforce access. Only the
+disposable harness sets the flag. No production fixture data or API/schema contract changes.
+.env.example lists PG_BIN only. .env and .env.local are ignored. No local secret file needed.
+
+RED · node --test tools/migration.test.mjs and node --test db/migration.integration.mjs
+failed on missing SQL. Corrected the expected missing-relation SQLSTATE to 42P01 from
+observed PostgreSQL diagnostics. GREEN commands in PowerShell 7 from repository root:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+node --test tools/migration.test.mjs
+pnpm test:integration
+pnpm contract:check
+pnpm client:check
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+git diff --check
+```
+
+PASS · SQL layout 1/1. Separate PostgreSQL integration 1/1. Twice-applied migration and
+seed yield one revision and two allowed labels. Both forced failures rolled back.
+Premature seeding, missing opt-in, wrong database, invalid label, unauthorized reads
+and writes denied. A NOLOGIN reader granted SELECT could read but could not delete.
+SELECT 1 AS ok executed locally. No network driver or pool was tested.
+PASS · contract 4/4, strict client checks 3/3, offline frozen install, tooling 8/8,
+tracker 20/20, CSV validation, full default suite 46/46. Client, contract and lock unchanged.
+Integration clusters auto-removed. Policy rejected cleanup of a separate initial diagnostic
+cluster at %TEMP%\mf-pg-check-mtulan51.i13. It has no listener or user data.
+Reverse by discarding the synthetic cluster and reverting this checkpoint then e6a2b45.
+Use a reviewed forward correction for any adopted schema. Never reset populated data.
+AT-B02 NOT RUN. B01 clearance, verified official templates and real pool integration
+remain BLOCKED. No approved pinned scaffold was available offline.

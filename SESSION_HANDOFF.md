@@ -1,22 +1,25 @@
 # Session handoff
 
-2026-12-18T19:16:57Z · main · B02.1 PostgreSQL readiness · no active edit.
-HEAD at focused verification and last tested code 2e82cfea60d0a800804c2580ceb3e64b2e2f1b08.
-Following checkpoint changes FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
+2026-12-18T19:22:51Z · main · B02.1 migration and synthetic seed · no active edit.
+HEAD at verification and last tested code e6a2b452db58afb2b3c3dcad5d5ec5cb8ec52eef.
+Following checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
 Preserve untracked CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
-MANIFEST.json covers the original seed. B01.2 candidate trial and blocked cleanup in developer notes.
+MANIFEST.json covers the original seed. See developer notes for retained temporary diagnostics.
 
-User directed B02 after no B01.3 was found. B01 remains BLOCKED. No live operations or credentials.
-AT-B02.1-HEALTH PASS 5/5 with synthetic probes only. Full suite 45/45.
-AT-B02.1-PG PASS 5/5 with synthetic pools. See DEVELOPER_NOTES.md#b021-postgresql.
-Real driver and database verification BLOCKED. startWithPostgres(pool) requires an explicit pool.
-AT-B02.1-CLIENT PASS at b13b1a4. See DEVELOPER_NOTES.md#b021-client. Requires tsc on PATH (tested 5.9.2).
-AT-B02.1-OPENAPI PASS 4/4. See DEVELOPER_NOTES.md#b021-openapi and openapi/health.json. See DEVELOPER_NOTES.md#b021-health.
-AT-B02 NOT RUN. B02 integration BLOCKED on B01 approval. Node 26.5.0 fails LTS.
-Node 24.22.3 passed only in a temporary export. Support, isolation and independent reproduction unresolved.
-Existing PostgreSQL on 5432 must remain untouched.
+AT-B02.1-MIGRATION PASS · PostgreSQL 19.0 single-user integration 1/1, default suite 46/46.
+Replayed schema and fixtures twice, tested rollback, database guard and role restrictions.
+AT-B02.1-HEALTH, OPENAPI, CLIENT and synthetic PG checks passed. No API or existing DB changes.
+AT-B02.1-PG-INTEGRATION BLOCKED on real pool verification. AT-B02 NOT RUN.
+B01 BLOCKED. Node 26.5.0 fails LTS. 24.22.3 passed an isolated trial only.
+No live services or credentials. Leave existing PostgreSQL on 5432 untouched.
 
-Inspect git status --short --branch, git diff, git diff --cached and git diff 2e82cfe..HEAD.
-First run node --test tools/postgres-readiness.test.mjs. The standalone server returns 503 readiness by design.
-Next B02.1 integration requires approved tool pins and templates and an isolated PostgreSQL instance for driver verification.
-Health-only generation via pnpm client:generate. No framework, migrations or CI established.
+Inspect git status --short --branch, git diff, git diff --cached and git diff e6a2b45..HEAD.
+First repeat the isolated test with the offline settings in DEVELOPER_NOTES.md#b021-migration.
+
+```powershell
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+node --test db/migration.integration.mjs
+```
+
+Next B02.1 needs B01 clearance and verified offline template and driver artifacts.
+No official framework scaffold, real pool verification or CI established.
