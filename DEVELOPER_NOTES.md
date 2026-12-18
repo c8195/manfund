@@ -156,3 +156,48 @@ pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tool
 PASS · exit 0. Frozen install, 8 toolchain tests, 20 tracker tests, CSV validation and 28/28 overall.
 Lockfile still has one empty importer. No API, data or service changes. Revert checkpoint
 then 56b3a15 after preserving subsequent work. Next verify an officially supported LTS pin.
+
+## B01.2 candidate trial
+
+2026-12-18T19:01:39Z · Engineering · Founder review pending
+Base 4091b603ea29681a5368004f48ea141c1427fe6e plus temporary changes below.
+AT-B01.2-CANDIDATE PASS only in isolated export. Codex Node 24.22.3 reported Krypton.
+The synthetic inventory fixture retains the old timestamp and tests consistency only.
+RED · LTS check exit 1 on original pin. 2/9 focused tests failed on pin mismatch.
+GREEN · After export-only change LTS passed, frozen install passed, focused 9/9,
+tracker 20/20, CSV validation PASS, full 29/29. Lockfile matched after CRLF normalization.
+Repository pin unchanged. Official support, advisory, independent installation and
+runtime isolation BLOCKED. No API or database effects. Revert the documentation commit
+to reverse. Temp export mf-b012-lts-45jgo525.4q2 retained after cleanup policy block.
+
+Reproduce in a fresh PowerShell process at a clean base. Only run fixture edits in the export.
+
+```powershell
+$tmp=[IO.Directory]::CreateTempSubdirectory('mf-b012-lts-').FullName
+git checkout-index --all --prefix="$tmp/"
+Set-Location -LiteralPath $tmp -ErrorAction Stop
+$nodeDir=Split-Path (Get-Command node.exe -All | Where-Object { (& $_.Source --version) -eq 'v24.22.3' } | Select-Object -First 1).Source
+$env:Path="$nodeDir;$env:Path"
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+node --version
+pnpm --version
+node tools/check-lts.mjs
+Add-Content tools/check-toolchain.test.mjs @'
+
+test('candidate LTS matches the trial manifest', async () => {
+  const { checkLts } = await import('./check-lts.mjs');
+  checkLts(JSON.parse(read('package.json')).engines.node, process.versions.node, process.release.lts);
+});
+'@
+node --test tools/check-toolchain.test.mjs
+foreach ($file in 'package.json','tools/toolchain.json','docs/evidence/B01-toolchain.txt') {
+  $data=Get-Content $file -Raw
+  Set-Content $file ($data.Replace('26.5.0','24.22.3').Replace('no LTS label','Krypton')) -NoNewline
+}
+node tools/check-lts.mjs
+node --test tools/check-toolchain.test.mjs
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+```
+
+Next verify standalone distribution and dated support evidence before repinning.
+Workspace regression with default PATH and the same offline settings and command chain passed 8/8 focused, 20/20 tracker, CSV validation and 28/28 overall. node tools/check-lts.mjs still exits 1 on 26.5.0.

@@ -36,3 +36,10 @@ untouched. Record any version change separately with test results and a reversal
 Run `node tools/check-lts.mjs` separately to evaluate the actual runtime.
 The unit suite verifies rejection behavior even when the selected runtime fails.
 See [the recheck](../DEVELOPER_NOTES.md#b012-recheck) for the same-host clone result.
+
+### Node 24 candidate
+
+A disposable copy passed the frozen install and 29 tests with Node 24.22.3
+(Krypton) and pnpm 12.30.1. See the [trial](../DEVELOPER_NOTES.md#b012-candidate-trial).
+The executable came from Codex. Independent installation, official support and
+advisory review remain BLOCKED. The active 26.5.0 pin still fails the LTS check.

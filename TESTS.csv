@@ -5,6 +5,7 @@ AT-B01.2-LOCAL,B01,Exact tool declarations and offline frozen lock with syntheti
 AT-B01.2-INVENTORY,B01,Match recorded versions to preflight and reject local approval claims.,PASS,pnpm run check:tools,b773e4c7e123b3504ef4ecdd29509dfe105e1a40,DEVELOPER_NOTES.md#b012-inventory,
 AT-B01.2-CLONE,B01,User verified fresh clone and isolated Corepack bootstrap on same host.,PASS,pnpm install --frozen-lockfile --ignore-scripts,e8e9c851a8432ab48862740cb90b5511c758b76f,DEVELOPER_NOTES.md#b012-recheck,
 AT-B01.2-LTS,B01,Running Node matches pin and reports LTS.,FAIL,node tools/check-lts.mjs,56b3a151ceb0a8c92f5f4468fa9610b389b5680e,DEVELOPER_NOTES.md#b012-recheck,
+AT-B01.2-CANDIDATE,B01,Disposable export with temporary 24.22.3 pin and synthetic inventory only.,PASS,node tools/check-lts.mjs && node --test,4091b603ea29681a5368004f48ea141c1427fe6e,DEVELOPER_NOTES.md#b012-candidate-trial,
 AT-B01.2,B01,Confirm current support and container eligibility or isolated database fallback.,BLOCKED,,56b3a151ceb0a8c92f5f4468fa9610b389b5680e,docs/compatibility.md,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
