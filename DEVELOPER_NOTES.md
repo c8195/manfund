@@ -30,3 +30,74 @@ Node v26.5.0 built-ins only. No installs, services, live data or product changes
 
 Recorded B01 progress, separate AT-B01.1 evidence, local Node usage in REUSE.csv and the session checkpoint. To reverse, preserve later edits and revert the checkpoint commit then 752466c on a review branch. Keep the planning baseline.
 Next B01.2 starts with local tool version checks. No release effect.
+
+## B01.2
+
+2026-12-18T18:41:12Z · main · Engineering · Founder review pending · BLOCKED
+Baseline 5eadfd2. Tested code 76881d123d0508a5c15698c50f2240ed945e50b6.
+
+### Local inventory and reproduction
+
+PowerShell 7, workspace root. Use these process settings before pnpm. The installed
+Corepack cache already contains 12.30.1. An empty cache is outside the local proof.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+git --version
+node --version
+pnpm --version
+docker --version
+docker compose version
+& 'C:\Program Files\PostgreSQL\19\bin\postgres.exe' --version
+Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,FreePhysicalMemory,TotalVisibleMemorySize
+(Get-PSDrive C).Free
+Get-NetTCPConnection -State Listen | Sort-Object LocalPort -Unique | ForEach-Object LocalPort
+Get-Process '*docker*' -ErrorAction SilentlyContinue | Select-Object Name
+[IO.Directory]::GetFiles('\\.\pipe\') | Where-Object {$_ -match 'docker_engine|dockerDesktopLinuxEngine'}
+Get-Service postgresql* | Format-List Name,Status
+```
+
+Git 2.50.1.windows.1, Node 26.5.0, pnpm 12.30.1, Docker CLI 29.9.3,
+Compose 5.8.1, PostgreSQL binary 19.0. Windows 10 Pro 19045, 9148648 KiB
+available RAM and 278161854464 bytes free on C. TCP 5432 in use, 5433,
+3000 and 3001 had no listeners. PostgreSQL service running. No Docker
+process or standard engine pipe found. Hypervisor present is insufficient proof.
+Local pnpm package metadata declares Node >=18. The local changelog covers 12.30.1.
+
+### AT-B01.2-LOCAL PASS
+
+- RED · `node --test tools/check-toolchain.test.mjs` failed 2/4 on missing manifest and lock.
+- Initial `pnpm install --offline --lockfile-only --ignore-scripts --no-frozen-lockfile` failed ERR_PNPM_BAD_CONFIG_DEP because pnpm tried to resolve itself from missing offline metadata. A lock generated with --pm-on-fail=ignore alone failed the default frozen check. The cached integrity suffix alone did not fix resolution.
+- The private manifest pins Node and pnpm locally. pnpm-workspace.yaml delegates manager selection to Corepack with pmOnFail set to ignore and enables engineStrict. Exact engines and the tool test guard version drift. No global settings changed. A temporary engines.pnpm 12.30.0 mismatch made `pnpm install --offline --frozen-lockfile --ignore-scripts` exit 1 with ERR_PNPM_UNSUPPORTED_ENGINE. Restored 12.30.1 immediately.
+- GREEN · Final generation, focused check and regression commands follow. Inspected the generated v9 lock with one empty root importer. Only local pnpm bookkeeping appeared in ignored node_modules. No dependency, API, schema or data changes.
+
+```powershell
+pnpm install --offline --lockfile-only --ignore-scripts --no-frozen-lockfile
+node --test tools/check-toolchain.test.mjs
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+git diff --check
+git diff --cached --check
+```
+
+Frozen install exit 0, focused 4/4, tracker 20/20, CSV validation PASS,
+full suite 24/24, zero failures. Also passed in a fresh export of the 76881d1
+index using the same local cache. The temporary export was removed after inspection.
+
+```powershell
+$tmp = [IO.Directory]::CreateTempSubdirectory('manfund-b012-').FullName
+git checkout-index --all --prefix="$tmp/"
+Push-Location $tmp
+try {
+  pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools && node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs && node --test
+} finally { Pop-Location }
+```
+
+### AT-B01.2 BLOCKED
+
+Current official support, advisories, future application compatibility,
+container eligibility and database isolation remain unverified. No live
+service queries, credentials, database provisioning or engine startup.
+Git, Docker and PostgreSQL are observations only. No approval to use live data.
+Resume B01.2 with local release and runtime evidence. Recheck frozen install
+before accepting any changed pins. Preserve later work and revert this checkpoint
+then 76881d1 to roll back. No database repair needed.

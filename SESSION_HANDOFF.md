@@ -1,17 +1,25 @@
 # Session handoff
 
-2026-12-18T18:34:45Z · main · B01 IN_PROGRESS · B01.1 complete · no active edit.
-HEAD at test time and last tested code revision 752466ca65178a01c534825e511134a89ed84aa5.
-The subsequent checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
-Existing untracked references to preserve are CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
-The folder initially lacked Git history. Local planning baseline a7f0f96. MANIFEST.json covers the seed only.
+2026-12-18T18:41:12Z · main · B01.2 BLOCKED · Engineering · no active edit.
+HEAD at verification and last tested code 76881d123d0508a5c15698c50f2240ed945e50b6.
+The following checkpoint updates FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and this file.
+Preserve untracked CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
+node_modules contains ignored pnpm metadata only. MANIFEST.json remains the original seed inventory.
 
-AT-B01.1 PASS · node --test tools/check-tracker.test.mjs && node tools/check-tracker.mjs
-20/20 passed and both CSVs validated. node --test passed 20/20. See DEVELOPER_NOTES.md#b011.
-Broader AT-B01 and MF-169/179/180 NOT RUN. No product or live approval.
-Before resuming run git status --short --branch, git log -3 --oneline, git diff, git diff --cached and git diff 752466c..HEAD.
-Rerun the focused check above. Never replace local progress with the seed.
+AT-B01.2-LOCAL PASS. Node 26.5.0 and pnpm 12.30.1 are local pins only.
+Frozen offline install passed in the workspace and clean index export using cached Corepack.
+Focused 4/4, tracker 20/20, both CSVs valid, full suite 24/24. See DEVELOPER_NOTES.md#b012.
+AT-B01.2 BLOCKED. No current release or advisory clearance, verified Docker engine or isolated database.
+PostgreSQL already occupies 5432. Do not use it. No live operations or credentials.
+Broader AT-B01 and MF-169/179/180 NOT RUN. B01.1 evidence remains in DEVELOPER_NOTES.md#b011.
 
-Next B01.2 only · Read MASTER.md B01.2, then run git --version, node --version and pnpm --version.
-Resolve competing tool versions and verify container eligibility before pinning. Existing PostgreSQL occupies 5432.
-Live identity, retention, confidential client support, human review and cost decisions remain open. Keep live operations off.
+Resume only B01.2. Inspect git status --short --branch, git log -3 --oneline, git diff,
+git diff --cached and git diff 76881d1..HEAD. First recheck in PowerShell with the installed cache.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools
+```
+
+Next obtain local official release and runtime eligibility evidence before approving the pins.
+No application work started.
