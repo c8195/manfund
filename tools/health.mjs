@@ -1,5 +1,6 @@
 // B02.1 local prototype. A missing database probe must never report ready.
 import { createServer } from 'node:http';
+import { postgresReadiness } from './postgres-readiness.mjs';
 
 const live = '/api/v1/health/live';
 const ready = '/api/v1/health/ready';
@@ -57,6 +58,10 @@ export function start(probe = () => false) {
       <nav><a href="?lang=en">English</a> · <a href="?lang=te">తెలుగు</a> · <a href="?lang=hi">हिन्दी</a></nav>
       </main></html>`);
   }).listen(0, '127.0.0.1');
+}
+
+export function startWithPostgres(pool) {
+  return start(postgresReadiness(pool));
 }
 
 if (import.meta.main) {
