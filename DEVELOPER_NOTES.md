@@ -407,3 +407,45 @@ read and metadata delete. Confirmed backend PID reuse, exhausted pool 503, live 
 recovery 200 and zero pool connections after shutdown. No existing services contacted.
 No API, schema or production driver change. Standalone health still requires injection.
 Revert checkpoint then 9e98a2b to reverse. B01 and official templates still pending.
+
+## B02.1 scaffold
+
+2026-12-18T19:46:43Z · main · Engineering · Founder review pending
+AT-B02.1-SCAFFOLD PASS at eaf1029af16c842e6b340aab6e6b49386624956f.
+User requested the pending B02.1 scaffold. ADR-003/004/007. Extracted cached official
+create-next-app 14.2.5 dist/templates/app/ts and @nestjs/schematics 11.1.0
+dist/lib/application/files/ts directly. Adapted for Next 16.2.11, React 19.2.7,
+Nest 11.2.12 and TypeScript 5.9.3. Removed sample content and remote fonts.
+The API reuses the same health handler. No database is injected, so ready returns
+503 and live returns 200. Worker boots a standalone context and exits. No jobs.
+No credentials or existing database use. No schema or external API changes.
+
+RED · node --test tools/scaffold.test.mjs failed 3/3 on missing manifests.
+Offline npm lacked Nest metadata. Used a temporary local index assembled from npm
+cache tarball manifests and integrity digests, selecting available versions for stale
+tags. 14 package records lacked release dates. No registry queries. Imported with
+pnpm store add on local archives. Normal offline frozen install failed on missing
+metadata. The following PowerShell settings use the retained temporary index on this
+host only. Independent installation, support and advisory verification remain BLOCKED.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';
+$env:NEXT_TELEMETRY_DISABLED='1'
+$env:PNPM_CONFIG_CACHE_DIR=Join-Path $env:TEMP 'mf-apps-cxsogl1m.nce'
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm -r run build
+pnpm test:scaffold
+pnpm test:integration
+pnpm contract:check
+pnpm client:check
+pnpm run check:tools
+node tools/check-tracker.mjs
+node --test
+```
+
+Initial webpack build failed on .mts. Web build now compiles the existing generated
+client into ignored .generated first. Inspected Next-generated config, client output,
+Nest entry point and workspace lock. GREEN all three builds, 5/5 scaffold checks,
+2/2 disposable database, 4/4 contract, 3/3 client, 8/8 tooling, CSV PASS and 49/49 default.
+Revert checkpoint then eaf1029 after preserving later edits. No database repair required.
