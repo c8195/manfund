@@ -131,3 +131,28 @@ Recipient steps are in docs/offline-install.md. Copy the whole bundle to a Windo
 machine and use runtime/node.exe restore.mjs restore with a new destination.
 Next evidence needed is the recipient result and supported-runtime review.
 Preserve PostgreSQL 5432. No next ticket or CI work started.
+Active B02.1 Windows Sandbox verification at 6052900. First test requires disabled networking and read-only bundle mapping. Scope sandbox scripts, guide and evidence. Sandbox feature already enabled.
+
+## Clean Windows checkpoint — 2026-12-19T02:34:04Z
+
+Active B02.1 only. Clean Windows Sandbox verification complete.
+Implementation and last tested source 36adcee93795c5353d9943c26d69e9c14cde796f followed
+by tracker, test, reuse and notes checkpoint. Prior history preserved.
+AT-B02.1-SANDBOX PASS in fresh Windows 10.0.19041.0 AMD64 guest. No initial Node or pnpm.
+Network disabled, read-only bundle. Hash matched the recorded final bundle.
+Frozen offline install, three builds, 5/5 guest smoke tests PASS. Host default 54/54.
+Evidence docs/evidence/B02.1-windows-sandbox.json and DEVELOPER_NOTES.md#b021-clean-windows.
+Logs under user profile/manfund-sandbox-results-b021. Created guest closed afterward.
+Changed Sandbox launcher/test/guest script, guide, sanitized evidence and records.
+No migration, generated-client, API or database changes. Preserve PostgreSQL 5432.
+Standalone client/contract and database integrations NOT RUN this slice.
+Second physical host NOT RUN. Full AT-B02 NOT RUN. Runtime support review unresolved.
+First recovery command is node --test tools/sandbox.test.mjs after Git inspection.
+To repeat the guest verification, use a NEW results directory:
+
+```powershell
+.\tools\verify-windows-sandbox.ps1 -Bundle "$env:USERPROFILE\manfund-offline-bundle-final" -Results "$env:USERPROFILE\manfund-sandbox-results-repeat"
+```
+
+Only Windows Sandbox was used. No live services, credentials, feature changes or new ticket.
+Next B02 work includes CI and supported-runtime review, subject to user scope.

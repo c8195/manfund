@@ -576,3 +576,42 @@ Preserve the manifest digest separately when transferring. Integrity is not sour
 authentication. See docs/offline-install.md for recipient instructions and limitations.
 Revert this checkpoint then 685b594 to reverse. Generated bundles are outside Git and
 can be retained. Existing data requires no rollback or forward repair.
+
+## B02.1 clean Windows
+
+2026-12-19T02:34:04Z · main · Engineering · Founder review pending
+AT-B02.1-SANDBOX PASS. Source 36adcee93795c5353d9943c26d69e9c14cde796f.
+Inspected Git status/diffs, AGENTS, active tracker, MASTER B02.1, DECISIONS, TESTS and REUSE.
+Windows Sandbox feature already enabled. No VirtualBox guests registered.
+D:/manfund-offline-bundle-final and C:/manfund-offline did not exist on the host.
+Used the existing bundle under the current user profile instead.
+RED node --test tools/sandbox.test.mjs failed 2/2 before scripts existed.
+GREEN 2/2. Guest at Windows 10.0.19041.0 AMD64 reported no prior Node or pnpm.
+Started 2026-12-19T02:32:24Z, finished 02:33:38Z, exit 0, PASS.
+Networking and clipboard disabled by XML. Bundle mapping read-only. Dedicated results
+folder writable. 4096 MiB guest. No passwords, feature installation or registry access.
+The bundle is the prior 685b594 snapshot. Its SHA256 matched
+462caaa501c3a49643a14f069f6fc35cf8cd8c275756cfed3a5a1d33323957a8.
+
+PowerShell from C:/manfund with a new result directory:
+
+```powershell
+node --test tools/sandbox.test.mjs
+.\tools\verify-windows-sandbox.ps1 -Bundle "$env:USERPROFILE\manfund-offline-bundle-final" -Results "$env:USERPROFILE\manfund-sandbox-results-b021"
+Get-Content "$env:USERPROFILE\manfund-sandbox-results-b021\result.json"
+node --test
+node tools/check-tracker.mjs
+```
+
+Existing results directories are rejected. Use another directory for another run.
+PASS actual guest restore verified bundle hashes, populated isolated stores, installed
+the frozen lockfile offline, built web/API/worker and passed 5/5 smoke tests.
+Host tests 54/54 and CSV validation PASS. Database and standalone client/contract
+commands NOT RUN this slice. Runtime tests are part of the default suite.
+Saved sanitized result in docs/evidence/B02.1-windows-sandbox.json. Full restore logs
+remain under the user profile results folder. Closed the created Sandbox processes
+after saving results. No existing database or service was used.
+This is a separate clean Windows guest on the same hardware. A second physical host
+is NOT RUN. No current support/advisory clearance implied. Full AT-B02 NOT RUN.
+Revert checkpoint then 36adcee to reverse. No migration or generated-code changes.
+Remaining B02 tasks include CI and supported runtime review. No next ticket started.
