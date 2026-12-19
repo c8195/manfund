@@ -1,3 +1,40 @@
+# Current handoff — `d3e32b3` committed; `MF-002`, `MF-003`, `MF-004` + migration `0004` ready for review
+
+UTC 2026-12-19T03:53:49Z. Branch main. Base HEAD **d3e32b3** (committed Step B/C/D slice).
+`MF-002`, `MF-003`, `MF-004`, and `0004_b03_auth_controls.sql` are uncommitted in the working
+tree (`d3e32b3-wt-20261219`). Five untracked seed reference files preserved (`CROSSWALK.csv`,
+`EARLIER.md`, `Model.mmd`, `SOURCES.csv`, `TEAM.txt`). Active wave: **B03** (`IN_PROGRESS` —
+`MF-001`, `MF-002`, `MF-003`, `MF-004` in `REVIEW`).
+
+## Completed this slice
+- **Committed Step B/C/D:** `d3e32b3` (`15 files, +796 / -23`).
+- **`MF-002` (`AT-MF-002` → `PASS`):** `packages/identity/oidc-linking.{mjs,test.mjs}` +
+  `docs/evidence/MF-002/acceptance.json`. Unique `(issuer, subject)`, authenticated session,
+  fresh proof of both identities, matching display emails never merge portfolios.
+- **`MF-003` (`AT-MF-003` → `PASS`):** `packages/identity/mobile-otp.{mjs,test.mjs}` +
+  `docs/evidence/MF-003/acceptance.json`. Hashed phone/code, `REGISTRATION` vs `STEP_UP`,
+  resend invalidation, retry cap (`3`), zero phone disclosure.
+- **`MF-004` (`AT-MF-004` → `PASS`):** `packages/identity/totp-mfa.{mjs,test.mjs}` +
+  `docs/evidence/MF-004/acceptance.json`. Provider-issued session-bound MFA assertions (no
+  local TOTP seeds), closes on missing/cross-session/expired/revoked assertion.
+- **Migration `0004` + PG 19.0 bugfix:** `db/migrations/0004_b03_auth_controls.sql`
+  (fixed `array_length(ARRAY[], 1)` `NULL` check bypass → `cardinality(amr) >= 1`) +
+  `db/b03-auth-controls.integration.mjs` wired into `package.json` `test:integration`.
+
+## Last verification observed (Node `v26.15.1` at `C:\ProgramData\nvm\v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- Focused `AT-MF-002/003/004` → `4/4 PASS` · `pnpm lint` → PASS · `pnpm test` → `81/81 PASS`
+- `node --test db/b03-auth-controls.integration.mjs` (post-fix) → `1/1 PASS` (other 4 DB tests passed in prior run)
+- `pnpm security:scan` → `PASS secret scan (0 findings), SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`
+
+## Remaining items & next safe action
+- **NOT RUN:** live OIDC (`R01`/`R02`/`R03`), live SMS provider, hosted GitHub Actions CI,
+  parent rollups `AT-B01`/`AT-B02`/`AT-B03`.
+- **Next safe action:** Human review & commit of `MF-002`/`MF-003`/`MF-004`, then choose the
+  next `B03` ticket (`MF-006`, `MF-007`, `MF-009`, `MF-010`, `MF-014`, `MF-018`, `MF-034`, or
+  `R01` local Keycloak trial).
+
+## Previous handoff and retained history
+
 # Current handoff — Steps A–D complete (`9530f12`, Docker `postgres:19` parity, Node `v26.15.1` LTS, `MF-001`)
 
 UTC 2026-12-19T03:47:16Z. Branch main. Base HEAD **9530f12** (committed `B01`/`B02` slice).

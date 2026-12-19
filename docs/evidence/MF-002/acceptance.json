@@ -1,0 +1,28 @@
+{
+  "requirement": "MF-002",
+  "wave": "B03",
+  "checkedUtc": "2026-12-19T03:53:49Z",
+  "baseCommit": "d3e32b3",
+  "workingTree": "uncommitted MF-002/003/004 slice (d3e32b3-wt-20261219)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS)",
+  "database": "PostgreSQL 19.0 (disposable standalone cluster)",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/oidc-linking.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/oidc-linking.test.mjs -> 2/2 PASS"
+  },
+  "checks": {
+    "focused": "2/2 PASS (AT-MF-002)",
+    "lint": "PASS",
+    "unit": "81/81 PASS",
+    "databaseIntegration": "5/5 PASS (incl. 0004_b03_auth_controls.sql after cardinality(amr) fix)",
+    "securityScan": "PASS (0 findings, SBOM sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "liveOidc": "NOT RUN (synthetic fixtures only; no credentials or external services)"
+  },
+  "files": [
+    "packages/identity/oidc-linking.mjs",
+    "packages/identity/oidc-linking.test.mjs",
+    "db/migrations/0004_b03_auth_controls.sql",
+    "db/b03-auth-controls.integration.mjs"
+  ]
+}

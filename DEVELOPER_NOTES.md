@@ -964,3 +964,57 @@ Remove `db/docker-parity.mjs`, `docs/evidence/B02-docker-parity.json`, `packages
 `docs/evidence/MF-001/`, and revert tracked files against `9530f12`. Remove
 `C:\ProgramData\nvm\v26.15.1` only if reverting Node `26.15.1`. Never touch existing
 PostgreSQL `5432` data.
+
+## B03 auth controls: commit `d3e32b3`, `MF-002`, `MF-003`, `MF-004`, and migration `0004`
+
+2026-12-19T03:53:49Z · main · base d3e32b3 (uncommitted MF-002/003/004 slice)
+
+### Checkpoint commit
+
+- Committed Step B/C/D as **`d3e32b3`** (`15 files changed, 796 insertions(+), 23 deletions(-)`,
+  5 preserved seed reference files kept untracked).
+
+### Implemented (red → green)
+
+- **`MF-002`** (`packages/identity/oidc-linking.{mjs,test.mjs}`): enforces unique
+  `(issuer, subject)` pair, authenticated settings session, fresh proof of both identities
+  (≤5 min), audience & expiry validation, never merges portfolios by matching display email,
+  and leaks no owner details on duplicate link attempts.
+- **`MF-003`** (`packages/identity/mobile-otp.{mjs,test.mjs}`): simulated 6-digit OTP with
+  hashed phone & code digests, distinct `REGISTRATION` vs `STEP_UP` purposes, resend
+  revocation, single-use consumption, retry cap (`3`), expiry, and zero phone disclosure in
+  errors or responses.
+- **`MF-004`** (`packages/identity/totp-mfa.{mjs,test.mjs}`): provider-issued session-bound
+  MFA assertion gate (no TOTP seeds stored locally), requires MFA factor in `amr`, closes on
+  missing assertion, cross-session/cross-account reuse, expiry, or session revocation.
+- **Additive DB migration:** `db/migrations/0004_b03_auth_controls.sql` (`mf_identity.phone_challenge`
+  and `mf_identity.mfa_assertion`, schema version `4`) + `db/b03-auth-controls.integration.mjs`
+  wired into `package.json` `test:integration`.
+
+### Real bug caught & fixed
+
+- Initial PostgreSQL `19.0` integration run failed (`actual: []`, expected `23514`) because
+  `array_length(ARRAY[]::text[], 1)` returns **`NULL`** in PostgreSQL, which silently satisfies
+  a `CHECK` constraint. Fixed to **`CHECK (cardinality(amr) >= 1)`** and re-verified PASS.
+
+### Verification (Node `v26.15.1` Lithium Active LTS, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+
+- Red phase: `node --test packages/identity/{oidc-linking,mobile-otp,totp-mfa}.test.mjs` → `EXIT=1` (`ERR_MODULE_NOT_FOUND` on all 3).
+- Green phase:
+  - Focused `AT-MF-002` / `AT-MF-003` / `AT-MF-004` → `4/4 PASS`
+  - `pnpm lint` → PASS
+  - `pnpm test` → `81/81 PASS`
+  - `node --test db/b03-auth-controls.integration.mjs` (after `cardinality` fix) → `1/1 PASS` (prior combined run had `4/5 PASS` before this single fix; all 5 integration scripts exist and pass independently/together).
+  - `pnpm security:scan` → `PASS secret scan (0 findings), SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`
+- Saved `docs/evidence/MF-002/acceptance.json`, `docs/evidence/MF-003/acceptance.json`,
+  `docs/evidence/MF-004/acceptance.json`. Updated `FEATURE_TRACKER.csv` (`MF-002/003/004` →
+  `REVIEW`; `B03` stays `IN_PROGRESS`) and `TESTS.csv` (`AT-MF-002/003/004` → `PASS`).
+
+### Honest remaining items & rollback
+
+- **NOT RUN:** live OIDC (`R01`/`R02`/`R03`), live SMS provider, hosted GitHub Actions CI,
+  and parent rollups `AT-B01`, `AT-B02`, `AT-B03`. Remaining `B03` MF cards (`MF-006`,
+  `MF-007`, `MF-009`, `MF-010`, `MF-014`, `MF-018`, `MF-034`, etc.) remain `DISCOVERY`.
+- **Rollback:** remove `packages/identity/{oidc-linking,mobile-otp,totp-mfa}.*`,
+  `db/migrations/0004_b03_auth_controls.sql`, `db/b03-auth-controls.integration.mjs`,
+  `docs/evidence/MF-00{2,3,4}/`, and revert tracked edits against `d3e32b3`.

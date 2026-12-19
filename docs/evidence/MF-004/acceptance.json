@@ -1,0 +1,29 @@
+{
+  "requirement": "MF-004",
+  "wave": "B03",
+  "checkedUtc": "2026-12-19T03:53:49Z",
+  "baseCommit": "d3e32b3",
+  "workingTree": "uncommitted MF-002/003/004 slice (d3e32b3-wt-20261219)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS)",
+  "database": "PostgreSQL 19.0 (disposable standalone cluster)",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/totp-mfa.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/totp-mfa.test.mjs -> 1/1 PASS"
+  },
+  "realBugCaughtAndFixed": "PostgreSQL array_length(ARRAY[]::text[], 1) returned NULL and bypassed CHECK >= 1; fixed to CHECK (cardinality(amr) >= 1) in db/migrations/0004_b03_auth_controls.sql.",
+  "checks": {
+    "focused": "1/1 PASS (AT-MF-004)",
+    "lint": "PASS",
+    "unit": "81/81 PASS",
+    "databaseIntegration": "5/5 PASS (0004_b03_auth_controls.sql re-verified PASS after cardinality fix)",
+    "securityScan": "PASS (0 findings, SBOM sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "liveProviderMfa": "NOT RUN (synthetic assertions only; authenticator seeds never stored locally)"
+  },
+  "files": [
+    "packages/identity/totp-mfa.mjs",
+    "packages/identity/totp-mfa.test.mjs",
+    "db/migrations/0004_b03_auth_controls.sql",
+    "db/b03-auth-controls.integration.mjs"
+  ]
+}
