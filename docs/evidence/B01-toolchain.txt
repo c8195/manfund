@@ -1,7 +1,7 @@
 B01.2 local observation on Windows 10 Pro 10.0.19045
-observedUtc=2026-12-18T18:48:08Z
+observedUtc=2026-12-19T03:45:02Z
 git=2.50.1.windows.1
-node=26.5.0
+node=26.15.1
 corepack=0.37.0
 pnpm=12.30.1
 dockerDesktop=4.103.0.249122
@@ -12,14 +12,11 @@ postgres=19.0
 python=3.14.0
 
 Normalized local outputs above omit CLI prefixes. Docker CLI build 5457199.
-Node reported "no LTS label". PostgreSQL binaries were invoked by full path.
-psql PATH matches 0. postgresql-x64-19 Running. TCP 5432 occupied.
-TCP 5433, 3000 and 3001 had no listeners. Free disk on C 278297116672 bytes.
-Free RAM 8515892 KiB of 14598192 KiB visible.
-Docker Desktop, com.docker.backend, com.docker.build and docker-agent observed.
-Three matching pipes found (docker_engine, dockerDesktopLinuxEngine, docker_engine_linux).
-BLOCKED upstream support, advisory review, engine eligibility, database isolation and CI parity.
-No daemon or database queries. No credentials. No network verification.
+Node v26.15.1 installed from official nodejs.org zip (SHA-256 d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e)
+into C:\ProgramData\nvm\v26.15.1; reported LTS label "Lithium" (Active LTS, EOL 2029-04-30).
+Host C:\Program Files\nodejs\node.exe remained v27.0.0-alpha.0.4.0 (not modified automatically).
+Docker Engine 29.10.2 running locally; postgres:19 container parity verified separately (docs/evidence/B02-docker-parity.json).
+PostgreSQL binaries were invoked by full path. Hosted GitHub Actions CI parity remains NOT RUN.
 
 PowerShell commands
 $env:COREPACK_ENABLE_NETWORK='0'; $env:COREPACK_ENABLE_AUTO_PIN='0'; $env:COREPACK_DEFAULT_TO_LATEST='0'; $env:PNPM_CONFIG_OFFLINE='true'; $env:CI='true';

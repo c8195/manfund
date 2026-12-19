@@ -1,3 +1,52 @@
+# Current handoff — Steps A–D complete (`9530f12`, Docker `postgres:19` parity, Node `v26.15.1` LTS, `MF-001`)
+
+UTC 2026-12-19T03:47:16Z. Branch main. Base HEAD **9530f12** (committed `B01`/`B02` slice).
+Step B/C/D changes are uncommitted in the working tree (`9530f12-wt-20261219`). Five untracked
+seed reference files preserved (`CROSSWALK.csv`, `EARLIER.md`, `Model.mmd`, `SOURCES.csv`,
+`TEAM.txt`). Active tickets: **B01** (`REVIEW`), **B02** (`REVIEW`), **B03** (`IN_PROGRESS` —
+`MF-001` in `REVIEW`).
+
+## Completed this slice (Steps A → B → C → D)
+- **A — Committed `B01`/`B02` checkpoint:** `9530f12` (54 files, +2728/-123; 5 seed refs kept untracked).
+- **B — Docker `postgres:19` parity (`R23`/`R60`):** pulled
+  `postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3`
+  (`linux/amd64`); `db/docker-parity.mjs` passed on `19.0 (Debian 19.0-2.pgdg13+1)` in an
+  isolated `--network none` disposable container (zero leftover containers). Saved
+  `docs/evidence/B02-docker-parity.json`.
+- **C — Node.js `v26.15.1` (`Lithium` Active LTS) install & repin (`AT-B01.2-LTS` → `PASS`):**
+  verified SHA-256 `d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e`,
+  installed to `C:\ProgramData\nvm\v26.15.1` (leaving global `C:\Program Files\nodejs` alpha
+  untouched), repinned `package.json`, `tools/toolchain.json`, and
+  `docs/evidence/B01-toolchain.txt`. Full `check-lts`, `check:tools` (8/8), `pnpm audit`
+  (0 advisories), and `verify:b021` passed under `v26.15.1`.
+- **D — `MF-001` email signup & verification (red → green, `AT-MF-001` → `PASS`):** added
+  `packages/identity/email-verification.{mjs,test.mjs}`, additive
+  `db/migrations/0003_b03_identity.sql` (`mf_identity`, version `3`),
+  `db/b03-identity.integration.mjs` (wired into `test:integration`), and
+  `docs/evidence/MF-001/acceptance.json`. Passed `3/3` focused, `77/77` unit, `4/4` disposable
+  PostgreSQL `19.0` integration tests, ESLint, and `security:scan` (0 findings).
+
+## Last verification observed (Node `v26.15.1` at `C:\ProgramData\nvm\v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- `node db/docker-parity.mjs` → PASS (`19.0 (Debian 19.0-2.pgdg13+1)`, zero leftover containers)
+- `node tools/check-lts.mjs` → `PASS Node pin and LTS label v26.15.1 Lithium`
+- `pnpm run check:tools` → `8/8 PASS` · `pnpm audit --audit-level=low` → `0 advisories`
+- `pnpm verify:b021` → PASS exit `0` (prior to Step D addition)
+- `node --test packages/identity/email-verification.test.mjs` → `3/3 PASS`
+- `pnpm lint` → PASS · `pnpm test` → `77/77 PASS` · `pnpm test:integration` → `4/4 PASS`
+- `pnpm security:scan` → `PASS secret scan (0 findings), SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`
+
+## Honest remaining items & next safe action
+- **NOT RUN:** Hosted GitHub Actions CI run for `.github/workflows/ci.yml`; parent rollups
+  `AT-B01`, `AT-B02`, `AT-B03`; live OIDC/SMTP (synthetic only).
+- **Environment notes:** Global `C:\Program Files\nodejs\node.exe` is still
+  `v27.0.0-alpha.0.4.0` (prepend `C:\ProgramData\nvm\v26.15.1` to PATH or replace globally).
+  Offline bundle `manfund-offline-b021-complete-v2` still snapshots `84bcf99` (`26.5.0`).
+  `pg@8.23.1` `CVE-2026-142201` tracked/mitigated (static loopback only).
+- **Next safe action:** Human review & commit of this Step B/C/D working tree, run hosted CI,
+  and pick the next `B03` ticket (`R01` local Keycloak OIDC trial, `MF-002`, or `MF-003`).
+
+## Previous handoff and retained history
+
 # Current handoff — B01/B02 local completion slice (awaiting review, host Node LTS, CI & Docker parity)
 
 UTC 2026-12-19T03:34:49Z. Branch main. Base HEAD 8904baf75af49b2175118014218f1fbcb32509e9.

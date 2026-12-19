@@ -1,0 +1,28 @@
+{
+  "requirement": "MF-001",
+  "wave": "B03",
+  "checkedUtc": "2026-12-19T03:47:16Z",
+  "baseCommit": "9530f12",
+  "workingTree": "uncommitted Step B/C/D slice (9530f12-wt-20261219)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS, C:\\ProgramData\\nvm\\v26.15.1)",
+  "database": "PostgreSQL 19.0 (disposable standalone cluster)",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/email-verification.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/email-verification.test.mjs -> 3/3 PASS"
+  },
+  "checks": {
+    "focused": "3/3 PASS (AT-MF-001)",
+    "lint": "PASS (ESLint 10.17.0)",
+    "unit": "77/77 PASS",
+    "databaseIntegration": "4/4 PASS (incl. 0003_b03_identity.sql)",
+    "securityScan": "PASS (0 findings, SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "liveOidcOrSmtp": "NOT RUN (synthetic/in-memory and disposable PG only; no credentials or external services)"
+  },
+  "files": [
+    "packages/identity/email-verification.mjs",
+    "packages/identity/email-verification.test.mjs",
+    "db/migrations/0003_b03_identity.sql",
+    "db/b03-identity.integration.mjs"
+  ]
+}

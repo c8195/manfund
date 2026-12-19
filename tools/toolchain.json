@@ -1,10 +1,10 @@
 {
-  "observedUtc": "2026-12-18T18:48:08Z",
+  "observedUtc": "2026-12-19T03:45:02Z",
   "support": "BLOCKED",
   "runtime": "BLOCKED",
   "versions": {
     "git": "2.50.1.windows.1",
-    "node": "26.5.0",
+    "node": "26.15.1",
     "corepack": "0.37.0",
     "pnpm": "12.30.1",
     "dockerDesktop": "4.103.0.249122",

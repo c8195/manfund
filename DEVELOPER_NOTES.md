@@ -880,3 +880,87 @@ Remove the new untracked files listed above (`.github/workflows/ci.yml`,
 `TESTS.csv`, `DEVELOPER_NOTES.md`, and `SESSION_HANDOFF.md`. For applied disposable DBs,
 schema `mf_platform` is purely additive; drop only known disposable clusters, never existing
 PostgreSQL `5432` data.
+
+## Steps A–D: B01/B02 commit, Docker postgres:19 parity, Node v26.15.1 LTS repin, and MF-001
+
+2026-12-19T03:47:16Z · main · base 9530f12 (uncommitted Step B/C/D slice)
+
+### A — Commit `B01`/`B02` checkpoint
+
+- Staged explicit 54 paths (excluded 5 preserved untracked reference files) and committed
+  **`9530f12`** (`B01/B02 Complete dependency fixes, platform foundation, migration, CI, and local evidence`).
+
+### B — Docker `postgres:19` container parity (`R23`/`R60`)
+
+- Pulled `postgres:19` (`postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3`,
+  `linux/amd64`).
+- Added `db/docker-parity.mjs` running an isolated `--network none` disposable container
+  (no published ports, removed in `finally`). Verified `19.0 (Debian 19.0-2.pgdg13+1)`:
+  premature v2 fails closed, `0001_bootstrap.sql` replays idempotently, `seeds/synthetic.sql`
+  rejects missing `manfund.fixture_mode = 'on'`, `0002_b02_platform.sql` replays idempotently
+  (`count=2, max=2`), `mf_app` append-only audit enforced by grants & trigger, idempotency PK,
+  optimistic concurrency `v4 -> v5`, outbox dedup & status check constraint.
+- Fixed two test-harness edge cases caught on first runs: switched readiness check from
+  `pg_isready` (matched temporary initdb) to `psql SELECT 1`, and added synthetic seed guard
+  test with `SET manfund.fixture_mode = 'on';`.
+- Saved `docs/evidence/B02-docker-parity.json`; ESLint exit `0`; zero leftover containers.
+
+### C — Node.js `v26.15.1` (`Lithium` Active LTS) install & repin (`AT-B01.2-LTS`)
+
+- Official `nodejs.org/dist/index.json` confirmed **`v26.15.1`** (`2026-12-17`, `Lithium`,
+  Active LTS, EOL `2029-04-30`) is the latest stable release; `v27.0.0-alpha.0.4.0` on
+  `C:\Program Files\nodejs` is pre-release alpha (`lts: false`).
+- Downloaded `node-v26.15.1-win-x64.zip`, verified SHA-256
+  `d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e`, extracted to
+  `C:\ProgramData\nvm\v26.15.1` (leaving global `C:\Program Files\nodejs` untouched).
+- Repinned `package.json` (`engines.node: "26.15.1"`), `tools/toolchain.json`, and
+  `docs/evidence/B01-toolchain.txt` (kept `support`/`runtime` as `BLOCKED` inside
+  `tools/toolchain.json` per `check-toolchain.test.mjs` invariant).
+- Verified under Node `v26.15.1`:
+  - `node tools/check-lts.mjs` → `PASS Node pin and LTS label v26.15.1 Lithium`
+  - `pnpm run check:tools` → `8/8 PASS`
+  - `pnpm audit --audit-level=low` → `No known vulnerabilities found`
+  - `pnpm verify:b021` → PASS exit `0` (lint, 3 builds, strict typecheck, 74/74 unit,
+    3/3 DB integration, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 e2e, local cleanup, tracker)
+  - `pnpm security:scan` → `0 findings`, `pnpm check:asvs` → `11 controls`, `pnpm check:handoff` → PASS.
+
+### D — `MF-001` Email signup and verified address (`B03`, red → green)
+
+- **Red:** wrote `packages/identity/email-verification.test.mjs`; first run failed
+  (`ERR_MODULE_NOT_FOUND`, exit `1`).
+- **Green:** added `packages/identity/email-verification.mjs` (pure `node:crypto` module:
+  normalized email, single `(issuer, subject, audience, subjectExpiresAt)` binding, SHA-256
+  token digests, timing-safe check, single-use challenge, address change invalidates old
+  challenges and leaves new address unconfirmed, status stays `INCOMPLETE_PHONE_REQUIRED`
+  until `MF-003` phone proof arrives), additive `db/migrations/0003_b03_identity.sql`
+  (`mf_identity` schema, version `3`), and `db/b03-identity.integration.mjs` wired into
+  `package.json` `test:integration`.
+- Verified under Node `v26.15.1`:
+  - `node --test packages/identity/email-verification.test.mjs` → `3/3 PASS`
+  - `pnpm lint` → PASS
+  - `pnpm test` → `77/77 PASS`
+  - `pnpm test:integration` → `4/4 PASS` (disposable PostgreSQL `19.0`, incl. `0003_b03_identity.sql`)
+  - `pnpm security:scan` → `PASS secret scan (0 findings), SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`.
+- Evidence saved to `docs/evidence/MF-001/acceptance.json`. Updated `FEATURE_TRACKER.csv`
+  (`B01` → `REVIEW`, `B02` → `REVIEW`, `B03` → `IN_PROGRESS`, `MF-001` → `REVIEW`),
+  `TESTS.csv` (`AT-B01.2-LTS`, `AT-B01.2`, `AT-MF-001` → `PASS`), and `REUSE.csv` (`R60`,
+  `LOCAL-B01.1`).
+
+### Honest open items
+
+- **Hosted GitHub Actions CI (`NOT RUN`)** for `.github/workflows/ci.yml`.
+- **Parent rollups `AT-B01`, `AT-B02`, `AT-B03` (`NOT RUN`)** pending human review/commit,
+  hosted CI, and remaining `B03` cards.
+- **Global `C:\Program Files\nodejs\node.exe`** remains `v27.0.0-alpha.0.4.0` (not modified
+  automatically); use `C:\ProgramData\nvm\v26.15.1` on PATH (or switch global Node manually).
+- **Offline bundle `manfund-offline-b021-complete-v2`** still snapshots `84bcf99` (`node 26.5.0`,
+  `next 16.2.11`) and should be rebuilt after committing.
+- **`pg@8.23.1` `CVE-2026-142201`** remains mitigated/tracked (static loopback-only config).
+
+### Rollback plan
+
+Remove `db/docker-parity.mjs`, `docs/evidence/B02-docker-parity.json`, `packages/identity/`,
+`db/migrations/0003_b03_identity.sql`, `db/b03-identity.integration.mjs`,
+`docs/evidence/MF-001/`, and revert tracked files against `9530f12`. Remove
+`C:\ProgramData\nvm\v26.15.1` only if reverting Node `26.15.1`. Never touch existing
+PostgreSQL `5432` data.

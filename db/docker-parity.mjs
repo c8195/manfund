@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const readDb = rel => readFileSync(resolve(root, 'db', rel), 'utf8');
+const containerName = `manfund-pg19-parity-${process.pid}-${Date.now()}`;
+const image = process.env.PG_DOCKER_IMAGE || 'postgres:19';
+
+function docker(args, opts = {}) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+    ...opts,
+  });
+}
+
+function psql(sql, { db = 'manfund_synthetic', expectError } = {}) {
+  const args = [
+    'exec', '-i', containerName,
+    'psql', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-X', '-A', '-t',
+    '-U', 'postgres', '-d', db,
+  ];
+  try {
+    const out = docker(args, { input: sql });
+    if (expectError) {
+      throw new Error(`Expected PostgreSQL error ${expectError}, but SQL succeeded: ${sql.slice(0, 80)}`);
+    }
+    return out.trim();
+  } catch (err) {
+    if (!expectError) {
+      throw new Error(`psql failed unexpectedly: ${err.stderr || err.message}`);
+    }
+    const combined = `${err.stderr || ''}\n${err.stdout || ''}\n${err.message}`;
+    assert.match(
+      combined,
+      new RegExp(expectError),
+      `Expected error matching ${expectError}, got: ${combined.slice(0, 300)}`,
+    );
+    return combined;
+  }
+}
+
+function waitForPostgres(timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      docker(['exec', containerName, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-c', 'SELECT 1;']);
+      return;
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    }
+  }
+  throw new Error(`Timed out waiting for PostgreSQL container ${containerName}`);
+}
+
+const m1 = readDb('migrations/0001_bootstrap.sql');
+const m2 = readDb('migrations/0002_b02_platform.sql');
+const seed = readDb('seeds/synthetic.sql');
+
+let started = false;
+try {
+  const digest = docker(['image', 'inspect', image, '--format', '{{index .RepoDigests 0}}']).trim();
+  const arch = docker(['image', 'inspect', image, '--format', '{{.Os}}/{{.Architecture}}']).trim();
+
+  // Isolated container: no network, no published ports, disposable tmpfs-like lifecycle
+  docker([
+    'run', '-d', '--name', containerName,
+    '--network', 'none',
+    '-e', 'POSTGRES_HOST_AUTH_METHOD=trust',
+    image,
+  ]);
+  started = true;
+  waitForPostgres();
+
+  const serverVersion = psql('SHOW server_version;', { db: 'postgres' });
+  psql('CREATE DATABASE manfund_synthetic;', { db: 'postgres' });
+
+  // 1. Premature v2 fails closed without v1 (42P01 undefined_table / relation does not exist)
+  psql(m2, { expectError: 'does not exist' });
+
+  // 2. Apply v1 twice (idempotent replay) + synthetic seed (guard fails closed without fixture_mode)
+  psql(m1);
+  psql(m1);
+  psql(seed, { expectError: 'Synthetic fixture target required' });
+  psql(`SET manfund.fixture_mode = 'on';\n${seed}`);
+
+  // 3. Apply v2 twice (idempotent replay)
+  psql(m2);
+  psql(m2);
+  const schemaCheck = psql('SELECT count(*) = 2 AND max(version) = 2 FROM mf_meta.schema_version;');
+  assert.equal(schemaCheck, 't', 'Expected schema_version count=2 and max=2');
+
+  // 4. Restricted runtime role checks (no UPDATE/DELETE on audit_event)
+  psql('CREATE ROLE mf_app NOLOGIN;');
+  psql('GRANT USAGE ON SCHEMA mf_platform TO mf_app;');
+  psql('GRANT SELECT, INSERT ON mf_platform.audit_event TO mf_app;');
+  psql('GRANT USAGE, SELECT ON SEQUENCE mf_platform.audit_event_seq_seq TO mf_app;');
+  psql('GRANT SELECT, INSERT, UPDATE ON mf_platform.idempotency_key, mf_platform.versioned_record, mf_platform.outbox_event, mf_platform.event_delivery TO mf_app;');
+
+  // MF-164: append-only audit_event enforced by grants and trigger
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.audit_event (id, actor_id, scope, action, result, reason, prev_hash, entry_hash) VALUES ('00000000-0000-4000-8000-000000000001','staff_1','case:1','review.decision','HOLD','fixture','0000','1111');");
+  psql("SET ROLE mf_app; UPDATE mf_platform.audit_event SET result = 'ALLOW';", { expectError: 'permission denied|append-only' });
+  psql('SET ROLE mf_app; DELETE FROM mf_platform.audit_event;', { expectError: 'permission denied|append-only' });
+  psql("UPDATE mf_platform.audit_event SET result = 'ALLOW';", { expectError: 'append-only' });
+  psql('DELETE FROM mf_platform.audit_event;', { expectError: 'append-only' });
+
+  // MF-161: idempotency key duplicate rejected
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.idempotency_key (actor_id, route, idempotency_key, request_digest, response_status, response_body) VALUES ('u1','POST /offers/accept','op_21','h1',201,'{}'::jsonb);");
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.idempotency_key (actor_id, route, idempotency_key, request_digest, response_status, response_body) VALUES ('u1','POST /offers/accept','op_21','h2',201,'{}'::jsonb);", { expectError: 'duplicate key' });
+
+  // MF-162: optimistic concurrency v4 -> v5
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.versioned_record (id, version, payload) VALUES ('doc_1', 4, '{}'::jsonb);");
+  psql("SET ROLE mf_app; UPDATE mf_platform.versioned_record SET version = version + 1 WHERE id = 'doc_1' AND version = 4;");
+  psql("SET ROLE mf_app; UPDATE mf_platform.versioned_record SET version = version + 1 WHERE id = 'doc_1' AND version = 4;");
+  assert.equal(psql("SELECT version FROM mf_platform.versioned_record WHERE id = 'doc_1';"), '5');
+
+  // MF-167: outbox + unique consumer delivery + status check constraint
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.outbox_event (event_id, event_type, payload) VALUES ('evt_1','offer.issued','{}'::jsonb), ('evt_p','bad','{}'::jsonb);");
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.event_delivery (consumer, event_id) VALUES ('workerA','evt_1');");
+  psql("SET ROLE mf_app; INSERT INTO mf_platform.event_delivery (consumer, event_id) VALUES ('workerA','evt_1');", { expectError: 'duplicate key' });
+  psql("SET ROLE mf_app; UPDATE mf_platform.outbox_event SET status = 'POISON', attempts = 3 WHERE event_id = 'evt_p';");
+  psql("SET ROLE mf_app; UPDATE mf_platform.outbox_event SET status = 'INVALID' WHERE event_id = 'evt_p';", { expectError: 'check constraint' });
+  assert.equal(psql("SELECT count(*) FROM mf_platform.outbox_event WHERE status = 'PENDING';"), '1');
+
+  const evidence = {
+    check: 'B02 Docker postgres:19 container parity (R23/R60)',
+    checkedUtc: new Date().toISOString(),
+    result: 'PASS',
+    image,
+    repoDigest: digest,
+    platform: arch,
+    serverVersion,
+    isolation: '--network none, no published ports, disposable container removed on exit',
+    assertions: [
+      'premature 0002_b02_platform fails closed without v1',
+      '0001_bootstrap.sql idempotent replay + synthetic seed guard fails closed without fixture_mode',
+      '0002_b02_platform.sql idempotent replay (schema_version count=2, max=2)',
+      'mf_app audit_event append-only enforced by grants and trigger',
+      'idempotency_key duplicate PK rejected',
+      'versioned_record optimistic concurrency v4->v5',
+      'outbox_event + event_delivery dedup and status check constraint',
+    ],
+  };
+
+  if (process.env.WRITE_EVIDENCE === '1') {
+    writeFileSync(resolve(root, 'docs/evidence/B02-docker-parity.json'), JSON.stringify(evidence, null, 2) + '\n', 'utf8');
+  }
+  console.log('PASS docker postgres:19 parity', JSON.stringify({ digest, platform: arch, serverVersion }));
+} finally {
+  if (started) {
+    try {
+      docker(['rm', '-f', '-v', containerName]);
+    } catch (e) {
+      console.error('Failed to remove disposable container:', containerName, e.message);
+    }
+  }
+}

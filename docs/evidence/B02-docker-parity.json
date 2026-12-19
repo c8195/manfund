@@ -1,0 +1,19 @@
+{
+  "check": "B02 Docker postgres:19 container parity (R23/R60)",
+  "checkedUtc": "2026-12-19T03:43:37.428Z",
+  "result": "PASS",
+  "image": "postgres:19",
+  "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",
+  "platform": "linux/amd64",
+  "serverVersion": "19.0 (Debian 19.0-2.pgdg13+1)",
+  "isolation": "--network none, no published ports, disposable container removed on exit",
+  "assertions": [
+    "premature 0002_b02_platform fails closed without v1",
+    "0001_bootstrap.sql idempotent replay + synthetic seed guard fails closed without fixture_mode",
+    "0002_b02_platform.sql idempotent replay (schema_version count=2, max=2)",
+    "mf_app audit_event append-only enforced by grants and trigger",
+    "idempotency_key duplicate PK rejected",
+    "versioned_record optimistic concurrency v4->v5",
+    "outbox_event + event_delivery dedup and status check constraint"
+  ]
+}

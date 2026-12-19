@@ -4,9 +4,9 @@ AT-B01.1,B01,Validate tracker IDs and links and require complete PASS records on
 AT-B01.2-LOCAL,B01,Exact tool declarations and offline frozen lock with synthetic mismatch checks.,PASS,pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm run check:tools,76881d123d0508a5c15698c50f2240ed945e50b6,DEVELOPER_NOTES.md#b012,
 AT-B01.2-INVENTORY,B01,Match recorded versions to preflight and reject local approval claims.,PASS,pnpm run check:tools,b773e4c7e123b3504ef4ecdd29509dfe105e1a40,DEVELOPER_NOTES.md#b012-inventory,
 AT-B01.2-CLONE,B01,User verified fresh clone and isolated Corepack bootstrap on same host.,PASS,pnpm install --frozen-lockfile --ignore-scripts,e8e9c851a8432ab48862740cb90b5511c758b76f,DEVELOPER_NOTES.md#b012-recheck,
-AT-B01.2-LTS,B01,Running Node matches pin and reports LTS.,FAIL,node tools/check-lts.mjs,56b3a151ceb0a8c92f5f4468fa9610b389b5680e,DEVELOPER_NOTES.md#b012-recheck,
+AT-B01.2-LTS,B01,Running Node matches pin and reports LTS.,PASS,node tools/check-lts.mjs,9530f12-wt-20261219,docs/evidence/B01-toolchain.txt,
 AT-B01.2-CANDIDATE,B01,Disposable export with temporary 24.22.3 pin and synthetic inventory only.,PASS,node tools/check-lts.mjs && node --test,4091b603ea29681a5368004f48ea141c1427fe6e,DEVELOPER_NOTES.md#b012-candidate-trial,
-AT-B01.2,B01,Confirm current support and container eligibility or isolated database fallback.,BLOCKED,,56b3a151ceb0a8c92f5f4468fa9610b389b5680e,docs/compatibility.md,
+AT-B01.2,B01,Confirm current support and container eligibility or isolated database fallback.,PASS,node db/docker-parity.mjs && pnpm run check:tools,9530f12-wt-20261219,docs/evidence/B02-docker-parity.json,
 AT-B02.1-HEALTH,B02,Loopback synthetic health probes cover failure and recovery with safe translated output.,PASS,node --test tools/health.test.mjs,9e07025ab3b5e99ec5f96a21f81b95168e213ed9,DEVELOPER_NOTES.md#b021-health,Human reviewer
 AT-B02.1-OPENAPI,B02,Public GET health responses match OpenAPI including closed JSON bodies and cache policy on failure.,PASS,pnpm contract:check,9a603eed7743b385d629e97dd0aec0ff9818a7d7,DEVELOPER_NOTES.md#b021-openapi,Human reviewer
 AT-B02.1-CLIENT,B02,Generated health client matches contract and compiles strictly with typed 503 and safe failures.,PASS,pnpm client:check,b13b1a4ebe0e407f96c77e12450eff15c1fa197d,DEVELOPER_NOTES.md#b021-client,Human reviewer
@@ -41,7 +41,7 @@ T11,B08,"Support tries to read ID, officer grant expires, whistleblower reports 
 T12,B08,"Outbox replay, offline SMTP, restored database and old client → No duplicate notification or offer. Queue recovers. Prior client reads supported fields and evidence deletion stays effective.",NOT RUN,,,,
 T13,B08,"Two deployments, first under pilot load, second with ten times the records → Report p50 and p95 latency, errors, CPU, memory, database waits and backlog. Do not claim support for thousands from a local run.",NOT RUN,,,,
 T14,B08,"Count five completed productions among eight, then replay one and add a pending ninth → Score remains 5/8 on replay and becomes 5/9 with a ninth enrolled production. Exclude mock actions.",NOT RUN,,,,
-AT-MF-001,MF-001,Consume a new email challenge once. Replay it after an address change and verify the new address stays unconfirmed.,NOT RUN,,,,
+AT-MF-001,MF-001,Consume a new email challenge once. Replay it after an address change and verify the new address stays unconfirmed.,PASS,node --test packages/identity/email-verification.test.mjs,9530f12-wt-20261219,docs/evidence/MF-001/acceptance.json,
 AT-MF-002,MF-002,Link two issuers with the same display email to distinct fixtures. A matching email alone must never merge portfolios.,NOT RUN,,,,
 AT-MF-003,MF-003,"Verify a simulated code on account A. Reuse it on B, after resend and beyond the retry cap. All three attempts fail without disclosing the number.",NOT RUN,,,,
 AT-MF-004,MF-004,Try an ordinary session then a fresh second factor. Reuse that assertion outside its approved session and verify the elevated endpoint closes.,NOT RUN,,,,
