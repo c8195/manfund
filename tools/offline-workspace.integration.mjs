@@ -14,6 +14,8 @@ test('fresh directory installs the frozen workspace and builds and starts all ap
     COREPACK_DEFAULT_TO_LATEST: '0', PNPM_CONFIG_OFFLINE: 'true',
     NEXT_TELEMETRY_DISABLED: '1', CI: 'true',
   };
+  // Require the normal package cache, independent of a temporary override.
+  delete env.PNPM_CONFIG_CACHE_DIR;
   // Use the same already installed package manager. Empty-cache bootstrapping is separate.
   assert.ok(env.npm_execpath, 'Run through pnpm test:reproduce to identify the package manager');
   function run(args) {
