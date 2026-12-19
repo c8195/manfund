@@ -71,3 +71,30 @@ pnpm test:reproduce
 Inspect Git status and diff first. Preserve this history and existing PostgreSQL 5432.
 Next B02.1 work needs independent dependency metadata and support evidence.
 No new ticket, external service or credentials used.
+Active B02.1 default cache repair. First frozen install failed on missing busboy metadata. Next test clears cache override before fresh-directory install.
+
+## Standard-cache checkpoint — 2026-12-19T02:20:00Z
+
+Active B02.1 only. Local dependency installation no longer requires temporary metadata.
+Code 4daa693 followed by this evidence checkpoint. Changed reproduction runner, tracker,
+tests, developer notes and handoff. Existing history preserved.
+PASS frozen offline install, fresh-directory reproduction 1/1 with three builds and
+five smoke checks, default 49/49 and tracker validation.
+The runner removes PNPM_CONFIG_CACHE_DIR from its child environment.
+110 missing records were copied into standard pnpm cache without overwriting existing
+records. Support and advisory limitations of the original offline index still apply.
+Independent-machine/empty-cache reproduction BLOCKED. Full AT-B02 NOT RUN.
+Database integrations NOT RUN this slice. No migrations or generated source changed.
+
+Exact next local verification commands in PowerShell from C:/manfund:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+Remove-Item Env:PNPM_CONFIG_CACHE_DIR -ErrorAction SilentlyContinue
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm test:reproduce
+```
+
+Inspect Git first. Next B02.1 work requires independent dependency/support evidence.
+No live service, credentials or existing PostgreSQL access. Preserve five untracked references.

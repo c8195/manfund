@@ -490,3 +490,39 @@ only and did not alter source configuration or root lockfile. Database integrati
 NOT RUN this slice. Prior 2/2 results retained. Full AT-B02 NOT RUN.
 Current support/advisory review and independent-machine reproduction remain BLOCKED.
 Revert the checkpoint then ae25196 after preserving later edits to remove this slice.
+
+## B02.1 standard cache
+
+2026-12-19T02:20:00Z · main · Engineering · Founder review pending
+Code 4daa693fbf75d4582fef03439f2ab46f0426629c.
+RED default frozen install and pnpm test:reproduce exited 1 on missing metadata.
+Copied 110 missing full metadata records from the previously assembled local index at
+%TEMP%/mf-apps-cxsogl1m.nce into %LOCALAPPDATA%/pnpm-cache/v12/metadata-full.
+Existing records were never overwritten. Source metadata includes records assembled from
+cached package manifests with unavailable release dates. No upstream verification implied.
+No version, lockfile, credential, API, schema or database changes.
+The reproduction runner now explicitly removes PNPM_CONFIG_CACHE_DIR from its child
+environment, so a caller's temporary override cannot hide a missing standard-cache record.
+
+GREEN frozen install passed supply-chain policy checks. pnpm test:reproduce passed 1/1,
+including all three builds and five smoke tests in a fresh directory without node_modules.
+Generated files and build output stayed in that directory, which was removed afterward.
+Default suite 49/49 and tracker validation PASS. Database and standalone client/contract
+scripts NOT RUN this slice. Default suite includes their runtime tests.
+Standard package store and cached package manager remain prerequisites. A machine with
+empty caches still needs offline artifacts or authorized registry access.
+
+PowerShell from C:/manfund:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+Remove-Item Env:PNPM_CONFIG_CACHE_DIR -ErrorAction SilentlyContinue
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm test:reproduce
+node tools/check-tracker.mjs
+node --test
+```
+
+To reverse the code, revert the evidence checkpoint then 4daa693 after preserving
+subsequent work. Added local cache records may remain. Do not clear shared caches.
