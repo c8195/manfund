@@ -449,3 +449,44 @@ client into ignored .generated first. Inspected Next-generated config, client ou
 Nest entry point and workspace lock. GREEN all three builds, 5/5 scaffold checks,
 2/2 disposable database, 4/4 contract, 3/3 client, 8/8 tooling, CSV PASS and 49/49 default.
 Revert checkpoint then eaf1029 after preserving later edits. No database repair required.
+
+## B02.1 reproduction
+
+2026-12-19T02:17:31Z · Engineering · Founder review pending · main
+Resumed from 84f4a4b. Inspected tracked and staged diffs. Preserved the uncommitted
+pause checkpoint and five untracked research files. Before edits the recorded recovery
+command node --test tools/scaffold.test.mjs tools/scaffold.integration.mjs passed 5/5.
+
+AT-B02.1-REPRODUCE PASS. Implementation ae25196, tested working copy before commit.
+The integration creates its own temporary directory, copies Git-tracked working files,
+and runs a frozen offline install, all app builds and scaffold smoke tests. It checks
+that the lockfile is unchanged and removes the temporary directory. Existing package
+manager and package store are reused. This does not prove an independent machine setup.
+
+RED with an empty PNPM_CONFIG_CACHE_DIR exited 1 on missing inherits metadata.
+GREEN with the recorded cache passed 1/1 including all three build and startup checks.
+No production code or dependency version changes. No database test needed for this slice.
+
+PowerShell 7 from C:\manfund:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:COREPACK_ENABLE_AUTO_PIN='0'
+$env:COREPACK_DEFAULT_TO_LATEST='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:CI='true'
+$env:NEXT_TELEMETRY_DISABLED='1'
+$env:PNPM_CONFIG_CACHE_DIR=Join-Path $env:TEMP 'mf-apps-cxsogl1m.nce'
+pnpm test:reproduce
+pnpm contract:check
+pnpm client:check
+node tools/check-tracker.mjs
+node --test
+```
+
+PASS contract 4/4, strict client compile and 3/3 tests, tracker validation, default
+suite 49/49. Inspected generated-file risks. Builds occurred in the temporary copy
+only and did not alter source configuration or root lockfile. Database integrations
+NOT RUN this slice. Prior 2/2 results retained. Full AT-B02 NOT RUN.
+Current support/advisory review and independent-machine reproduction remain BLOCKED.
+Revert the checkpoint then ae25196 after preserving later edits to remove this slice.

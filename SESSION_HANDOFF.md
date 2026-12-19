@@ -11,3 +11,63 @@ Web and Nest API bind loopback. Readiness stays 503 without a pool. Worker is on
 AT-B02 NOT RUN. B01 support review and independent frozen installation BLOCKED.
 Next B02.1 check requires verified dependency metadata for independent reproduction.
 No live services or credentials. Preserve PostgreSQL 5432. No CI work started.
+
+## Paused checkpoint — 2026-12-19T02:14:36Z
+
+Current scaffold slice is complete and committed. B02.1 remains incomplete and paused.
+Branch main. HEAD 84f4a4b. Last tested code eaf1029af16c842e6b340aab6e6b49386624956f.
+Before this handoff, staged and unstaged tracked diffs were empty. This handoff is now
+modified and uncommitted. Existing untracked files remain CROSSWALK.csv, EARLIER.md,
+Model.mmd, SOURCES.csv and TEAM.txt. Preserve all five.
+
+Files changed in the committed scaffold since be52678 are .gitignore, package.json,
+pnpm-lock.yaml, pnpm-workspace.yaml, tools/health.mjs, tools/health.d.mts,
+tools/scaffold.test.mjs, tools/scaffold.integration.mjs, all files under apps/api,
+apps/web and apps/worker, plus FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv,
+DEVELOPER_NOTES.md and SESSION_HANDOFF.md. Inspect git diff be52678..HEAD for details.
+
+Last recorded successful test: node --test tools/scaffold.test.mjs tools/scaffold.integration.mjs
+at eaf1029, 5/5 PASS. Prior full default suite was 49/49 PASS and disposable integration
+was 2/2 PASS. Tests during this pause were NOT RUN. Full AT-B02 is NOT RUN.
+Current failure: default offline frozen install could not find package metadata. It passed
+with the temporary cache recorded in DEVELOPER_NOTES.md#b021-scaffold. B01 support and
+advisory review and an independent installation remain BLOCKED.
+
+Exact next command after resuming, assuming existing build outputs:
+node --test tools/scaffold.test.mjs tools/scaffold.integration.mjs
+If outputs are missing, use the offline cache environment and build commands recorded in
+DEVELOPER_NOTES.md#b021-scaffold first. Check git status and this handoff before resuming.
+
+Migration risk: no migration was changed in the scaffold slice. Existing PostgreSQL on
+port 5432 must remain untouched. Generated-file risk: the web build creates ignored
+apps/web/.generated and .next output and may update tracked Next configuration files.
+Inspect the diff after rebuilding. pnpm-lock.yaml changed in the committed scaffold and
+independent reproduction is unverified. No further ticket has been started.
+Resumed B02.1 at 84f4a4b. Recovery 5/5 passed before edits. Active slice is fresh-directory offline dependency reproduction. First run uses an empty package cache and is expected to fail.
+
+## Resumed checkpoint — 2026-12-19T02:17:31Z
+
+Active ticket B02.1 only. Fresh-directory offline reproduction slice complete.
+Code ae25196 followed by this evidence checkpoint. Historical pause entry above retained.
+Changed package.json and tools/offline-workspace.integration.mjs, plus tracker, tests,
+developer notes and handoff. Five untracked reference files preserved.
+Recovery before editing passed 5/5. pnpm test:reproduce passed 1/1 with recorded cache.
+It installed with no node_modules in a new directory, built three apps and ran smoke
+tests without changing the lockfile. Existing pnpm executable and store were reused.
+Contract 4/4, client 3/3 plus strict compilation, tracker validation and default 49/49 PASS.
+Database integrations this slice NOT RUN. Full AT-B02 NOT RUN.
+Empty metadata cache still fails. Support review and independent-machine install BLOCKED.
+No migrations, schema, production API or generated-file changes. Temporary builds removed.
+
+Exact next recovery command in PowerShell 7 from C:\manfund:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:PNPM_CONFIG_CACHE_DIR=Join-Path $env:TEMP 'mf-apps-cxsogl1m.nce'
+pnpm test:reproduce
+```
+
+Inspect Git status and diff first. Preserve this history and existing PostgreSQL 5432.
+Next B02.1 work needs independent dependency metadata and support evidence.
+No new ticket, external service or credentials used.
