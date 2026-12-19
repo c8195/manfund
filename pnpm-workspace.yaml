@@ -3,3 +3,6 @@ pmOnFail: ignore
 engineStrict: true
 packages:
   - apps/*
+# Preserve the cached, lockfile-verifiable archive for air-gapped installation.
+overrides:
+  brace-expansion: 5.1.4
