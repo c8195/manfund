@@ -7,6 +7,9 @@
     "pnpm": "12.30.1"
   },
   "scripts": {
+    "bundle:create": "node tools/offline-bundle.mjs create",
+    "test:bundle:restore": "node --test tools/offline-bundle.integration.mjs",
+    "test:bundle": "node --test tools/offline-bundle.test.mjs",
     "test:reproduce": "node --test tools/offline-workspace.integration.mjs",
     "build": "pnpm -r run build",
     "test:scaffold": "node --test tools/scaffold.test.mjs tools/scaffold.integration.mjs",

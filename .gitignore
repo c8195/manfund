@@ -5,3 +5,4 @@ apps/*/dist/
 apps/web/.next/
 *.tsbuildinfo
 apps/web/.generated/
+.offline/
