@@ -58,6 +58,10 @@ function waitForPostgres(timeoutMs = 30000) {
 
 const m1 = readDb('migrations/0001_bootstrap.sql');
 const m2 = readDb('migrations/0002_b02_platform.sql');
+const m3 = readDb('migrations/0003_b03_identity.sql');
+const m4 = readDb('migrations/0004_b03_auth_controls.sql');
+const m5 = readDb('migrations/0005_b03_governance.sql');
+const m6 = readDb('migrations/0006_b03_auth_api.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -125,8 +129,64 @@ try {
   psql("SET ROLE mf_app; UPDATE mf_platform.outbox_event SET status = 'INVALID' WHERE event_id = 'evt_p';", { expectError: 'check constraint' });
   assert.equal(psql("SELECT count(*) FROM mf_platform.outbox_event WHERE status = 'PENDING';"), '1');
 
+  // 5. B03 migrations 0003-0006 idempotent replay + RLS parity inside Docker postgres:19
+  psql(`DO $bootstrap$
+    BEGIN
+      FOR attempt IN 1..16384 LOOP
+        CREATE TEMP SEQUENCE oid_probe;
+        IF 'pg_temp.oid_probe'::regclass::oid >= 16384 THEN RETURN; END IF;
+        DROP SEQUENCE pg_temp.oid_probe;
+      END LOOP;
+      RAISE EXCEPTION 'Unable to initialize ordinary object IDs';
+    END $bootstrap$;`);
+  for (const mig of [m3, m4, m5, m6]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 6 AND max(version) = 6 FROM mf_meta.schema_version;'), 't');
+
+  psql(`
+    CREATE ROLE mf_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    GRANT USAGE ON SCHEMA mf_identity TO mf_auth;
+    GRANT SELECT, INSERT ON mf_identity.account, mf_identity.review_case, mf_identity.officer_grant TO mf_auth;
+    GRANT UPDATE(assigned_officer_id,purpose,grant_expires_at) ON mf_identity.review_case TO mf_auth;
+  `);
+
+  // Seed two synthetic accounts + one HIGH review case + officer grant for B only
+  psql(`
+    INSERT INTO mf_identity.account(id,email_normalized) VALUES
+      ('80000000-0000-4000-8000-000000000001','a@example.invalid'),
+      ('80000000-0000-4000-8000-000000000002','b@example.invalid');
+    INSERT INTO mf_identity.review_case(id,sensitivity,subject_id,trace_id) VALUES
+      ('case_docker_1','HIGH','80000000-0000-4000-8000-000000000001','tr_d1');
+    INSERT INTO mf_identity.officer_grant(case_id,account_id,purpose,starts_at,expires_at) VALUES
+      ('case_docker_1','80000000-0000-4000-8000-000000000002','high_review',now()-interval '1 minute',now()+interval '10 minutes');
+  `);
+
+  // RLS active on all 10 mf_identity tables
+  const rlsAll = psql(`SET ROLE mf_auth; SET search_path = pg_catalog, mf_identity;
+    SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
+      'account','external_identity','session','email_challenge','phone_challenge',
+      'mfa_assertion','security_event','consent_event','officer_grant','review_case'
+    ]) AS name;`).split('\n').pop();
+  assert.equal(rlsAll, 't', 'Expected RLS active on all 10 mf_identity tables');
+
+  // Unscoped mf_auth sees zero accounts and zero cases
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_identity.account;').split('\n').pop(), '0');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_identity.review_case;').split('\n').pop(), '0');
+
+  // Scoped to subject A: sees only account A, cannot see own review_case
+  assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); SELECT count(*) FROM mf_identity.account;").split('\n').pop(), '1');
+  assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); SELECT count(*) FROM mf_identity.review_case;").split('\n').pop(), '0');
+
+  // Scoped to A cannot insert account with B's id (RLS violation)
+  psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); INSERT INTO mf_identity.account(id,email_normalized) VALUES ('80000000-0000-4000-8000-000000000003','c@example.invalid');", { expectError: 'row-level security' });
+
+  // Scoped to granted officer B: sees review_case during active window
+  assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_identity.review_case;").split('\n').pop(), '1');
+
   const evidence = {
-    check: 'B02 Docker postgres:19 container parity (R23/R60)',
+    check: 'B02/B03 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
     result: 'PASS',
     image,
@@ -142,6 +202,11 @@ try {
       'idempotency_key duplicate PK rejected',
       'versioned_record optimistic concurrency v4->v5',
       'outbox_event + event_delivery dedup and status check constraint',
+      '0003-0006 idempotent replay (schema_version count=6, max=6)',
+      'RLS active on all 10 mf_identity tables under NOBYPASSRLS mf_auth',
+      'unscoped mf_auth sees 0 accounts and 0 review_cases',
+      'subject A sees only self and 0 review_cases; cross-account insert denied by RLS',
+      'officer B sees HIGH review_case only with active high_review officer_grant',
     ],
   };
 

@@ -40,6 +40,8 @@ test('AT-B03-PG Nest auth survives restart, isolates accounts and fails closed',
   const b = await register('second');
   await call(history, null, b.session.token, 403);
   await call('email/change', { accountId: a.account.accountId, newEmail: 'other@example.invalid' }, b.session.token, 403);
+  await call('cases/claim', { caseId: 12345 }, token, 400);
+  await call('cases/claim', { caseId: '' }, token, 400);
   await call('cases/claim', { caseId: 'case_demo_1' }, token, 403);
   await call('email/verify', { token: a.challenge.token }, token, 400);
   const change = await call('email/change', { newEmail: 'new@example.invalid' }, token, 200);

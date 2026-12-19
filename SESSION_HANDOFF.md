@@ -1,3 +1,51 @@
+# Current handoff — `B01`–`B04` all locally `REVIEW`; `128/128` unit & `10/10` DB (`0001`–`0008` + RLS) PASS
+
+UTC 2026-12-19T05:03:47Z. Branch main. Base HEAD **9dbf636** (committed `B03` Auth `0.2.1`).
+Current slice is uncommitted (`9dbf636-wt-20261219`). Five untracked seed reference files preserved.
+Waves in `REVIEW`: **B01**, **B02**, **B03**, **B04** (all `19` `B04` MF cards in `REVIEW`). No `B05`
+work started.
+
+## Completed this slice
+- **`B03` polish + Docker RLS:** `caseId` `400` validation fix (`postgres-auth.mjs` + `b03-api.integration.mjs`); `db/docker-parity.mjs` extended to **`0001`–`0006` + RLS** across all 10 `mf_identity` tables on `postgres:19` (`PASS`, zero leftover containers).
+- **All `19` `B04` MF cards (red → green, `AT-MF-*` → `PASS`):** `MF-008`, `MF-011`, `MF-012`, `MF-019`–`025`, `MF-028`, `MF-030`, `MF-038`, `MF-040`, `MF-126`, `MF-130`–`132`, `MF-171` in `packages/profile/` and `packages/uploads/`.
+- **Migrations `0007` & `0008` (RLS forced):** `db/migrations/0007_b04_handles.sql` + `0008_b04_profile_uploads.sql` + integration tests wired into `package.json` `test:integration`.
+- **Local `B04` OpenAPI & HTTP preview routes:** `openapi/profile.json`, `packages/profile/profile-http.{mjs,d.mts,test.mjs}`, mounted at `/api/v1/profile/*` in `apps/api/src/bootstrap.ts`.
+- **Evidence:** `docs/evidence/B04-acceptance.json`, `docs/evidence/MF-008/acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+
+## Last verification observed (Node `v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- `pnpm lint`, `pnpm build` (api, web `16.5.3`, worker), `pnpm typecheck` → **PASS**
+- `pnpm test` → **`128/128 PASS`** · `pnpm test:integration` → **`10/10 PASS`** (`0001`–`0008` + pool + RLS)
+- `pnpm contract:check` (`4/4`), `pnpm client:check` (`3/3`), `pnpm test:scaffold` (`5/5`), `pnpm test:e2e` (`2/2`), `pnpm test:local` → **PASS**
+- `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585` · `pnpm check:asvs` → **`11 controls PASS`**
+
+## Remaining items & next safe action
+- **NOT RUN:** DB persistence adapter for `/api/v1/profile/*` (synthetic preview handler is in-memory today), Next.js UI screens for `B03`/`B04` (only health page exists in `apps/web`), live external services (OIDC/SMS/email/R2/ClamAV/FFmpeg), hosted CI, parent rollups `AT-B01`/`AT-B02`/`AT-B04`.
+- **Next safe action:** Human review & commit of `9dbf636-wt-20261219`, then start **`B05`** (or build Next.js UI screens + DB persistence adapter for `B03`/`B04` first so you can click through them in the browser).
+
+## Previous handoff and retained history
+
+# Current handoff — `9dbf636` committed; `caseId` 400 fix, Docker `0003`–`0006`+RLS, and `MF-008` (`B04`) ready for review
+
+UTC 2026-12-19T04:54:50Z. Branch main. Base HEAD **9dbf636** (committed `B03` Auth `0.2.1`).
+Current slice is uncommitted (`9dbf636-wt-20261219`). Five untracked seed reference files preserved.
+Active waves: **B03** (`REVIEW`), **B04** (`IN_PROGRESS` — `MF-008` in `REVIEW`).
+
+## Completed this slice
+- **Committed `B03` Auth `0.2.1`:** `9dbf636` (`54 files, +3403 / -58`).
+- **`caseId` `400` validation fix (`B03`):** `packages/identity/postgres-auth.mjs` + `db/b03-api.integration.mjs` (red `403` → green `400 INVALID_CASE`, `2/2 PASS`).
+- **Docker `postgres:19` parity extended (`0001`–`0006` + RLS):** `db/docker-parity.mjs` + `docs/evidence/B02-docker-parity.json` (`PASS`, all 10 `mf_identity` tables RLS active under `NOBYPASSRLS mf_auth`, zero leftover containers).
+- **`MF-008` (`B04`, red → green, `AT-MF-008` → `PASS`):** `packages/profile/handles.{mjs,test.mjs}` (`2/2 PASS`), `db/migrations/0007_b04_handles.sql` (version `7`, RLS forced), `db/b04-handles.integration.mjs` (`1/1 PASS` under `mf_prof_app`), `docs/evidence/MF-008/acceptance.json`.
+
+## Last verification observed (Node `v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- `node db/docker-parity.mjs` → **PASS** (`0001`–`0006` + RLS on `postgres:19`, zero leftover containers)
+- `pnpm lint` → **PASS** · `pnpm test` → **`109/109 PASS`**
+- `node --test db/b03-api.integration.mjs` → **`2/2 PASS`** · `node --test db/b04-handles.integration.mjs` → **`1/1 PASS`** (prior combined run passed other `8/8` DB tests)
+- `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`
+
+## Remaining items & next safe action
+- **NOT RUN:** browser PKCE/MFA, `R02`/`R03` comparison, live providers, hosted CI, fresh bundle restore, HTTP profile routes for `MF-008`, and remaining `B04` cards.
+- **Next safe action:** Human review & commit of `9dbf636-wt-20261219`, then continue `B04` (`MF-011`, `MF-012`, `MF-019`–`MF-025`, `MF-028`, `MF-030`, `MF-038`, `MF-040`, `MF-126`, `MF-130`–`MF-132`, `MF-171`).
+
 # B03 PostgreSQL authentication API - REVIEW
 
 2026-12-19T04:44:23+00:00 Active B03 only. HEAD 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus dirty snapshot 6f7fa6a-wt-f4f86c3542ed.

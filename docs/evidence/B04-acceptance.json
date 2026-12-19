@@ -1,0 +1,34 @@
+{
+  "wave": "B04",
+  "checkedUtc": "2026-12-19T05:03:47Z",
+  "baseCommit": "9dbf636",
+  "workingTree": "uncommitted B03 polish + Docker 0003-0006 RLS + full B04 slice (9dbf636-wt-20261219)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS)",
+  "database": "PostgreSQL 19.0 (disposable standalone clusters, migrations 0001-0008)",
+  "status": "REVIEW",
+  "cardsCompleted": [
+    "MF-008", "MF-011", "MF-012", "MF-019", "MF-020", "MF-021", "MF-022",
+    "MF-023", "MF-024", "MF-025", "MF-028", "MF-030", "MF-038", "MF-040",
+    "MF-126", "MF-130", "MF-131", "MF-132", "MF-171"
+  ],
+  "checks": {
+    "lint": "PASS (ESLint 10.17.0)",
+    "build": "PASS (api, web Next.js 16.5.3, worker)",
+    "typecheck": "PASS (strict)",
+    "unit": "128/128 PASS",
+    "databaseIntegration": "10/10 PASS (0001-0008 + pool + RLS)",
+    "contract": "4/4 PASS",
+    "client": "3/3 PASS + strict compile",
+    "scaffold": "5/5 PASS",
+    "e2e": "2/2 PASS",
+    "localRunner": "PASS",
+    "securityScan": "PASS (0 findings, SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "asvs": "PASS (11 controls)"
+  },
+  "notRun": [
+    "PostgreSQL persistence adapter for /api/v1/profile/* (synthetic preview handler is currently in-memory; schema 0008 tested separately with RLS)",
+    "Next.js browser UI pages for B03/B04 workflows (apps/web currently renders only the B02.1 health status page)",
+    "Real object storage (R2/S3), ClamAV binary, Sharp/FFmpeg re-encode worker, live OIDC/SMS/email",
+    "Hosted GitHub Actions CI"
+  ]
+}

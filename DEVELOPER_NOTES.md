@@ -1272,3 +1272,38 @@ Inspected compiled Nest authPool wiring, worker main.js, Next BUILD_ID and gener
 Only pre-existing manfund-pg-* directories remained after verification.
 Rollback: stop the local runner to discard its cluster, reverse only this slice's files and tracking edits
 together, preserving prior dirty work. Never apply this fixture migration or grants to a real database.
+
+## B03 Auth 0.2.1 commit `9dbf636`, `caseId` 400 fix, Docker `0003`–`0006` + RLS, and `MF-008` (`B04`)
+
+2026-12-19T04:54:50Z · main · base 9dbf636 (uncommitted `9dbf636-wt-20261219`)
+
+- **Committed `B03` Auth `0.2.1`** as **`9dbf636`** (`54 files changed, 3403 insertions(+), 58 deletions(-)`, 5 seed reference files preserved untracked).
+- **Fixed `postgres-auth.mjs` `caseId` validation (red → green):** non-string/blank/`\0` `caseId` now returns `400 INVALID_CASE` instead of `403 FORBIDDEN`; verified in `db/b03-api.integration.mjs` (`2/2 PASS`).
+- **Extended Docker `postgres:19` parity (`db/docker-parity.mjs`):** now advances OIDs `>= 16384`, replays `0001`–`0006` idempotently (`schema_version count=6, max=6`), verifies `row_security_active` is `true` on all 10 `mf_identity` tables under `NOBYPASSRLS mf_auth`, confirms unscoped `0` rows, subject self-only isolation, cross-account insert denial, and `officer_grant` `high_review` visibility. Zero leftover containers. Saved `docs/evidence/B02-docker-parity.json`.
+- **Started `B04` — `MF-008` (red → green):**
+  - Red: `node --test packages/profile/handles.test.mjs` → `EXIT=1` (`ERR_MODULE_NOT_FOUND`).
+  - Green: `packages/profile/handles.{mjs,test.mjs}` (`2/2 PASS`), additive `db/migrations/0007_b04_handles.sql` (`mf_profile.handle_reservation` + `retired_handle`, RLS forced, version `7`), `db/b04-handles.integration.mjs` (fixed superuser `row_security_active` assertion to run under `SET ROLE mf_prof_app;` → `1/1 PASS`), wired into `package.json` `test:integration`.
+  - Regression: `pnpm lint` PASS, `pnpm test` `109/109 PASS`, prior combined `test:integration` passed other `8/8` DB tests, `pnpm security:scan` `0 findings` (SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`).
+- **Open items (`NOT RUN`):** browser PKCE/MFA in Keycloak, `R02`/`R03` comparison, live providers, hosted CI, fresh offline bundle restore, HTTP routes for `MF-008`, and remaining `B04` cards.
+- **Rollback:** remove `packages/profile/`, `db/migrations/0007_b04_handles.sql`, `db/b04-handles.integration.mjs`, `docs/evidence/MF-008/`, and revert tracked edits against `9dbf636`.
+
+## B04 complete local slice: `MF-011`–`MF-171`, migration `0008`, `/api/v1/profile/*` + OpenAPI
+
+2026-12-19T05:03:47Z · main · base 9dbf636 (uncommitted `9dbf636-wt-20261219`)
+
+- Implemented all 18 remaining `B04` MF cards (red → green, `ERR_MODULE_NOT_FOUND` first):
+  - `MF-011`/`012`: `packages/profile/{onboarding,contextual-help}.{mjs,test.mjs}`
+  - `MF-019`–`022`: `packages/profile/profiles.{mjs,test.mjs}`
+  - `MF-023`–`025`: `packages/profile/portfolio-claims.{mjs,test.mjs}`
+  - `MF-028`/`030`/`038`/`040`: `packages/profile/badges-taxonomy.{mjs,test.mjs}`
+  - `MF-126`/`130`–`132`/`171`: `packages/uploads/pipeline.{mjs,test.mjs}`
+- Added additive migration `db/migrations/0008_b04_profile_uploads.sql` (`mf_profile.{person_profile,portfolio_item,safety_block,taxonomy_node}`, `mf_uploads.media_object`, RLS forced, version `8`) + `db/b04-profile-uploads.integration.mjs` wired into `package.json` `test:integration`.
+- Added `openapi/profile.json` and `packages/profile/profile-http.{mjs,d.mts,test.mjs}`, mounted in `apps/api/src/bootstrap.ts` at `/api/v1/profile/*` (synthetic loopback preview handler; DB schema `0008` verified separately with RLS).
+- Full end-to-end verification (Node `v26.15.1` Lithium Active LTS, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`):
+  - `pnpm lint`, `pnpm build` (api, web `16.5.3`, worker), `pnpm typecheck` → **PASS**
+  - `pnpm test` → **`128/128 PASS`** · `pnpm test:integration` → **`10/10 PASS`** (migrations `0001`–`0008` + pool + RLS)
+  - `pnpm contract:check` (`4/4`), `pnpm client:check` (`3/3`), `pnpm test:scaffold` (`5/5`), `pnpm test:e2e` (`2/2`), `pnpm test:local` → **PASS**
+  - `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585` · `pnpm check:asvs` → **`11 controls PASS`**
+- Evidence saved to `docs/evidence/B04-acceptance.json`. Updated `FEATURE_TRACKER.csv` (`B04` + all 18 MF cards → `REVIEW`) and `TESTS.csv` (`18` `AT-MF-*` → `PASS`).
+- **NOT RUN:** PostgreSQL persistence adapter behind `/api/v1/profile/*`, Next.js UI screens for `B03`/`B04`, live storage/ClamAV/FFmpeg/OIDC/SMS/email, and hosted CI.
+- **Rollback:** remove new `packages/profile/`, `packages/uploads/`, `openapi/profile.json`, `db/migrations/000{7,8}_*.sql`, `db/b04-*.integration.mjs`, `docs/evidence/MF-008/`, `docs/evidence/B04-acceptance.json`, and revert tracked edits against `9dbf636`.

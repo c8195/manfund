@@ -1,0 +1,28 @@
+{
+  "requirement": "MF-008",
+  "wave": "B04",
+  "checkedUtc": "2026-12-19T04:54:50Z",
+  "baseCommit": "9dbf636",
+  "workingTree": "uncommitted B03 polish + Docker 0003-0006 RLS + MF-008 slice (9dbf636-wt-20261219)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS)",
+  "database": "PostgreSQL 19.0 (disposable standalone cluster)",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/profile/handles.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/profile/handles.test.mjs -> 2/2 PASS"
+  },
+  "checks": {
+    "focused": "2/2 PASS (AT-MF-008)",
+    "lint": "PASS",
+    "unit": "109/109 PASS",
+    "databaseIntegration": "0007_b04_handles.integration.mjs 1/1 PASS (RLS enforced under NOBYPASSRLS mf_prof_app; prior combined run passed other 8/8)",
+    "securityScan": "PASS (0 findings, SBOM sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "httpWiring": "NOT RUN (domain module + DB schema verified; HTTP profile routes deferred to B04)"
+  },
+  "files": [
+    "packages/profile/handles.mjs",
+    "packages/profile/handles.test.mjs",
+    "db/migrations/0007_b04_handles.sql",
+    "db/b04-handles.integration.mjs"
+  ]
+}

@@ -1,6 +1,6 @@
 {
-  "check": "B02 Docker postgres:19 container parity (R23/R60)",
-  "checkedUtc": "2026-12-19T03:43:37.428Z",
+  "check": "B02/B03 Docker postgres:19 container parity with RLS (R23/R60)",
+  "checkedUtc": "2026-12-19T04:54:13.269Z",
   "result": "PASS",
   "image": "postgres:19",
   "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",
@@ -14,6 +14,11 @@
     "mf_app audit_event append-only enforced by grants and trigger",
     "idempotency_key duplicate PK rejected",
     "versioned_record optimistic concurrency v4->v5",
-    "outbox_event + event_delivery dedup and status check constraint"
+    "outbox_event + event_delivery dedup and status check constraint",
+    "0003-0006 idempotent replay (schema_version count=6, max=6)",
+    "RLS active on all 10 mf_identity tables under NOBYPASSRLS mf_auth",
+    "unscoped mf_auth sees 0 accounts and 0 review_cases",
+    "subject A sees only self and 0 review_cases; cross-account insert denied by RLS",
+    "officer B sees HIGH review_case only with active high_review officer_grant"
   ]
 }

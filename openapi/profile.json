@@ -1,0 +1,29 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND B04 Profile, Taxonomy & Safe Upload API (Synthetic Only)",
+    "version": "0.1.0",
+    "description": "Local loopback-only synthetic contract for B04 handles, onboarding, contextual help, public/private profile projection, safety blocks, and taxonomy. No live credentials or external storage."
+  },
+  "servers": [{ "url": "http://127.0.0.1:3001", "description": "Local loopback API (pnpm local)" }],
+  "paths": {
+    "/api/v1/profile/openapi.json": {
+      "get": { "summary": "Download B04 OpenAPI 3.1 JSON (import into Postman or Swagger Editor)", "responses": { "200": { "description": "OpenAPI JSON" } } }
+    },
+    "/api/v1/profile/handles/reserve": {
+      "post": { "summary": "Reserve unique canonical handle (MF-008)", "responses": { "201": { "description": "Reserved" }, "409": { "description": "Taken or retired" } } }
+    },
+    "/api/v1/profile/onboarding/step": {
+      "post": { "summary": "Save onboarding wizard step without granting staff capabilities (MF-011)", "responses": { "200": { "description": "Saved" } } }
+    },
+    "/api/v1/profile/help/case": {
+      "post": { "summary": "Open sanitized contextual help support case (MF-012)", "responses": { "201": { "description": "Support case created" } } }
+    },
+    "/api/v1/profile/public": {
+      "get": { "summary": "Fetch public profile projection (private/legal fields omitted, MF-020/021)", "responses": { "200": { "description": "Public bundle" }, "404": { "description": "Not found" } } }
+    },
+    "/api/v1/profile/safety/report": {
+      "post": { "summary": "File safety report even when blocked (MF-038)", "responses": { "201": { "description": "Accepted" } } }
+    }
+  }
+}

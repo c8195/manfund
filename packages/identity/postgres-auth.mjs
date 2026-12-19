@@ -203,7 +203,10 @@ async function dispatch(client, { route, token, body, target }) {
       })) }];
     }
     case 'cases/claim': {
-      if (body.officerId && body.officerId !== id) throw new Denied('FORBIDDEN',403);
+      if (body.officerId !== undefined && body.officerId !== id) throw new Denied('FORBIDDEN',403);
+      if (typeof body.caseId !== 'string' || !body.caseId.trim() || body.caseId.includes('\0')) {
+        throw new Denied('INVALID_CASE',400);
+      }
       const valid = await one(`SELECT 1 FROM mfa_assertion WHERE session_id=$1 AND account_id=$2
         AND issuer=$3 AND subject=$4 AND audience=$5 AND revoked_at IS NULL AND expires_at>clock_timestamp()
         AND verified_at BETWEEN clock_timestamp()-interval '5 minutes' AND clock_timestamp()
