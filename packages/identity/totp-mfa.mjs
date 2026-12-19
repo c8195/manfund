@@ -18,7 +18,7 @@ export function createMfaGate({ maxAgeMs = 5 * 60 * 1000 } = {}) {
       if (!Array.isArray(amr) || !amr.some(factor => MFA_FACTORS.has(String(factor).toLowerCase()))) {
         throw new Error('MFA_FACTOR_MISSING');
       }
-      if (!Number.isFinite(verifiedAt) || !Number.isFinite(expiresAt) || expiresAt <= now || now - verifiedAt > maxAgeMs) {
+      if (!Number.isFinite(now) || verifiedAt > now || !Number.isFinite(verifiedAt) || !Number.isFinite(expiresAt) || expiresAt <= now || now - verifiedAt > maxAgeMs) {
         throw new Error('MFA_EXPIRED');
       }
       if (revokedSessions.has(sessionId)) {
@@ -67,7 +67,7 @@ export function createMfaGate({ maxAgeMs = 5 * 60 * 1000 } = {}) {
       if (record.revokedAt !== null || revokedSessions.has(sessionId)) {
         throw new Error('MFA_REVOKED');
       }
-      if (record.expiresAt < now || now - record.verifiedAt > maxAgeMs) {
+      if (!Number.isFinite(now) || now < record.verifiedAt || now >= record.expiresAt || now - record.verifiedAt > maxAgeMs) {
         throw new Error('MFA_EXPIRED');
       }
 

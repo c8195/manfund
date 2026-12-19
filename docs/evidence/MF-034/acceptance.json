@@ -1,0 +1,11 @@
+{
+  "requirement": "MF-034",
+  "wave": "B03",
+  "baseCommit": "6f7fa6a",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/staff-separation.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/staff-separation.test.mjs -> 1/1 PASS"
+  },
+  "files": ["packages/identity/staff-separation.mjs", "packages/identity/staff-separation.test.mjs", "db/migrations/0005_b03_governance.sql"]
+}

@@ -1,0 +1,11 @@
+{
+  "requirement": "MF-010",
+  "wave": "B03",
+  "baseCommit": "6f7fa6a",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/age-consent.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/age-consent.test.mjs -> 1/1 PASS"
+  },
+  "files": ["packages/identity/age-consent.mjs", "packages/identity/age-consent.test.mjs", "db/migrations/0005_b03_governance.sql"]
+}

@@ -1,0 +1,24 @@
+{
+  "candidate": "R01 (keycloak/keycloak)",
+  "decisionRef": "ADR-008",
+  "checkedUtc": "2026-12-19T04:12:28.322Z",
+  "result": "PASS_DISCOVERY_TRIAL",
+  "image": "quay.io/keycloak/keycloak:26.8.3",
+  "repoDigest": "quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+  "platform": "linux/amd64",
+  "coldStartMs": 52179,
+  "memoryUsage": "643.6MiB / 6.736GiB",
+  "issuer": "http://127.0.0.1:18080/realms/master",
+  "endpointsVerified": [
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+    "end_session_endpoint"
+  ],
+  "jwksKeyCount": 2,
+  "notRun": [
+    "full browser authorization-code + PKCE login",
+    "MFA enrollment & recovery flow in Keycloak realm",
+    "comparison trial vs R02 (ZITADEL) and R03 (SuperTokens)"
+  ]
+}

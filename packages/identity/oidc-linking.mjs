@@ -8,12 +8,13 @@ const DEFAULT_MAX_PROOF_AGE_MS = 5 * 60 * 1000;
  * Enforces unique (issuer, subject) pair, fresh proof of both identities from an
  * authenticated settings session, and never merges accounts by display email alone.
  */
-export function createOidcLinkStore({ maxProofAgeMs = DEFAULT_MAX_PROOF_AGE_MS } = {}) {
+export function createOidcLinkStore({ sessions, clock = Date.now, maxProofAgeMs = DEFAULT_MAX_PROOF_AGE_MS } = {}) {
   const accounts = new Map();
   const byIssuerSubject = new Map();
 
   function key(issuer, subject) {
-    return `${issuer}\0${subject}`;
+    if (![issuer, subject].every(v => typeof v === 'string' && v.trim() && !v.includes('\0'))) throw new Error('INVALID_PROVIDER_BINDING');
+    return JSON.stringify([issuer, subject]);
   }
 
   return {
@@ -31,7 +32,7 @@ export function createOidcLinkStore({ maxProofAgeMs = DEFAULT_MAX_PROOF_AGE_MS }
 
     linkIdentity({
       accountId,
-      sessionAuthenticated,
+      token,
       primaryProofAt,
       providerProofAt,
       issuer,
@@ -39,17 +40,22 @@ export function createOidcLinkStore({ maxProofAgeMs = DEFAULT_MAX_PROOF_AGE_MS }
       audience,
       displayEmail,
       subjectExpiresAt,
-      now = Date.now(),
     }) {
+      const now = clock();
       const account = accounts.get(accountId);
-      if (!account) throw new Error('ACCOUNT_NOT_FOUND');
-      if (!sessionAuthenticated) throw new Error('SETTINGS_SESSION_REQUIRED');
+      let principal;
+      try {
+        principal = sessions?.authorize({ token, now });
+      } catch {
+        throw new Error('SETTINGS_SESSION_REQUIRED');
+      }
+      if (!account || principal?.accountId !== accountId) throw new Error('SETTINGS_SESSION_REQUIRED');
       if (!issuer || !subject || !audience || !Number.isFinite(subjectExpiresAt)) {
         throw new Error('INVALID_PROVIDER_BINDING');
       }
       if (subjectExpiresAt <= now) throw new Error('ASSERTION_EXPIRED');
       if (
-        !Number.isFinite(primaryProofAt) ||
+        !Number.isFinite(now) || primaryProofAt > now || providerProofAt > now || !Number.isFinite(primaryProofAt) ||
         !Number.isFinite(providerProofAt) ||
         now - primaryProofAt > maxProofAgeMs ||
         now - providerProofAt > maxProofAgeMs
@@ -61,7 +67,7 @@ export function createOidcLinkStore({ maxProofAgeMs = DEFAULT_MAX_PROOF_AGE_MS }
       const existingOwner = byIssuerSubject.get(idKey);
       if (existingOwner) {
         // Deliberately omit any details about the existing owner
-        throw new Error('IDENTITY_ALREADY_LINKED');
+        throw new Error('IDENTITY_ALREADY_LINKED_RECOVERY_REQUIRED');
       }
 
       const binding = {

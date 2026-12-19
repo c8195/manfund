@@ -1,0 +1,220 @@
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { normalizeEmail } from './email-verification.mjs';
+import { createConsentGate } from './age-consent.mjs';
+
+const digest = value => createHash('sha256').update(value).digest();
+const secret = () => randomBytes(24).toString('base64url');
+const unavailable = [503, { error: 'AUTH_UNAVAILABLE' }];
+class Denied extends Error {
+  constructor(code, status = 400) {
+    super(code);
+    this.status = status;
+  }
+}
+
+function email(value) {
+  if (typeof value !== 'string' || !/@example[.]invalid$/i.test(value)) throw new Denied('SYNTHETIC_ONLY');
+  try { return normalizeEmail(value); } catch { throw new Denied('INVALID_EMAIL'); }
+}
+
+function status(a) {
+  if (!a.email_verified_at) return 'INCOMPLETE_EMAIL_REQUIRED';
+  return a.phone_verified_at ? 'CONTACTS_VERIFIED' : 'INCOMPLETE_PHONE_REQUIRED';
+}
+
+function snapshot(a, binding) {
+  return {
+    accountId: a.id, email: a.email_normalized, status: status(a),
+    emailVerifiedAt: a.email_verified_at?.getTime() ?? null,
+    phoneVerifiedAt: a.phone_verified_at?.getTime() ?? null,
+    externalIdentity: { issuer: binding.issuer, subject: binding.subject, audience: binding.audience,
+      subjectExpiresAt: binding.subject_expires_at.getTime() },
+  };
+}
+
+// Never send a successful HTTP response until the transaction has committed.
+export async function postgresAuth(pool, request) {
+  if (!pool) return unavailable;
+  let client;
+  let discard = false;
+  try {
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await client.query("SET LOCAL search_path = pg_catalog, mf_identity");
+    await client.query("SET LOCAL statement_timeout = '3s'");
+    const guard = await client.query(`SELECT current_database()='manfund_synthetic'
+      AND current_user='mf_auth' AND bool_and(row_security_active(name::regclass)) AS ok
+      FROM unnest(ARRAY['account','external_identity','session','email_challenge','phone_challenge',
+        'mfa_assertion','security_event','consent_event','officer_grant','review_case']) AS name`);
+    if (!guard.rows[0]?.ok) throw new Denied('AUTH_UNAVAILABLE', 503);
+    const result = await dispatch(client, request);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    if (client) {
+      try { await client.query('ROLLBACK'); } catch { discard = true; }
+    }
+    if (error instanceof Denied) return [error.status, { error: error.message }];
+    if (error.code === '23505' && error.constraint === 'external_identity_pkey') {
+      return [400, { error: 'DUPLICATE_EXTERNAL_IDENTITY' }];
+    }
+    return unavailable;
+  } finally {
+    client?.release(discard);
+  }
+}
+
+async function dispatch(client, { route, token, body, target }) {
+  const query = (sql, ...args) => client.query(sql, args);
+  const one = async (sql, ...args) => (await query(sql, ...args)).rows[0];
+  const register = route === 'register';
+  let id;
+  let binding;
+  let account;
+  if (register) {
+    id = randomUUID();
+  } else {
+    if (!token) throw new Denied('SESSION_REQUIRED', 401);
+    await query("SELECT set_config('manfund.bearer_hash',$1,true)", digest(token).toString('hex'));
+    const session = await one('SELECT account_id FROM session WHERE token_sha256=$1', digest(token));
+    if (!session) throw new Denied('SESSION_REQUIRED', 401);
+    id = session.account_id;
+  }
+  await query("SELECT set_config('manfund.account_id',$1,true)", id);
+
+  const event = type => query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, type);
+  const challenge = async () => {
+    const token = secret();
+    const challengeId = randomUUID();
+    const expiresAt = Date.now() + 900000;
+    await query(`INSERT INTO email_challenge(id,account_id,email_normalized,token_sha256,expires_at)
+      VALUES ($1,$2,$3,$4,$5)`, challengeId, id, account.email_normalized, digest(token), new Date(expiresAt));
+    return { challengeId, token, expiresAt };
+  };
+  const issueSession = async deviceId => {
+    const token = secret();
+    const sessionId = randomUUID();
+    const expiresAt = Math.min(Date.now() + 3600000, binding.subject_expires_at.getTime());
+    await query(`INSERT INTO session(id,account_id,issuer,subject,audience,expires_at,token_sha256,device_id,epoch)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, sessionId,id,binding.issuer,binding.subject,binding.audience,
+      new Date(expiresAt),digest(token),deviceId,account.revocation_epoch);
+    await event('login.succeeded');
+    return { sessionId, accountId: id, deviceId, token, expiresAt, elevated: false, epoch: account.revocation_epoch };
+  };
+
+  if (register) {
+    const { issuer, subject, audience } = body;
+    if (issuer !== 'https://idp.synthetic.invalid/realms/manfund' || audience !== 'manfund-web-synthetic' ||
+        typeof subject !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(subject)) throw new Denied('SYNTHETIC_ONLY');
+    account = await one('INSERT INTO account(id,email_normalized) VALUES ($1,$2) RETURNING *', id,email(body.email));
+    binding = await one(`INSERT INTO external_identity(issuer,subject,audience,account_id,subject_expires_at)
+      VALUES ($1,$2,$3,$4,clock_timestamp()+interval '1 hour') RETURNING *`, issuer,subject,audience,id);
+    await event('identity.linked');
+    return [201, { account: snapshot(account,binding), challenge: await challenge(), session: await issueSession('registration') }];
+  }
+
+  // Serialize mutations per account. Re-read the session after acquiring the lock.
+  account = await one('SELECT * FROM account WHERE id=$1 FOR UPDATE', id);
+  binding = await one(`SELECT s.id,s.issuer,s.subject,s.audience,e.subject_expires_at
+    FROM session s JOIN external_identity e USING (account_id,issuer,subject,audience)
+    WHERE s.account_id=$1 AND s.token_sha256=$2 AND s.revoked_at IS NULL AND s.epoch=$3
+      AND s.expires_at>clock_timestamp() AND e.subject_expires_at>clock_timestamp()`, id,digest(token),account?.revocation_epoch);
+  if (!binding || account.lifecycle_status !== 'ACTIVE') throw new Denied('SESSION_REQUIRED',401);
+  if (body.accountId !== undefined && body.accountId !== id) throw new Denied('FORBIDDEN',403);
+
+  switch (route) {
+    case 'email/change': {
+      await query('UPDATE email_challenge SET revoked_at=now() WHERE account_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL',id);
+      account = await one('UPDATE account SET email_normalized=$2,email_verified_at=NULL WHERE id=$1 RETURNING *',id,email(body.newEmail));
+      return [200, { ...snapshot(account,binding), challenge: await challenge() }];
+    }
+    case 'email/verify': {
+      if (typeof body.token !== 'string' || !await one(`UPDATE email_challenge SET consumed_at=clock_timestamp()
+        WHERE account_id=$1 AND token_sha256=$2 AND email_normalized=$3 AND consumed_at IS NULL
+        AND revoked_at IS NULL AND expires_at>clock_timestamp() RETURNING id`,id,digest(body.token),account.email_normalized)) {
+        throw new Denied('INVALID_CHALLENGE');
+      }
+      account = await one('UPDATE account SET email_verified_at=clock_timestamp() WHERE id=$1 RETURNING *',id);
+      return [200,snapshot(account,binding)];
+    }
+    case 'otp/issue':
+    case 'otp/verify': {
+      const { purpose, phone } = body;
+      if (!['REGISTRATION','STEP_UP'].includes(purpose)) throw new Denied('INVALID_PURPOSE',403);
+      if (route === 'otp/issue') {
+        if (typeof phone !== 'string' || !/^[+]91000000[0-9]{4}$/.test(phone)) throw new Denied('SYNTHETIC_ONLY');
+        await query(`UPDATE phone_challenge SET revoked_at=now() WHERE account_id=$1 AND purpose=$2
+          AND consumed_at IS NULL AND revoked_at IS NULL`,id,purpose);
+        const challengeId = randomUUID();
+        const code = String(randomInt(1000000)).padStart(6,'0');
+        const expiresAt = Date.now() + 300000;
+        await query(`INSERT INTO phone_challenge(id,account_id,phone_sha256,purpose,code_sha256,expires_at)
+          VALUES ($1,$2,$3,$4,$5,$6)`,challengeId,id,digest(phone).toString('hex'),purpose,digest(challengeId + code),new Date(expiresAt));
+        return [201,{ challengeId, purpose, code, expiresAt }];
+      }
+      const active = await one(`SELECT id,attempts FROM phone_challenge WHERE account_id=$1 AND purpose=$2
+        AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>clock_timestamp()`,id,purpose);
+      if (!active) throw new Denied('INVALID_CHALLENGE');
+      if (active.attempts >= 3) throw new Denied('RETRY_CAP_EXCEEDED');
+      const match = await one(`UPDATE phone_challenge SET consumed_at=clock_timestamp()
+        WHERE id=$1 AND code_sha256=$2 AND expires_at>clock_timestamp() RETURNING consumed_at`,
+        active.id,digest(active.id + (typeof body.code === 'string' ? body.code : '')));
+      if (!match) {
+        // Wrong attempts must commit even though the HTTP result is a rejection.
+        await query('UPDATE phone_challenge SET attempts=attempts+1 WHERE id=$1',active.id);
+        return [400,{ error: active.attempts === 2 ? 'RETRY_CAP_EXCEEDED' : 'INVALID_CODE' }];
+      }
+      if (purpose === 'REGISTRATION') {
+        account = await one('UPDATE account SET phone_verified_at=$2 WHERE id=$1 RETURNING *',id,match.consumed_at);
+      }
+      return [200,{ verified: true, challengeId: active.id, purpose, verifiedAt: match.consumed_at.getTime(), status: status(account) }];
+    }
+    case 'consent': {
+      let state;
+      try { state = createConsentGate().recordEligibilityAndConsent({ ...body, accountId: id, now: Date.now() }); }
+      catch { throw new Denied('INVALID_CONSENT_RECORD'); }
+      for (const choice of state.choices) {
+        await query(`INSERT INTO consent_event(id,account_id,purpose,notice_version,granted,recorded_at)
+          VALUES ($1,$2,$3,$4,$5,$6)`,randomUUID(),id,choice.purpose,choice.noticeVersion,choice.granted,new Date(choice.recordedAt));
+      }
+      await query('UPDATE account SET age_eligible=$2 WHERE id=$1',id,state.ageEligible);
+      return [200,state];
+    }
+    case 'session/signin':
+    case 'session/revoke': {
+      const { deviceId } = body;
+      if (typeof deviceId !== 'string' || !deviceId.trim() || deviceId.includes('\0')) throw new Denied('INVALID_SESSION_BINDING');
+      if (route === 'session/revoke') {
+        await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND device_id=$2 AND revoked_at IS NULL',id,deviceId);
+        await event('session.revoked');
+        return [200,{ revoked: true }];
+      }
+      if (!account.age_eligible || status(account) !== 'CONTACTS_VERIFIED') throw new Denied('FORBIDDEN',403);
+      await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND (id=$2 OR device_id=$3) AND revoked_at IS NULL',id,binding.id,deviceId);
+      return [201,await issueSession(deviceId)];
+    }
+    case 'security-events': {
+      if (target !== id) throw new Denied('FORBIDDEN_SECURITY_HISTORY',403);
+      const { rows } = await query(`SELECT seq,event_type,occurred_at,row_number() OVER (ORDER BY seq) AS n,
+        count(*) OVER () AS total FROM security_event WHERE account_id=$1 ORDER BY seq LIMIT 20`,id);
+      return [200,{ total: Number(rows[0]?.total ?? 0), events: rows.map(e => ({
+        id: String(e.seq), seq: Number(e.n), accountId: id, type: e.event_type, summary: e.event_type,
+        metadata: {}, occurredAt: e.occurred_at.getTime(),
+      })) }];
+    }
+    case 'cases/claim': {
+      if (body.officerId && body.officerId !== id) throw new Denied('FORBIDDEN',403);
+      const valid = await one(`SELECT 1 FROM mfa_assertion WHERE session_id=$1 AND account_id=$2
+        AND issuer=$3 AND subject=$4 AND audience=$5 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+        AND verified_at BETWEEN clock_timestamp()-interval '5 minutes' AND clock_timestamp()
+        AND amr && ARRAY['otp','totp','hwk','mfa']`,binding.id,id,binding.issuer,binding.subject,binding.audience);
+      if (!valid) throw new Denied('FORBIDDEN',403);
+      const row = await one(`UPDATE review_case c SET assigned_officer_id=$1,purpose=g.purpose,grant_expires_at=g.expires_at
+        FROM officer_grant g WHERE c.id=$2 AND g.case_id=c.id AND c.assigned_officer_id IS NULL RETURNING c.id`,id,body.caseId);
+      if (row) return [200,{ status: 'CLAIMED', caseId: row.id, officerId: id }];
+      if (!await one('SELECT id FROM review_case WHERE id=$1',body.caseId)) throw new Denied('FORBIDDEN',403);
+      return [200,{ status: 'ALREADY_CLAIMED', caseId: body.caseId }];
+    }
+    default: return [404,{ error: 'NOT_FOUND' }];
+  }
+}

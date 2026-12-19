@@ -24,8 +24,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 try {
-  const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } });
-  const api = await startApi({ port: Number(process.env.API_PORT || 0), pool: fixture.pool });
+  const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } }, { auth: true });
+  const api = await startApi({ port: Number(process.env.API_PORT || 0), pool: fixture.pool, authPool: fixture.authPool });
   cleanup.push(() => api.close());
   const apiUrl = await api.getUrl();
   const port = Number(process.env.WEB_PORT || 0);

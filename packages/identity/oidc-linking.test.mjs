@@ -1,3 +1,4 @@
+import { createSessionManager } from './sessions.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createOidcLinkStore } from './oidc-linking.mjs';
@@ -9,7 +10,9 @@ const T0 = Date.parse('2026-12-19T04:20:00Z');
 const FRESH = 5 * 60 * 1000;
 
 test('AT-MF-002 links two issuers with the same display email to distinct accounts and never merges portfolios', () => {
-  const store = createOidcLinkStore();
+  const sessions = createSessionManager();
+  const login = accountId => sessions.signIn({ accountId, deviceId: 'settings', now: T0 }).token;
+  const store = createOidcLinkStore({ sessions, clock: () => T0 });
   const fixtureA = store.createAccount({ displayEmail: 'shared@example.invalid', portfolioId: 'pf_A' });
   const fixtureB = store.createAccount({ displayEmail: 'shared@example.invalid', portfolioId: 'pf_B' });
 
@@ -19,7 +22,7 @@ test('AT-MF-002 links two issuers with the same display email to distinct accoun
   // Link issuer #1 (Google) to fixture A from authenticated session with fresh proof of both identities
   store.linkIdentity({
     accountId: fixtureA.accountId,
-    sessionAuthenticated: true,
+    token: login(fixtureA.accountId),
     primaryProofAt: T0 - 1000,
     providerProofAt: T0 - 500,
     issuer: GOOGLE,
@@ -33,7 +36,7 @@ test('AT-MF-002 links two issuers with the same display email to distinct accoun
   // Link issuer #2 (Keycloak) with the SAME display email to fixture B
   store.linkIdentity({
     accountId: fixtureB.accountId,
-    sessionAuthenticated: true,
+    token: login(fixtureB.accountId),
     primaryProofAt: T0 - 1000,
     providerProofAt: T0 - 500,
     issuer: KEYCLOAK,
@@ -55,7 +58,9 @@ test('AT-MF-002 links two issuers with the same display email to distinct accoun
 });
 
 test('MF-002 rejects unauthenticated links, stale proof, wrong audience, expired assertion, and cross-account hijack', () => {
-  const store = createOidcLinkStore();
+  const sessions = createSessionManager();
+  const login = accountId => sessions.signIn({ accountId, deviceId: 'settings', now: T0 }).token;
+  const store = createOidcLinkStore({ sessions, clock: () => T0 });
   const a = store.createAccount({ displayEmail: 'a@example.invalid', portfolioId: 'pf_A' });
   const b = store.createAccount({ displayEmail: 'b@example.invalid', portfolioId: 'pf_B' });
 
@@ -64,7 +69,7 @@ test('MF-002 rejects unauthenticated links, stale proof, wrong audience, expired
     () =>
       store.linkIdentity({
         accountId: a.accountId,
-        sessionAuthenticated: false,
+        token: undefined,
         primaryProofAt: T0,
         providerProofAt: T0,
         issuer: GOOGLE,
@@ -82,7 +87,7 @@ test('MF-002 rejects unauthenticated links, stale proof, wrong audience, expired
     () =>
       store.linkIdentity({
         accountId: a.accountId,
-        sessionAuthenticated: true,
+        token: login(a.accountId),
         primaryProofAt: T0 - FRESH - 1,
         providerProofAt: T0,
         issuer: GOOGLE,
@@ -98,7 +103,7 @@ test('MF-002 rejects unauthenticated links, stale proof, wrong audience, expired
   // Link to A succeeds
   store.linkIdentity({
     accountId: a.accountId,
-    sessionAuthenticated: true,
+    token: login(a.accountId),
     primaryProofAt: T0,
     providerProofAt: T0,
     issuer: GOOGLE,
@@ -114,7 +119,7 @@ test('MF-002 rejects unauthenticated links, stale proof, wrong audience, expired
     () =>
       store.linkIdentity({
         accountId: b.accountId,
-        sessionAuthenticated: true,
+        token: login(b.accountId),
         primaryProofAt: T0,
         providerProofAt: T0,
         issuer: GOOGLE,

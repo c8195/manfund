@@ -135,11 +135,18 @@ export function createIdentityStore() {
       if (matched.revokedAt !== null || matched.email !== account.email) {
         throw new Error('CHALLENGE_REVOKED_OR_EMAIL_MISMATCH');
       }
-      if (matched.expiresAt < now) throw new Error('CHALLENGE_EXPIRED');
+      if (!Number.isFinite(now) || !Number.isFinite(matched.expiresAt) || now >= matched.expiresAt) throw new Error('CHALLENGE_EXPIRED');
 
       matched.consumedAt = now;
       account.emailVerifiedAt = now;
       return snapshot(account);
+    },
+
+    verifyPhoneChallenge({ accountId, code, purpose }, otp) {
+      const account = requireAccount(accountId);
+      const result = otp.verifyChallenge({ accountId, code, purpose });
+      if (result.purpose === 'REGISTRATION') account.phoneVerifiedAt = result.verifiedAt;
+      return { ...result, status: deriveStatus(account) };
     },
 
     getAccountState(accountId) {

@@ -1,3 +1,93 @@
+# B03 PostgreSQL authentication API - REVIEW
+
+2026-12-19T04:44:23+00:00 Active B03 only. HEAD 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus dirty snapshot 6f7fa6a-wt-f4f86c3542ed.
+Changed Nest bootstrap, db/local-postgres.mjs, tools/local.mjs, package.json, auth-http module
+and types, openapi/auth.json, migration 0006, postgres-auth adapter, b03-api integration test,
+docs/evidence/B03-postgres.json, tracker, tests and continuity documents. Pre-existing uncommitted files retained.
+node --test db/b03-api.integration.mjs 2/2 PASS after API build. pnpm verify:b021 exit 0 including
+107/107 default, 8/8 database and 2/2 health E2E. pnpm test:reproduce 1/1 offline.
+No pending local test failure. This supersedes earlier in-memory Nest notes. Auth 0.2.1 requires
+the dedicated disposable auth pool. Data survives API and PostgreSQL restarts in that fixture only.
+pnpm local creates a fresh synthetic cluster and removes it at shutdown. No persistent live data.
+NOT RUN: browser PKCE/MFA, live providers, hosted CI, fresh bundle restore or production migrations.
+Next action: human review of migration 0006, synthetic role grants and all untracked B03 sources
+before commit. Keep live disabled. No other ticket started.
+
+# B03 cross-feature review - REVIEW
+
+2026-12-19T04:36:05+00:00 Active B03, HEAD 6f7fa6a1474885f0449d13bc61f0fb09259f14e7, uncommitted snapshot 6f7fa6a-wt-830a656b80c3.
+All 12 local requirement fixtures and AT-B03 reviewed. See docs/evidence/B03-review.json and developer notes for files,
+commands, failures before fixes and rollback. Identity policies, tests, auth contract and tracking updated.
+Auth 0.2.0 requires a synthetic bearer after registration. No default staff privileges.
+node --test packages/identity/*.test.mjs 33/33. pnpm verify:b021 exit 0 including 107/107 default
+and 6/6 DB. pnpm test:reproduce 1/1 with a temporary index. Local Nest smoke 201/401/200.
+No pending local regression failure. NOT RUN: provider browser flow, hosted CI, online audits,
+fresh bundle restore and live operations. HTTP state is in-memory. No migration changes.
+Next action: human review of B03 including all untracked sources, evidence and API compatibility before commit.
+Keep live disabled. No subsequent ticket started.
+
+# B03 review - MF-007
+
+2026-12-19T04:27:01+00:00 HEAD 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus uncommitted 6f7fa6a-wt-c0f96748.
+Draft store and test, MF-007 evidence, tracker, tests and continuity docs updated. Other dirty work preserved.
+node --test packages/identity/draft-resume.test.mjs 2/2 PASS after expired read failed red.
+pnpm verify:b021 exit 0. node --test 99/99. No current local failure. Browser and app integration
+NOT RUN. Synthetic only. Existing HTTP demos still trust caller IDs. No migrations or generated changes.
+Next action: human review of B03 including untracked sources before commit. Keep live off.
+
+# B03 local acceptance - REVIEW
+
+2026-12-19T04:22:20+00:00. Active B03 only. HEAD 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus dirty working tree
+6f7fa6a-wt-3ebee27a. See DEVELOPER_NOTES.md section B03 local acceptance for exact files and evidence.
+New synthetic-proof and b03.test, seven identity policy edits and four tracking documents. User edits
+and untracked B03 source, evidence, migration and API work remain uncommitted. No dependency or schema edits.
+AT-B03 PASS locally (node --test packages/identity/b03.test.mjs 8/8). pnpm verify:b021 exit 0,
+98 default, 6 DB, 2 health E2E. pnpm test:reproduce 1/1 with temporary index including untracked B03 work.
+No pending local test failure. Synthetic proof is internal only. Demo HTTP trusts caller IDs.
+NOT RUN: fresh bundle restore, hosted CI, registry audit, browser PKCE/MFA and live providers.
+Next action: review B03 untracked files together with the diff before committing or relying on a clone.
+Keep live off. No other ticket started.
+
+## Earlier handoff
+
+# Current handoff — All 12 `B03` MF cards, `/api/v1/auth/*` + OpenAPI/Docs, and `R01` Keycloak `26.8.3` trial PASS locally
+
+UTC 2026-12-19T04:13:11Z. Branch main. Base HEAD **6f7fa6a** (committed `MF-002`/`003`/`004`).
+Current slice is uncommitted in the working tree (`6f7fa6a-wt-20261219`). Five untracked seed
+reference files preserved (`CROSSWALK.csv`, `EARLIER.md`, `Model.mmd`, `SOURCES.csv`,
+`TEAM.txt`). Active wave: **B03** (`REVIEW` — all 12 `B03` MF cards in `REVIEW`). No `B04`
+work started.
+
+## Completed this slice
+- **8 remaining `B03` MF cards (red → green, `AT-MF-*` → `PASS`):** `MF-006`, `MF-007`, `MF-009`,
+  `MF-010`, `MF-014`, `MF-018`, `MF-034`, `MF-163` in `packages/identity/` +
+  `docs/evidence/MF-{006,007,009,010,014,018,034,163}/acceptance.json`.
+- **Additive migration `0005`:** `db/migrations/0005_b03_governance.sql` (version `5`) +
+  `db/b03-governance.integration.mjs` wired into `package.json` `test:integration`.
+- **Local NestJS API + OpenAPI + Docs:** `openapi/auth.json`,
+  `packages/identity/auth-http.{mjs,d.mts,test.mjs}`, mounted in `apps/api/src/bootstrap.ts`
+  at `/api/v1/auth/*`, `/api/v1/auth/openapi.json`, and offline `/api/v1/docs` (leaving
+  `/api/v1/health/*` contract untouched).
+- **`R01` Keycloak `26.8.3` local trial (`ADR-008`):** `tools/keycloak-trial.mjs` +
+  `docs/evidence/R01-keycloak-trial.json` (`sha256:d4b6ba7b…bc222`, `52179ms` cold start,
+  `643.6MiB / 6.736GiB` RAM, 4 discovery endpoints, `2` JWKS keys, zero leftover containers).
+
+## Last verification observed (Node `v26.15.1` at `C:\ProgramData\nvm\v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- `pnpm lint`, `pnpm build` (api, web, worker), `pnpm typecheck`, `pnpm contract:check` (`4/4`) → **PASS**
+- `pnpm test` → **`90/90 PASS`** · `pnpm test:integration` → **`6/6 PASS`** (migrations `0001`–`0005` + pool)
+- `pnpm test:e2e` → **`2/2 PASS`** · `pnpm test:local` → **PASS**
+- `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`
+- `pnpm check:asvs` → **`11 controls PASS`**
+
+## Remaining items & next safe action
+- **NOT RUN:** full browser PKCE + MFA login inside Keycloak realm, `R02`/`R03` comparison,
+  live SMS/email providers, hosted GitHub Actions CI, and parent rollups `AT-B01`/`AT-B02`/`AT-B03`.
+- **Next safe action:** Human review & commit of this `B03` completion slice (`6f7fa6a-wt-20261219`),
+  test endpoints via `pnpm local` → `http://127.0.0.1:3001/api/v1/docs` (or Postman importing
+  `openapi/auth.json`), then choose whether to run `R02`/`R03` or open `B04`.
+
+## Previous handoff and retained history
+
 # Current handoff — `d3e32b3` committed; `MF-002`, `MF-003`, `MF-004` + migration `0004` ready for review
 
 UTC 2026-12-19T03:53:49Z. Branch main. Base HEAD **d3e32b3** (committed Step B/C/D slice).

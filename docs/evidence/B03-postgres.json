@@ -1,0 +1,41 @@
+{
+  "utc": "2026-12-19T04:44:23+00:00",
+  "base": "6f7fa6a1474885f0449d13bc61f0fb09259f14e7",
+  "revision": "6f7fa6a-wt-f4f86c3542ed",
+  "test": "AT-B03-PG",
+  "scope": "Disposable synthetic PostgreSQL 19 on loopback. Data retained until teardown only.",
+  "red": [
+    "401 instead of 200 after restarting API",
+    "Two rows visible without verified context before reserved OID fix",
+    "503 missing from contract"
+  ],
+  "observed": {
+    "node --test db/b03-api.integration.mjs": "2/2 PASS after pnpm --filter ./apps/api build",
+    "node --test packages/identity/*.test.mjs": "33/33 PASS",
+    "pnpm verify:b021": "exit 0. lint, three builds, typecheck, 107 default, 8 database, 4 health contract, 3 client, 5 scaffold, 2 health E2E, local startup/cleanup and tracker PASS",
+    "pnpm test:reproduce": "1/1 PASS in fresh directory using offline cache and temporary index",
+    "pnpm test:bundle": "3/3 PASS",
+    "pnpm check:tools": "8/8 PASS",
+    "node tools/security-scan.mjs": "0 findings, 254 components",
+    "node tools/check-asvs.mjs": "11 controls PASS"
+  },
+  "notRun": [
+    "Live providers and credentials",
+    "Hosted CI",
+    "Browser PKCE/MFA",
+    "Fresh offline bundle restore",
+    "Production migration"
+  ],
+  "sha256": {
+    "apps/api/src/bootstrap.ts": "8a4697a6ba5fc1db1961423a95d3b92781743a1d21beb250484b93588b6293c1",
+    "db/b03-api.integration.mjs": "aa9d4db493ff3032ebf5665319bf7c8daf39399319b7e8e6ce8ffaa20672082e",
+    "db/local-postgres.mjs": "0a8b9443e61f21f12cdebaabeb21b646c2784ee3bdb060491aabd23423378542",
+    "db/migrations/0006_b03_auth_api.sql": "d65710eed6c873155a5bedd022142e5516e5f39bd77523c9c7bc0afb2e71615c",
+    "openapi/auth.json": "70926936fa03cd2a7bce307cae21fc84aa26d118e9afb64190bb617e72f3836d",
+    "package.json": "a6adf0631c485a5eb2d0a4d12c28c0a47646d78c8e2a1946af91e20530160f06",
+    "packages/identity/auth-http.d.mts": "c2894c9550b2c5d5af1bc4c170f0d311a9c395e6f74163164bdc751b37b8d8ff",
+    "packages/identity/auth-http.mjs": "b639bf08c6141e150ff7674a1900954fffa1d2de16068ec5e480e2469f3aa30f",
+    "packages/identity/postgres-auth.mjs": "31fac4a7c1800f2505def5a0bf5d7612e9f1af977e4a134c1088c41bc1907e0e",
+    "tools/local.mjs": "b59c226eedd9c3f78b95d271b420bed43a8fbc6479869fd5a4423e3867c9a39a"
+  }
+}

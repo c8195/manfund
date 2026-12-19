@@ -1018,3 +1018,257 @@ PostgreSQL `5432` data.
 - **Rollback:** remove `packages/identity/{oidc-linking,mobile-otp,totp-mfa}.*`,
   `db/migrations/0004_b03_auth_controls.sql`, `db/b03-auth-controls.integration.mjs`,
   `docs/evidence/MF-00{2,3,4}/`, and revert tracked edits against `d3e32b3`.
+
+## B03 complete local slice: `MF-006`–`MF-163`, `/api/v1/auth/*` + OpenAPI/Docs, and `R01` Keycloak trial
+
+2026-12-19T04:13:11Z · main · base 6f7fa6a (uncommitted)
+
+### Checkpoint commit
+
+- Committed `MF-002`/`003`/`004` + migration `0004` + evidence as **`6f7fa6a`**
+  (`16 files changed, 870 insertions(+), 8 deletions(-)`).
+
+### 8 remaining `B03` MF tickets (red → green, one by one)
+
+- **`MF-006`** (`packages/identity/sessions.{mjs,test.mjs}`): rotation on sign-in & elevation,
+  per-device revocation leaving other authorized sessions usable, recovery bumps epoch and
+  invalidates all old elevated sessions.
+- **`MF-007`** (`packages/identity/draft-resume.{mjs,test.mjs}`): owner-scoped draft resume,
+  approved same-origin return paths (rejects cross-origin & `//`), hides title from others,
+  never auto-replays `submit`.
+- **`MF-009`** (`packages/identity/security-events.{mjs,test.mjs}`): ordered self-scoped
+  security event history stripping raw IPs and provider tokens via strict allowlist; blocks
+  cross-account paging.
+- **`MF-010`** (`packages/identity/age-consent.{mjs,test.mjs}`): adult-only gate (`18+`) and
+  versioned per-purpose consent capture; declining marketing allows registration; underage
+  blocked from evidence capture.
+- **`MF-014`** (`packages/identity/account-status.{mjs,test.mjs}`): separates `USER_PAUSED`
+  from `TRUST_SUSPENDED`; hides listings, blocks publish, keeps appeal path, requires
+  recorded decision to reinstate.
+- **`MF-018`** (`packages/identity/link-conflict.{mjs,test.mjs}`): serialized conflict-safe
+  external identity linker; concurrent claims leave one mapping and leak zero owner details.
+- **`MF-034`** (`packages/identity/staff-separation.{mjs,test.mjs}`): platform owner and
+  moderator denied implicit evidence access; assigned officer allowed only within approved
+  expiry window.
+- **`MF-163`** (`packages/identity/case-management.{mjs,test.mjs}`): serialized single-winner
+  case claim, reassignment closes former officer grant immediately, separated events
+  (`CLAIMED`, `REASSIGNED`, `ADJUDICATED`, `ESCALATED`, `CLOSED`) carry `traceId` &
+  `schemaVersion: 1`.
+- **Additive migration `0005`:** `db/migrations/0005_b03_governance.sql` (`revocation_epoch`,
+  `lifecycle_status`, `draft`, `security_event`, `consent_event`, `review_case`, version `5`)
+  + `db/b03-governance.integration.mjs` wired into `package.json` `test:integration`.
+
+### Local API wiring, OpenAPI & docs explorer
+
+- Added `openapi/auth.json` (OpenAPI `3.1` spec for Postman / Swagger Editor import).
+- Added `packages/identity/auth-http.{mjs,d.mts,test.mjs}` and mounted `/api/v1/auth/*` +
+  offline HTML `/api/v1/docs` in `apps/api/src/bootstrap.ts` without modifying existing
+  `/api/v1/health/*` contract routes.
+
+### `R01` local Keycloak `26.8.3` OIDC trial (`ADR-008`)
+
+- Pulled `quay.io/keycloak/keycloak:26.8.3`
+  (`sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222`, `linux/amd64`).
+- `tools/keycloak-trial.mjs` (ephemeral runtime-only bootstrap value, bound to `127.0.0.1`,
+  removed in `finally`) verified cold start **`52179ms`**, memory **`643.6MiB / 6.736GiB`**,
+  all 4 OIDC discovery endpoints, and **`2` JWKS keys**; zero leftover containers.
+- Recorded in `docs/evidence/R01-keycloak-trial.json` and `REUSE.csv` (`R01`).
+
+### Verification (Node `v26.15.1` Lithium Active LTS, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+
+- All 8 red runs → `EXIT=1` (`ERR_MODULE_NOT_FOUND`), then green.
+- `pnpm lint`, `pnpm build` (api, web, worker), `pnpm typecheck`, `pnpm contract:check` (`4/4`) → **PASS**.
+- `pnpm test` → **`90/90 PASS`**.
+- `pnpm test:integration` → **`6/6 PASS`** (disposable PG `19.0`, migrations `0001`–`0005` + pool).
+- `pnpm test:e2e` → **`2/2 PASS`** · `pnpm test:local` → **PASS**.
+- `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`.
+- `pnpm check:asvs` → **`11 controls PASS`**.
+- Updated `FEATURE_TRACKER.csv` (`B03` + all 8 MF cards → `REVIEW`), `TESTS.csv` (8 `AT-MF-*` → `PASS`),
+  and saved `docs/evidence/MF-{006,007,009,010,014,018,034,163}/acceptance.json`.
+
+### Honest open items & rollback
+
+- **NOT RUN:** full browser PKCE flow + MFA in Keycloak realm, `R02`/`R03` comparison trials,
+  live SMS/email providers, hosted GitHub Actions CI, and parent rollups `AT-B01`/`AT-B02`/`AT-B03`.
+- **Rollback:** remove the new `packages/identity/*` files, `openapi/auth.json`,
+  `db/migrations/0005_b03_governance.sql`, `db/b03-governance.integration.mjs`,
+  `tools/keycloak-trial.mjs`, `docs/evidence/R01-keycloak-trial.json`, and
+  `docs/evidence/MF-{006,007,009,010,014,018,034,163}/`, and revert tracked edits against `6f7fa6a`.
+
+## B03 local acceptance
+
+2026-12-19T04:22:20+00:00. Base 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus uncommitted work.
+Identity snapshot 3ebee27a11143b764f4732d4361890be474bd026e9f28c9c89ab6edbc3f87704
+(SHA256 of concatenated uppercase SHA256 strings for packages/identity/*.mjs sorted by Name in PowerShell).
+
+Decision and scope. MASTER B03 requires revocation, officer expiry, founder status only and a failed
+check with appeal. Added synthetic-proof.mjs and b03.test.mjs in packages/identity. One in-memory
+check per trusted case binding, elevated proof grant, seven-day exclusive cutoff and independent
+second reviewer. No originals. Updated staff-separation, sessions, case-management, email-verification,
+mobile-otp, oidc-linking and totp-mfa (.mjs) to reject invalid authority, null assignments, expired
+challenges or future proofs. Updated FEATURE_TRACKER.csv, TESTS.csv and both continuity files.
+No dependency, API schema, migration or generated client change. Existing migration 0005 exercised.
+Rollback only these edits and new files, retaining pre-existing untracked sources and restoring
+AT-B03 to NOT RUN if withdrawn. No database repair.
+
+Observed offline with Node 26.15.1, pnpm 12.30.1, PG_BIN C:/Program Files/PostgreSQL/19/bin,
+COREPACK_ENABLE_NETWORK=0, PNPM_CONFIG_OFFLINE=true and NEXT_TELEMETRY_DISABLED=1.
+
+- node --test packages/identity/b03.test.mjs initially failed 3 (grant timing and missing module).
+  Four added expiry/freshness cases then failed before fixes. Final 8/8 PASS.
+- node --test packages/identity/*.test.mjs 24/24 PASS including all 12 B03 feature fixtures.
+- pnpm verify:b021 initially failed two valid claims after the null guard edit. Corrected claim
+  predicate. Final exit 0. Lint, three builds, typecheck, 98 default tests, 6 disposable PostgreSQL
+  tests, 4 health contract, 3 health client, 5 scaffold, 2 health E2E, local startup and tracker PASS.
+  Suites overlap. Inspected API dist/bootstrap.js, web .next/BUILD_ID and worker dist/main.js.
+- pnpm test:reproduce 1/1 PASS with local package cache, frozen offline install, builds and startup.
+  To include untracked work, used a temporary GIT_INDEX_FILE outside the repo, git read-tree HEAD,
+  then git -c core.autocrlf=false add -N -- packages/identity openapi/auth.json db/b03-governance.integration.mjs db/migrations/0005_b03_governance.sql tools/keycloak-trial.mjs docs/evidence
+  before running the command. Real index unchanged. A clone of HEAD alone lacks these files.
+- node tools/security-scan.mjs zero findings, SBOM 254 components. node tools/check-asvs.mjs 11 controls PASS.
+
+Coverage limits. Local MF tests exercise synthetic stores. Proof review is internal, separate from
+HTTP and DB persistence. Demo auth accepts caller IDs and exposes simulated challenges. Never use
+for real users. R01 prior discovery evidence docs/evidence/R01-keycloak-trial.json only.
+NOT RUN here: browser PKCE/MFA, provider comparison, hosted CI, registry audit, live operations,
+parent AT-B01/AT-B02 or fresh Windows bundle restore. Existing exporter names the old 26.5.0 MSI.
+
+## B03 review of MF-007
+
+2026-12-19T04:27:01+00:00 6f7fa6a-wt-c0f96748 (identity snapshot convention above). Existing test passed 1/1 without
+expiring a session. Added a mid-edit expiry test. Observed Missing expected exception on read.
+Updated packages/identity/draft-resume.mjs and draft-resume.test.mjs, docs/evidence/MF-007/acceptance.json,
+FEATURE_TRACKER.csv, TESTS.csv and both continuity documents. Require the existing session manager
+and derive identity from token at server time on every save and resume. Caller IDs and time ignored.
+Internal interface changed. No other store callers found. No public API, dependency or migration changes.
+Rollback only this review's edits to those seven files together. Preserve prior untracked B03 work.
+
+Offline Node 26.15.1. node --test packages/identity/draft-resume.test.mjs 2/2,
+node --test packages/identity/*.test.mjs 25/25, node --test 99/99, pnpm verify:b021 exit 0
+(lint, 3 builds and typechecks, DB 6, health contract 4, client 3, scaffold 5, E2E 2, startup and tracker).
+Inspected API and worker outputs and web BUILD_ID. Generated client current.
+node tools/security-scan.mjs 0 findings. node tools/check-asvs.mjs 11 controls PASS.
+Browser and application integration NOT RUN. Synthetic in-memory model only.
+
+## B03 cross-feature review
+
+2026-12-19T04:36:05+00:00 6f7fa6a-wt-830a656b80c3 based on 6f7fa6a1474885f0449d13bc61f0fb09259f14e7. Evidence and file hashes in docs/evidence/B03-review.json.
+Snapshot ID uses the first 12 hex digits of SHA256 of Python json.dumps(sha256, sort_keys=True).
+The evidence maps all 12 MASTER cards plus AT-B03. Previous evidence is historical.
+
+Decisions. Use the existing synthetic session manager for settings links, draft access, suspension,
+MFA elevation and the HTTP boundary. Authorize case access against current staff grants and assignment.
+Only registration OTP updates phone state. Retain independent consent choices and a redacted history.
+Keep real issuers, contact delivery and credentials outside this local fixture. No new component, dependency,
+migration, client or health contract change. Auth OpenAPI 0.2.0 is incompatible with caller ID alone.
+Register using the exact synthetic issuer and audience in openapi/auth.json and an @example.invalid email.
+Use session.token as a bearer on protected routes. Verify both contacts and adult consent before signin,
+then replace the bearer with the returned token. Default runtime provisions no staff. Officer success
+uses injected synthetic grants and MFA only in tests. Do not use this as real provider authentication.
+
+Files under packages/identity (.mjs): account-status, age-consent, auth-http and its test, b03.test,
+case-management and its test, email-verification, link-conflict, oidc-linking and its test, review.test
+(new), security-events, sessions and its test, staff-separation. Also openapi/auth.json, docs/evidence/B03-review.json,
+FEATURE_TRACKER.csv, TESTS.csv, DEVELOPER_NOTES.md and SESSION_HANDOFF.md.
+
+Red: node --test packages/identity/review.test.mjs initially failed six policy cases, then two additional
+settings/assignment checks failed before fixes. node --test packages/identity/auth-http.test.mjs observed
+200 instead of 401 for history without a bearer. Final observed offline runs on Node 26.15.1, pnpm 12.30.1,
+PG_BIN C:/Program Files/PostgreSQL/19/bin, COREPACK_ENABLE_NETWORK=0, PNPM_CONFIG_OFFLINE=true,
+NEXT_TELEMETRY_DISABLED=1 (overlapping suites):
+- node --test packages/identity/*.test.mjs — 33/33
+- pnpm verify:b021 — exit 0, lint, three builds, typecheck, 107 default, 6 DB, 4 health contract, 3 client, 5 scaffold, 2 E2E, local startup and tracker
+- pnpm test:reproduce — 1/1 cached offline with temporary index including untracked B03 files
+- pnpm test:bundle — 3/3
+- pnpm check:tools — 8/8
+- node tools/security-scan.mjs — 0 findings, 254 components
+- node tools/check-asvs.mjs — 11 controls
+
+Reproduction used the temporary GIT_INDEX_FILE procedure recorded above. Actual index unchanged.
+Inspected API dist/bootstrap.js, worker dist/main.js and web .next/BUILD_ID. Health client current.
+Compiled Nest smoke test observed 201/401/200 using the following PowerShell command.
+
+~~~powershell
+@'
+import { startApi } from './apps/api/dist/bootstrap.js';
+import assert from 'node:assert/strict';
+const app = await startApi({port:0});
+try {
+  const url = await app.getUrl();
+  const get = path => fetch(url+'/api/v1/auth/'+path);
+  const spec = await (await get('openapi.json')).json();
+  const body = spec.paths['/api/v1/auth/register'].post.requestBody.content['application/json'].example;
+  const result = await fetch(url+'/api/v1/auth/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.equal(result.status,201);
+  const {account,session}=await result.json();
+  const path='security-events?accountId='+account.accountId;
+  assert.equal((await get(path)).status,401);
+  const own=await fetch(url+'/api/v1/auth/'+path,{headers:{authorization:'Bearer '+session.token}});
+  assert.equal(own.status,200);
+  assert.deepEqual((await own.json()).events.map(e=>e.type),['identity.linked','login.succeeded']);
+  console.log('Nest local auth PASS 201/401/200');
+} finally {await app.close()}
+'@ | node --input-type=module
+~~~
+
+Limits. Local synthetic stores are in memory, separate from PostgreSQL migration tests. No browser or
+live provider login, new R01 trial, hosted CI, online advisory scan or fresh bundle restore. Previous
+R01 evidence covers discovery only. Human review pending.
+Rollback the listed B03 edits together, restoring prior uncommitted versions including tests, contract
+and tracking records. Avoid resetting the working tree. No database repair required.
+
+## B03 PostgreSQL authentication API
+
+2026-12-19T04:44:23+00:00 6f7fa6a-wt-f4f86c3542ed on 6f7fa6a1474885f0449d13bc61f0fb09259f14e7 plus existing uncommitted work.
+See docs/evidence/B03-postgres.json for per-file SHA256 and docs/evidence/B03-review.json for earlier model tests.
+Changed apps/api/src/bootstrap.ts, db/b03-api.integration.mjs, db/local-postgres.mjs, db/migrations/0006_b03_auth_api.sql, openapi/auth.json, package.json, packages/identity/auth-http.d.mts, packages/identity/auth-http.mjs, packages/identity/postgres-auth.mjs, tools/local.mjs plus this evidence, TESTS.csv, FEATURE_TRACKER.csv and both continuity documents.
+
+Decision. Reuse pg 8.23.1 and PostgreSQL 19 (R60), no dependency or lockfile change.
+Nest requires a dedicated auth pool. The local runner owns that pool across API shutdown.
+The unit handler still permits explicit in-process model testing. Auth 0.2.1 documents 503 on
+missing or unsafe storage. Paths unchanged. Readiness remains on a separate mf_probe pool.
+Migration 0006 adds session digest, epoch, device, age decision, officer grants, indexes and forced
+row policies. Prior sessions without digests are invalid. Transaction-local account context derives
+from the bearer digest or a new registration UUID. Account lock precedes session recheck. Bad OTP
+attempts commit. Other failures roll back. No raw bearer, challenge token, phone or OTP saved.
+Only the synthetic loopback fixture grants passwordless access to two restricted database roles.
+This trusts local processes and application-set transaction context. Do not use on shared or live
+systems. No connection strings or provider credentials. No HTTP route provisions staff or MFA.
+
+Red: node --test db/b03-api.integration.mjs observed 401 instead of 200 after Nest restart.
+During integration an unscoped role saw 2 rows. PostgreSQL reported row_security_active false
+for a single-user bootstrap table with OID 15313. Temporary sequences advance only the disposable
+cluster beyond the reserved range before migration 0002. Verified active policies and zero rows
+without context. The adapter checks all required policies are active at runtime. Disabling one in
+the test yields 503. The no-pool test initially failed on the missing OpenAPI 503 response.
+Tests also replay 0006, exercise duplicate registration rollback, concurrent verification and claims,
+suspension, revocation, consent, scoped history, retry cap, database outage and restart.
+The MFA and officer grant success fixture is inserted offline with the server stopped.
+
+PowerShell from repo root:
+~~~powershell
+$env:Path="C:\ProgramData\nvm\v26.15.1;$env:Path"
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:NEXT_TELEMETRY_DISABLED='1'
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+pnpm --filter ./apps/api build
+node --test db/b03-api.integration.mjs
+pnpm verify:b021
+~~~
+Observed (overlapping suites):
+- node --test db/b03-api.integration.mjs — 2/2 PASS after pnpm --filter ./apps/api build
+- node --test packages/identity/*.test.mjs — 33/33 PASS
+- pnpm verify:b021 — exit 0. lint, three builds, typecheck, 107 default, 8 database, 4 health contract, 3 client, 5 scaffold, 2 health E2E, local startup/cleanup and tracker PASS
+- pnpm test:reproduce — 1/1 PASS in fresh directory using offline cache and temporary index
+- pnpm test:bundle — 3/3 PASS
+- pnpm check:tools — 8/8 PASS
+- node tools/security-scan.mjs — 0 findings, 254 components
+- node tools/check-asvs.mjs — 11 controls PASS
+
+Reproduction used the temporary GIT_INDEX_FILE procedure above with db/b03-api.integration.mjs
+and db/migrations/0006_b03_auth_api.sql added to the intent-to-add list. Actual index unchanged.
+Inspected compiled Nest authPool wiring, worker main.js, Next BUILD_ID and generated health client check.
+Only pre-existing manfund-pg-* directories remained after verification.
+Rollback: stop the local runner to discard its cluster, reverse only this slice's files and tracking edits
+together, preserving prior dirty work. Never apply this fixture migration or grants to a real database.

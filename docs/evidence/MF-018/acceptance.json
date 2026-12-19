@@ -1,0 +1,11 @@
+{
+  "requirement": "MF-018",
+  "wave": "B03",
+  "baseCommit": "6f7fa6a",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/link-conflict.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/link-conflict.test.mjs -> 1/1 PASS"
+  },
+  "files": ["packages/identity/link-conflict.mjs", "packages/identity/link-conflict.test.mjs"]
+}

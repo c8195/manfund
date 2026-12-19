@@ -1,0 +1,27 @@
+{
+  "requirement": "MF-007",
+  "wave": "B03",
+  "baseCommit": "6f7fa6a",
+  "status": "REVIEW",
+  "redGreen": {
+    "firstFailingTest": "node --test packages/identity/draft-resume.test.mjs -> EXIT=1 (ERR_MODULE_NOT_FOUND)",
+    "passingRun": "node --test packages/identity/draft-resume.test.mjs -> 1/1 PASS"
+  },
+  "files": [
+    "packages/identity/draft-resume.mjs",
+    "packages/identity/draft-resume.test.mjs",
+    "db/migrations/0005_b03_governance.sql"
+  ],
+  "sessionReview": {
+    "utc": "2026-12-19T04:27:01+00:00",
+    "revision": "6f7fa6a-wt-c0f96748",
+    "identitySnapshot": "c0f967487ec2c836a155b672f15bc5f4c51d275a0c4a0818412cd563060ea04b",
+    "command": "node --test packages/identity/draft-resume.test.mjs",
+    "red": "Missing expected exception on expired read",
+    "green": "2/2 PASS. Expired and cross-account reads and writes denied. Fresh owner resumes revision 1 without submit replay. Revoked device denied.",
+    "notRun": [
+      "Browser login",
+      "Application UI"
+    ]
+  }
+}

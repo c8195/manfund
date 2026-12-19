@@ -75,7 +75,7 @@ export function createMobileOtpStore({ maxAttempts = 3, ttlMs = 5 * 60 * 1000 } 
         if (matched.attempts >= maxAttempts) throw new Error('RETRY_CAP_EXCEEDED');
         if (matched.consumedAt !== null) throw new Error('CHALLENGE_ALREADY_USED');
         if (matched.revokedAt !== null) throw new Error('CHALLENGE_REVOKED');
-        if (matched.expiresAt < now) throw new Error('CHALLENGE_EXPIRED');
+        if (!Number.isFinite(now) || !Number.isFinite(matched.expiresAt) || now >= matched.expiresAt) throw new Error('CHALLENGE_EXPIRED');
 
         matched.consumedAt = now;
         return { verified: true, challengeId: matched.id, purpose: matched.purpose, verifiedAt: now };
@@ -86,7 +86,7 @@ export function createMobileOtpStore({ maxAttempts = 3, ttlMs = 5 * 60 * 1000 } 
         .filter(c => c.consumedAt === null && c.revokedAt === null)
         .sort((a, b) => b.expiresAt - a.expiresAt)[0];
       if (!active) throw new Error('CHALLENGE_NOT_FOUND');
-      if (active.expiresAt < now) throw new Error('CHALLENGE_EXPIRED');
+      if (!Number.isFinite(now) || !Number.isFinite(active.expiresAt) || now >= active.expiresAt) throw new Error('CHALLENGE_EXPIRED');
       if (active.attempts >= maxAttempts) throw new Error('RETRY_CAP_EXCEEDED');
 
       active.attempts += 1;

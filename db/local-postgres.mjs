@@ -6,13 +6,47 @@ import { Pool } from 'pg';
 import { createCluster, fixtureDb, read } from './disposable.mjs';
 
 /** Creates a synthetic database only. The supplied cleanup registrar owns its lifetime. */
-export async function localPostgres(lifecycle) {
+export async function localPostgres(lifecycle, { auth = false } = {}) {
   const { data, run, sql } = createCluster(lifecycle);
   sql('CREATE DATABASE manfund_synthetic;', { db: 'postgres' });
   sql(read('migrations/0001_bootstrap.sql'));
   sql("SET manfund.fixture_mode = 'on';\n" + read('seeds/synthetic.sql'));
   sql('CREATE ROLE mf_probe LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE; REVOKE CREATE, TEMP ON DATABASE manfund_synthetic FROM PUBLIC;');
-  writeFileSync(join(data, 'pg_hba.conf'), 'host manfund_synthetic mf_probe 127.0.0.1/32 trust\n');
+  const roles = ['mf_probe'];
+  if (auth) {
+    // Single-user initdb can allocate reserved OIDs below 16384, which bypass
+    // RLS. Advance only this disposable cluster using temporary objects.
+    sql(`DO $bootstrap$
+      BEGIN
+        FOR attempt IN 1..16384 LOOP
+          CREATE TEMP SEQUENCE oid_probe;
+          IF 'pg_temp.oid_probe'::regclass::oid >= 16384 THEN RETURN; END IF;
+          DROP SEQUENCE pg_temp.oid_probe;
+        END LOOP;
+        RAISE EXCEPTION 'Unable to initialize ordinary object IDs';
+      END $bootstrap$;`);
+    for (const migration of ['0002_b02_platform', '0003_b03_identity', '0004_b03_auth_controls',
+      '0005_b03_governance', '0006_b03_auth_api']) sql(read('migrations/' + migration + '.sql'));
+    sql(`
+      CREATE ROLE mf_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+      GRANT USAGE ON SCHEMA mf_identity TO mf_auth;
+      GRANT SELECT ON mf_identity.account, mf_identity.external_identity, mf_identity.session,
+        mf_identity.email_challenge, mf_identity.phone_challenge, mf_identity.mfa_assertion,
+        mf_identity.security_event, mf_identity.review_case, mf_identity.officer_grant TO mf_auth;
+      GRANT INSERT ON mf_identity.account, mf_identity.external_identity, mf_identity.session,
+        mf_identity.email_challenge, mf_identity.phone_challenge, mf_identity.security_event,
+        mf_identity.consent_event TO mf_auth;
+      GRANT UPDATE(email_normalized,email_verified_at,phone_verified_at,age_eligible) ON mf_identity.account TO mf_auth;
+      GRANT UPDATE(revoked_at) ON mf_identity.session TO mf_auth;
+      GRANT UPDATE(consumed_at,revoked_at) ON mf_identity.email_challenge TO mf_auth;
+      GRANT UPDATE(consumed_at,revoked_at,attempts) ON mf_identity.phone_challenge TO mf_auth;
+      GRANT UPDATE(assigned_officer_id,purpose,grant_expires_at) ON mf_identity.review_case TO mf_auth;
+      GRANT USAGE ON SEQUENCE mf_identity.security_event_seq_seq TO mf_auth;
+    `);
+    roles.push('mf_auth');
+  }
+  writeFileSync(join(data, 'pg_hba.conf'), roles.map(role =>
+    'host manfund_synthetic ' + role + ' 127.0.0.1/32 trust\n').join(''));
   const reservation = createServer().listen(0, '127.0.0.1');
   await once(reservation, 'listening');
   const { port } = reservation.address();
@@ -22,10 +56,15 @@ export async function localPostgres(lifecycle) {
     '-o', '-h 127.0.0.1 -p ' + port]);
   const stop = () => run('pg_ctl', ['stop', '-D', data, '-m', 'fast', '-w', '-t', '15']);
   start();
-  const pool = new Pool({
+  const options = {
     host: '127.0.0.1', port, database: fixtureDb, user: 'mf_probe', ssl: false,
     password: () => { throw new Error('Unexpected authentication challenge'); },
     max: 1, connectionTimeoutMillis: 500,
-  });
-  return { pool, start, stop };
+  };
+  const pool = new Pool(options);
+  if (!auth) return { pool, start, stop };
+  const authPool = new Pool({ ...options, user: 'mf_auth', max: 2 });
+  authPool.on('error', () => { /* Lost idle connections are discarded by pg. */ });
+  lifecycle.after(() => authPool.end());
+  return { pool, authPool, start, stop, sql };
 }
