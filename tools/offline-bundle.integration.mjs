@@ -28,5 +28,7 @@ test('bundled runtimes restore from empty package stores and build offline', t =
   assert.ok(existsSync(join(target, '.offline/cache')));
   assert.equal(readFileSync(join(target, 'pnpm-lock.yaml'), 'utf8'),
     readFileSync(join(bundle, 'workspace/pnpm-lock.yaml'), 'utf8'));
-  assert.equal(manifest.packages.length, 129);
+  const locked = [...readFileSync(join(bundle, 'workspace/pnpm-lock.yaml'), 'utf8')
+    .matchAll(/^  '?([^\n]+?)'?:\r?\n    resolution: \{integrity: (\S+)\}/gm)];
+  assert.equal(manifest.packages.length, locked.length);
 });

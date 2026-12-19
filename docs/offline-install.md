@@ -2,7 +2,7 @@
 
 The bundle targets Windows x64 and the exact workspace lockfile. It includes Node
 26.5.0, its original Windows installer, pnpm 12.30.1, notices, the workspace source,
-129 locked package archives and the registry metadata required by pnpm's policies.
+all locked package archives and the registry metadata required by pnpm's policies.
 It needs no preinstalled Node, npm, pnpm, Git or package cache to restore and build.
 It does not include PostgreSQL or Python. Database integration tests need those tools
 separately. Node support and current security advisory approval remain unresolved.
@@ -40,7 +40,8 @@ Get-FileHash -Algorithm SHA256 "$bundle\bundle.json"
 Restore validates file hashes before writing the destination. It creates an isolated
 store, cache, state, package-manager home and empty user configuration under `.offline`.
 It imports only bundled archives, installs the frozen lockfile with scripts disabled,
-builds web/API/worker and runs five loopback smoke tests. The expected final message is
+builds web/API/worker, runs lint, typechecks, default tests and contract/client checks,
+then runs five loopback smoke tests. The expected final message is
 `Offline restore, builds and smoke tests PASS`. Existing directories are rejected.
 The workspace lockfile must remain unchanged. No database service is contacted.
 

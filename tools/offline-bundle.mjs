@@ -123,6 +123,11 @@ function restoreBundle(root, target) {
   run(['store', 'add', join(root, 'archives')]);
   run(['install', '--offline', '--frozen-lockfile', '--ignore-scripts']);
   run(['-r', 'run', 'build']);
+  run(['lint']);
+  run(['typecheck']);
+  run(['test']);
+  run(['contract:check']);
+  run(['client:check']);
   run(['test:scaffold']);
   assert.equal(hash(join(target, 'pnpm-lock.yaml')), manifest.lockSha256, 'lockfile changed');
   console.log('Offline restore, builds and smoke tests PASS', target);

@@ -1,0 +1,70 @@
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { localPostgres } from '../db/local-postgres.mjs';
+import { startApi } from '../apps/api/dist/bootstrap.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const cleanup = [];
+let closing;
+async function close() {
+  if (closing) return closing;
+  closing = (async () => {
+    let failed = false;
+    for (const fn of cleanup.reverse()) {
+      try { await fn(); } catch { failed = true; }
+    }
+    if (failed) throw new Error('Local cleanup failed');
+  })();
+  return closing;
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { void close().catch(() => { process.exitCode = 1; }); });
+}
+
+try {
+  const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } });
+  const api = await startApi({ port: Number(process.env.API_PORT || 0), pool: fixture.pool });
+  cleanup.push(() => api.close());
+  const apiUrl = await api.getUrl();
+  const port = Number(process.env.WEB_PORT || 0);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid web port');
+  const reservation = createServer().listen(port, '127.0.0.1');
+  await once(reservation, 'listening');
+  const webPort = reservation.address().port;
+  await new Promise(resolve => reservation.close(resolve));
+  const web = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(webPort)], {
+    cwd: new URL('../apps/web/', import.meta.url),
+    env: { ...process.env, API_PORT: new URL(apiUrl).port, NEXT_TELEMETRY_DISABLED: '1' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  cleanup.push(async () => {
+    if (web.exitCode === null) { web.kill(); await once(web, 'exit'); }
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Web startup timeout')), 20000);
+    web.once('error', error => { clearTimeout(timer); reject(error); });
+    web.once('exit', code => { clearTimeout(timer); reject(new Error('Web exited ' + code)); });
+    web.stdout.on('data', chunk => { if (chunk.toString().includes('Ready in')) { clearTimeout(timer); resolve(); } });
+  });
+  const worker = execFileSync(process.execPath, ['apps/worker/dist/main.js'], { cwd: root, timeout: 10000 });
+  process.stdout.write(worker);
+  const webUrl = 'http://127.0.0.1:' + webPort;
+  const response = await fetch(apiUrl + '/api/v1/health/ready');
+  if (response.status !== 200 || (await response.json()).status !== 'ready') throw new Error('API readiness failed');
+  const page = await fetch(webUrl);
+  if (page.status !== 200 || !(await page.text()).includes('data-ready="true"')) throw new Error('Web readiness failed');
+  console.log('MAN-FUND web ' + webUrl);
+  console.log('MAN-FUND API ' + apiUrl);
+  if (process.argv.includes('--check')) {
+    await close();
+    console.log('Local B02.1 startup and cleanup PASS');
+  } else {
+    console.log('Synthetic disposable data only. Press Ctrl+C to stop.');
+  }
+} catch {
+  await close().catch(() => {});
+  console.error('Local startup failed. Check build outputs, PG_BIN and available local ports.');
+  process.exitCode = 1;
+}

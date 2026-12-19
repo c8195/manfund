@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "build": "tsc ../../clients/health.mts --skipLibCheck --declaration --target es2022 --module nodenext --outDir .generated && next build --webpack",
-    "start": "next start -H 127.0.0.1 -p 3000"
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "typecheck": "tsc ../../clients/health.mts --skipLibCheck --declaration --target es2022 --module nodenext --outDir .generated && next typegen && tsc --noEmit --noUnusedLocals --noUnusedParameters"
   },
   "dependencies": {
     "next": "16.2.11",

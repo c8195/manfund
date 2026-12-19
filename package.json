@@ -18,9 +18,18 @@
     "client:generate": "node tools/generate-health-client.mjs",
     "client:check": "node tools/generate-health-client.mjs --check && tsc --noEmit --strict --target es2022 --module esnext --allowImportingTsExtensions tools/health-client.types.ts && node --test tools/health-client.test.mjs",
     "contract:check": "node --test tools/health-contract.test.mjs",
-    "check:tools": "node --test tools/check-toolchain.test.mjs"
+    "check:tools": "node --test tools/check-toolchain.test.mjs",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --if-present run typecheck && tsc --noEmit --strict --target es2022 --module esnext --allowImportingTsExtensions tools/health-client.types.ts",
+    "test": "node --test",
+    "test:e2e": "node --test db/b021.integration.mjs",
+    "local": "pnpm build && node --env-file-if-exists=.env.local tools/local.mjs",
+    "verify:b021": "pnpm lint && pnpm build && pnpm typecheck && pnpm test && pnpm test:integration && pnpm contract:check && pnpm client:check && pnpm test:scaffold && pnpm test:e2e && pnpm test:local && node tools/check-tracker.mjs",
+    "test:local": "node --env-file-if-exists=.env.local tools/local.mjs --check"
   },
   "devDependencies": {
-    "pg": "8.23.1"
+    "eslint": "10.17.0",
+    "pg": "8.23.1",
+    "typescript": "5.9.3"
   }
 }
