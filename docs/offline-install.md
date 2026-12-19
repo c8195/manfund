@@ -53,6 +53,27 @@ This proves installation with isolated empty package stores and bundled runtimes
 An actual second-machine run is recorded separately from the local isolation test.
 Release dates missing in the original cached metadata remain missing in the bundle.
 
+## Verify in Windows Sandbox
+
+Windows Sandbox must already be enabled. This procedure starts a fresh guest with
+networking and clipboard sharing disabled. The bundle is read-only. Only the new
+results folder is writable from the guest. Existing results directories are rejected.
+
+```powershell
+Set-Location C:\manfund
+.\tools\verify-windows-sandbox.ps1 `
+  -Bundle "$env:USERPROFILE\manfund-offline-bundle-final" `
+  -Results "$env:USERPROFILE\manfund-sandbox-results-new"
+```
+
+Watch `result.json` in the results folder. `PASS` requires the guest to have no Node
+or pnpm command initially, match the manifest digest, restore with bundled runtimes,
+install with isolated empty package stores, build three apps and pass smoke tests.
+`restore.log` and `restore-error.log` retain the native process output. Startup or
+feature failures may occur before result.json is created. The launcher alone does
+not constitute a passing verification. Close Windows Sandbox after reviewing results.
+No optional Windows features are installed or enabled by this script.
+
 ## Automated isolation test on the exporting workstation
 
 ```powershell
