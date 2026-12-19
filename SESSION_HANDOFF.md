@@ -98,3 +98,36 @@ pnpm test:reproduce
 
 Inspect Git first. Next B02.1 work requires independent dependency/support evidence.
 No live service, credentials or existing PostgreSQL access. Preserve five untracked references.
+Active B02.1 offline bundle at e9da742. First run node --test tools/offline-bundle.test.mjs for missing exporter and tamper rejection. Scope bundle tools, guide, scripts and continuity. Isolated stores only.
+
+## Offline bundle checkpoint — 2026-12-19T02:27:30Z
+
+Active B02.1 only. Offline dependency bundle slice complete.
+Implementation and last tested code 685b59438e6a167d520125d569e03c87a79b9d40.
+Following checkpoint changes tracker, tests, reuse, developer notes and this handoff.
+Preserve prior history and five untracked references.
+Bundle C:/Users/Admin/manfund-offline-bundle-final, Windows x64, 129 locked archives.
+Manifest SHA256 462caaa501c3a49643a14f069f6fc35cf8cd8c275756cfed3a5a1d33323957a8.
+Bundle snapshot includes implementation, not this subsequent evidence entry.
+Bundled Node/pnpm and isolated empty stores passed frozen install, three app builds and
+five smoke tests. Bundle validation 3/3, isolation 1/1, default 52/52, contract/client PASS.
+Second physical machine and database integrations NOT RUN this slice.
+Full AT-B02 NOT RUN. B01 support review remains unresolved.
+Changed bundle tools, package scripts, ignore rules, web tracing root, guide and records.
+No migration, existing database or API changes. Build outputs remain ignored.
+No credentials or live services contacted.
+
+Inspect git status and diff first. Exact next local recovery commands:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:MANFUND_OFFLINE_BUNDLE='C:\Users\Admin\manfund-offline-bundle-final'
+pnpm test:bundle
+pnpm test:bundle:restore
+```
+
+Recipient steps are in docs/offline-install.md. Copy the whole bundle to a Windows x64
+machine and use runtime/node.exe restore.mjs restore with a new destination.
+Next evidence needed is the recipient result and supported-runtime review.
+Preserve PostgreSQL 5432. No next ticket or CI work started.

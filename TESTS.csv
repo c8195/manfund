@@ -15,6 +15,7 @@ AT-B02.1-PG-INTEGRATION,B02,Verify real pg.Pool readiness and isolation with dis
 AT-B02.1-MIGRATION,B02,Standalone PostgreSQL migration and seed replay with rollback and restricted role checks.,PASS,pnpm test:integration,e6a2b452db58afb2b3c3dcad5d5ec5cb8ec52eef,DEVELOPER_NOTES.md#b021-migration,
 AT-B02.1-SCAFFOLD,B02,Official template adaptations build and serve translated status with loopback API and standalone worker startup.,PASS,pnpm -r run build && pnpm test:scaffold,eaf1029af16c842e6b340aab6e6b49386624956f,DEVELOPER_NOTES.md#b021-scaffold,
 AT-B02.1-REPRODUCE,B02,Fresh directory frozen install and app builds with standard pnpm cache and no temporary override.,PASS,pnpm test:reproduce,4daa693fbf75d4582fef03439f2ab46f0426629c,DEVELOPER_NOTES.md#b021-standard-cache,
+AT-B02.1-BUNDLE,B02,Bundled Node and pnpm restore frozen workspace from isolated empty dependency stores and build all apps.,PASS,pnpm test:bundle && pnpm test:bundle:restore,685b59438e6a167d520125d569e03c87a79b9d40,DEVELOPER_NOTES.md#b021-offline-bundle,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
 AT-B04,B04,"A newcomer qualifies with one clean item while another is held. Validate assignment, deletion and cross-project denials.",NOT RUN,,,,

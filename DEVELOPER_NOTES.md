@@ -526,3 +526,53 @@ node --test
 
 To reverse the code, revert the evidence checkpoint then 4daa693 after preserving
 subsequent work. Added local cache records may remain. Do not clear shared caches.
+
+## B02.1 offline bundle
+
+2026-12-19T02:27:30Z · Engineering · Founder review pending · main
+AT-B02.1-BUNDLE PASS at 685b59438e6a167d520125d569e03c87a79b9d40.
+Original Git diff empty. Read AGENTS, active B02 row, MASTER B02.1/ADR-003..007,
+DECISIONS, TESTS and reuse records. Recorded first test before editing.
+RED node --test tools/offline-bundle.test.mjs failed on missing exporter.
+GREEN 3/3 tests reject missing/corrupt manifests, traversal and unsupported platform.
+Exports 129 lockfile-integrity-verified npm cached archives, required metadata, tracked
+working files, native pnpm, Node executable, original Node MSI and bundled notices.
+SHA-256 manifest covers all 321 payload files. No secrets or global configuration exported.
+Source metadata retains original support/date limitations. No generated release dates.
+
+Final bundle C:/Users/Admin/manfund-offline-bundle-final
+322 files, 289892200 bytes.
+bundle.json SHA256 462caaa501c3a49643a14f069f6fc35cf8cd8c275756cfed3a5a1d33323957a8
+It contains the committed implementation snapshot at 685b594 and the earlier handoff.
+This subsequent evidence checkpoint is in the repository only.
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+node tools/offline-bundle.mjs create C:\Users\Admin\manfund-offline-bundle-final
+$env:MANFUND_OFFLINE_BUNDLE='C:\Users\Admin\manfund-offline-bundle-final'
+pnpm test:bundle
+pnpm test:bundle:restore
+pnpm contract:check
+pnpm client:check
+node --test
+node tools/check-tracker.mjs
+```
+
+Create requires a nonexistent destination. Do not rerun create at an existing bundle path.
+PASS final bundle isolation 1/1. Restored without node_modules, Corepack/npm caches
+or pnpm store. Bundled pnpm imported 129 local archives into .offline/store, installed
+frozen lockfile with scripts disabled, built web/API/worker and passed five smoke tests.
+Bundled runtime used for script execution. Exact lockfile retained. Test copy removed.
+A separate initial diagnostic restore and preliminary bundles remain outside the repository.
+First build discovered an unrelated parent lockfile. Set explicit outputFileTracingRoot
+in the web configuration and repeated final bundle build/test successfully.
+No API/database changes or dependency/lockfile changes. PostgreSQL/Python not bundled.
+
+PASS default 52/52, contract 4/4, strict client compile plus 3/3, whitespace and CSV checks.
+Database integrations and a second physical machine NOT RUN this slice. No network calls
+or credentials. B01 support and advisory review remain unresolved. Full AT-B02 NOT RUN.
+Preserve the manifest digest separately when transferring. Integrity is not source
+authentication. See docs/offline-install.md for recipient instructions and limitations.
+Revert this checkpoint then 685b594 to reverse. Generated bundles are outside Git and
+can be retained. Existing data requires no rollback or forward repair.
