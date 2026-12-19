@@ -1,0 +1,140 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+const SESSION_COOKIE = 'mf_session';
+
+const ALLOWED_PATHS = new Set([
+  'auth/register',
+  'auth/me',
+  'auth/email/verify',
+  'auth/email/change',
+  'auth/otp/issue',
+  'auth/otp/verify',
+  'auth/consent',
+  'auth/session/signin',
+  'auth/session/revoke',
+  'auth/security-events',
+  'auth/openapi.json',
+  'profile/handles/reserve',
+  'profile/handles/rename',
+  'profile/taxonomy',
+  'profile/crafts/details',
+  'profile/create',
+  'profile/onboarding/step',
+  'profile/onboarding/resume',
+  'profile/help/case',
+  'profile/safety/report',
+  'profile/portfolio',
+  'profile/availability',
+  'profile/skills',
+  'profile/block',
+  'profile/credential',
+  'profile/badge',
+  'profile/public',
+  'profile/me',
+  'profile/openapi.json',
+]);
+
+function isSameOriginPost(req: NextRequest): boolean {
+  if (req.headers.get('x-mf-csrf') === '1') return true;
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('host');
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+function cookieOptions(req: NextRequest, maxAge: number) {
+  const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: isHttps,
+    path: '/',
+    maxAge,
+  };
+}
+
+async function forward(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  const { path } = await context.params;
+  const rel = (path || []).join('/');
+  if (!ALLOWED_PATHS.has(rel)) {
+    return NextResponse.json({ error: 'ROUTE_NOT_ALLOWED' }, { status: 404 });
+  }
+  const rawPort = Number(process.env.API_PORT ?? '3001');
+  if (!Number.isInteger(rawPort) || rawPort < 1 || rawPort > 65535) {
+    return NextResponse.json({ error: 'INVALID_API_PORT' }, { status: 500 });
+  }
+
+  const explicitAuth = req.headers.get('authorization');
+  const cookieToken = req.cookies.get(SESSION_COOKIE)?.value;
+  const isPost = req.method === 'POST';
+
+  // Enforce same-origin CSRF check on cookie-authenticated state mutations
+  if (isPost && !explicitAuth && cookieToken && !isSameOriginPost(req)) {
+    return NextResponse.json({ error: 'CSRF_DENIED' }, { status: 403 });
+  }
+
+  const target = new URL(`http://127.0.0.1:${rawPort}/api/v1/${rel}`);
+  req.nextUrl.searchParams.forEach((value, key) => target.searchParams.set(key, value));
+
+  const headers: Record<string, string> = {};
+  if (explicitAuth) {
+    headers.authorization = explicitAuth;
+  } else if (cookieToken && /^[A-Za-z0-9_-]{16,128}$/.test(cookieToken)) {
+    headers.authorization = `Bearer ${cookieToken}`;
+  }
+  const ct = req.headers.get('content-type');
+  if (ct) headers['content-type'] = ct;
+
+  try {
+    const payload = isPost ? await req.text() : undefined;
+    const upstream = await fetch(target.href, {
+      redirect: 'error',
+      method: req.method,
+      headers,
+      body: payload,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    const text = await upstream.text();
+    const res = new NextResponse(text, {
+      status: upstream.status,
+      headers: {
+        'content-type': upstream.headers.get('content-type') || 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+
+    if (upstream.status === 401 && !explicitAuth && cookieToken) {
+      res.cookies.set(SESSION_COOKIE, '', cookieOptions(req, 0));
+    }
+
+    if (upstream.ok && (rel === 'auth/register' || rel === 'auth/session/signin')) {
+      try {
+        const parsed = JSON.parse(text) as { session?: { token?: string }; token?: string };
+        const issued = rel === 'auth/register' ? parsed.session?.token : parsed.token;
+        if (issued && /^[A-Za-z0-9_-]{16,128}$/.test(issued)) {
+          res.cookies.set(SESSION_COOKIE, issued, cookieOptions(req, 3600));
+        }
+      } catch {
+        // Leave cookie unchanged if upstream JSON is unexpected
+      }
+    }
+
+    if (upstream.ok && rel === 'auth/session/revoke' && req.headers.get('x-mf-current-device') !== '0') {
+      res.cookies.set(SESSION_COOKIE, '', cookieOptions(req, 0));
+    }
+
+    return res;
+  } catch (error) {
+    console.error('Local API proxy failure', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ error: 'API_UNAVAILABLE' }, { status: 503 });
+  }
+}
+
+export const GET = forward;
+export const POST = forward;

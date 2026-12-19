@@ -4,8 +4,11 @@ import { createOnboardingWizard } from './onboarding.mjs';
 import { createContextualHelp } from './contextual-help.mjs';
 import { createProfileStore } from './profiles.mjs';
 import { createBadgesAndTaxonomy } from './badges-taxonomy.mjs';
+import { postgresProfile } from './postgres-profile.mjs';
 
 const profileOpenApiRaw = readFileSync(new URL('../../openapi/profile.json', import.meta.url), 'utf8');
+
+const routes = JSON.parse(profileOpenApiRaw).paths;
 
 function sendJson(res, status, body) {
   res.writeHead(status, {
@@ -44,7 +47,7 @@ function readJson(req, maxBytes = 64 * 1024) {
 /**
  * Local synthetic HTTP handler for B04 profile/onboarding/help/safety endpoints.
  */
-export function createProfileHttpHandler() {
+export function createProfileHttpHandler({ authPool } = {}) {
   const handles = createHandleRegistry();
   const wizard = createOnboardingWizard();
   const help = createContextualHelp();
@@ -61,6 +64,20 @@ export function createProfileHttpHandler() {
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
         res.end(profileOpenApiRaw);
         return;
+      }
+      if (authPool !== undefined) {
+        if (!Object.hasOwn(routes, path)) return sendJson(res, 404, { error: 'NOT_FOUND' });
+        if (!Object.hasOwn(routes[path], method.toLowerCase())) return sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+        const route = path.slice('/api/v1/profile/'.length);
+        const body = method === 'POST' ? await readJson(req) : {};
+        if (!body || Array.isArray(body) || typeof body !== 'object') throw new Error('INVALID_JSON');
+        const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization ?? '')?.[1];
+        const [status, data] = await postgresProfile(authPool, {
+          route, method, body, token, target: url.searchParams.get('accountId'),
+          handle: url.searchParams.get('handle'),
+          department: url.searchParams.get('department'), q: url.searchParams.get('q'),
+        });
+        return sendJson(res, status, data);
       }
       if (method === 'POST' && path === '/api/v1/profile/handles/reserve') {
         const body = await readJson(req);

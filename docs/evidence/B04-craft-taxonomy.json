@@ -1,0 +1,31 @@
+{
+  "wave": "B04",
+  "slice": "11-department / 55-role craft taxonomy + RLS SELECT fix + dynamic Studio forms + Docker parity 0001-0011",
+  "checkedUtc": "2026-12-19T10:23:51Z",
+  "baseCommit": "e543cb6",
+  "workingTree": "uncommitted (e543cb6-wt-b04-taxonomy)",
+  "runtime": "Node v26.15.1 (Lithium Active LTS)",
+  "database": "PostgreSQL 19.0 (standalone + Docker linux/amd64, migrations 0001-0011)",
+  "status": "REVIEW",
+  "counts": {
+    "departments": 11,
+    "roles": 55,
+    "localizedLanguages": ["en", "te", "hi"],
+    "legacyIdsPreserved": ["actor", "producer", "editor", "sound"]
+  },
+  "checks": {
+    "craftSchemasRedGreen": "ERR_MODULE_NOT_FOUND -> 2/2 PASS",
+    "verifyB021": "PASS exit 0 (lint, 3 builds, strict typecheck, 132/132 unit, 11/11 DB, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 E2E, local runner, tracker)",
+    "dockerParity": "PASS (0001-0011 + RLS, 55 roles / 11 departments, mf_auth taxonomy writes denied, profile_craft_detail RLS isolated, zero leftover containers)",
+    "studioPlaywright": "Studio PASS 1280 and Studio PASS 375 (Chromium)",
+    "securityScan": "PASS (0 findings, SBOM components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585)",
+    "asvs": "PASS (11 controls)",
+    "pnpmAudit": "No known vulnerabilities found"
+  },
+  "notRun": [
+    "Hosted GitHub Actions CI",
+    "Live malware scanner (ClamAV), video transcode (FFmpeg), S3/R2 object storage, live OIDC/SMS/email",
+    "Deferred roles MF-026/027/029/031/033 and Excluded role MF-032 (ADR-012)",
+    "Admin write UI for taxonomy edits/merges"
+  ]
+}

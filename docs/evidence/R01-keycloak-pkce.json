@@ -1,0 +1,23 @@
+{
+  "check": "R01 Keycloak 26.8.3 local PKCE S256 + JWKS RS256 + logout trial",
+  "decisionRef": "ADR-008",
+  "checkedUtc": "2026-12-19T11:16:44.753Z",
+  "result": "PASS_LOCAL_PKCE",
+  "image": "quay.io/keycloak/keycloak:26.8.3",
+  "repoDigest": "quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+  "coldStartMs": 48318,
+  "issuer": "http://127.0.0.1:18080/realms/manfund-pkce-trial",
+  "assertions": [
+    "created ephemeral synthetic realm, public PKCE S256 client, and non-staff user",
+    "authorization request returned Keycloak login form and issued code with matching state",
+    "wrong PKCE code_verifier failed closed (400)",
+    "valid PKCE S256 exchange returned id_token, access_token, and refresh_token (200)",
+    "id_token RS256 signature verified cryptographically against live JWKS (iss, aud, nonce, email)",
+    "end_session_endpoint logout revoked refresh_token (post-logout refresh rejected 400)"
+  ],
+  "notRun": [
+    "real Google OAuth / social broker login (requires user OAuth client credentials)",
+    "TOTP hardware/app MFA enrollment in Keycloak realm",
+    "R02 (ZITADEL) / R03 (SuperTokens) comparison"
+  ]
+}

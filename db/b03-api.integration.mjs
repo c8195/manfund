@@ -86,6 +86,12 @@ test('AT-B03-PG Nest auth survives restart, isolates accounts and fails closed',
   const consents = ['terms_of_service', 'privacy_notice', 'marketing'].map(purpose =>
     ({ purpose, noticeVersion: '2026-12-v1', granted: purpose !== 'marketing' }));
   await call('consent', { consents, ageYears: 21, isAdultConfirmed: true }, token, 200);
+  const me = await call('me', null, token, 200);
+  assert.equal(me.ageEligible, true);
+  assert.equal(me.status, 'CONTACTS_VERIFIED');
+  assert.equal(me.sessions.length, 1);
+  assert.ok(!JSON.stringify(me).includes('token_sha256'));
+  await call('me', null, null, 401);
   await app.close();
   await open();
   const next = await call('session/signin', { deviceId }, token, 201);

@@ -26,10 +26,14 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
         RAISE EXCEPTION 'Unable to initialize ordinary object IDs';
       END $bootstrap$;`);
     for (const migration of ['0002_b02_platform', '0003_b03_identity', '0004_b03_auth_controls',
-      '0005_b03_governance', '0006_b03_auth_api']) sql(read('migrations/' + migration + '.sql'));
+      '0005_b03_governance', '0006_b03_auth_api', '0007_b04_handles', '0008_b04_profile_uploads',
+      '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
+      '0012_b04_public_handle_view']) {
+      sql(read('migrations/' + migration + '.sql'));
+    }
     sql(`
       CREATE ROLE mf_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-      GRANT USAGE ON SCHEMA mf_identity TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_identity, mf_profile TO mf_auth;
       GRANT SELECT ON mf_identity.account, mf_identity.external_identity, mf_identity.session,
         mf_identity.email_challenge, mf_identity.phone_challenge, mf_identity.mfa_assertion,
         mf_identity.security_event, mf_identity.review_case, mf_identity.officer_grant TO mf_auth;
@@ -42,6 +46,22 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       GRANT UPDATE(consumed_at,revoked_at,attempts) ON mf_identity.phone_challenge TO mf_auth;
       GRANT UPDATE(assigned_officer_id,purpose,grant_expires_at) ON mf_identity.review_case TO mf_auth;
       GRANT USAGE ON SEQUENCE mf_identity.security_event_seq_seq TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON mf_profile.person_profile, mf_profile.onboarding_step TO mf_auth;
+      GRANT DELETE ON mf_profile.onboarding_step TO mf_auth;
+      GRANT SELECT, INSERT ON mf_profile.handle_reservation TO mf_auth;
+      GRANT UPDATE(handle_canonical, last_renamed_at) ON mf_profile.handle_reservation TO mf_auth;
+      GRANT SELECT, INSERT(handle_canonical, former_account_id) ON mf_profile.retired_handle TO mf_auth;
+      GRANT SELECT ON mf_profile.public_card, mf_profile.public_card_by_handle, mf_profile.unavailable_handle, mf_profile.portfolio_item TO mf_auth;
+      GRANT INSERT(id,account_id,title,rights_declared) ON mf_profile.portfolio_item TO mf_auth;
+      GRANT INSERT ON mf_profile.support_request TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON mf_profile.availability, mf_profile.safety_block,
+        mf_profile.account_skill, mf_profile.credential,
+        mf_profile.badge, mf_profile.coordinator, mf_profile.profile_craft_detail TO mf_auth;
+      GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_uploads TO mf_auth;
+      GRANT UPDATE(upload_bytes) ON mf_identity.account TO mf_auth;
+      GRANT INSERT(id,owner_id,bucket,object_key,original_sha256,byte_size,private_bytes,portfolio_id)
+        ON mf_uploads.media_object TO mf_auth;
     `);
     roles.push('mf_auth');
   }

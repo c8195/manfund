@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -8,27 +10,24 @@ function matchesMagic(declaredType, bytes) {
   return false;
 }
 
-function stripLocationMetadata(bytes) {
-  const text = bytes.toString('utf8');
-  const hadLocation = /GPS=[^;\s]+/i.test(text);
-  const cleaned = text.replace(/GPS=[^;\s]+;?/gi, '');
-  const orientationPreserved = /ORIENT=\d+/i.test(text) ? /ORIENT=\d+/i.test(cleaned) : true;
-  return {
-    derivativeBytes: Buffer.from(`REENCODED:${cleaned}`, 'utf8'),
-    metadataStripped: hadLocation || true,
-    orientationPreserved,
-  };
-}
-
 /**
  * Quarantine upload pipeline with SHA-256 integrity, private bucket boundaries,
  * magic-byte + scanner checks, metadata stripping, and atomic quota reservations (MF-126, 130-132, 171).
  */
-export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, processorVersion = 'synth-v1' } = {}) {
+export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, processorVersion = 'sharp-0.35.6', clock = Date.now, reservationMs = 60000, maxConcurrent = 4 } = {}) {
   const objects = new Map();
   const reservations = new Map();
   const usedByOwner = new Map();
   const locks = new Map();
+
+  function reconcile() {
+    for (const [id, r] of reservations) {
+      if (r.expiresAt <= clock()) {
+        reservations.delete(id);
+        usedByOwner.set(r.ownerId, usedByOwner.get(r.ownerId) - r.bytes);
+      }
+    }
+  }
 
   async function withOwnerLock(ownerId, fn) {
     const prev = locks.get(ownerId) ?? Promise.resolve();
@@ -47,31 +46,43 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
 
   return {
     async reserveQuota({ ownerId, bytes }) {
-      if (!ownerId || !Number.isFinite(bytes) || bytes <= 0) throw new Error('INVALID_QUOTA_REQUEST');
+      if (!ownerId || !Number.isSafeInteger(bytes) || bytes <= 0) throw new Error('INVALID_QUOTA_REQUEST');
       return withOwnerLock(ownerId, async () => {
         await Promise.resolve();
+        reconcile();
+        if ([...reservations.values()].filter(r => r.ownerId === ownerId).length >= maxConcurrent) return { status: 'BUSY' };
         const used = usedByOwner.get(ownerId) ?? 0;
         if (used + bytes > maxQuotaBytes) {
           return { status: 'QUOTA_EXCEEDED', used, maxQuotaBytes };
         }
         const reservationId = randomUUID();
         usedByOwner.set(ownerId, used + bytes);
-        reservations.set(reservationId, { reservationId, ownerId, bytes, released: false });
+        reservations.set(reservationId, { reservationId, ownerId, bytes, expiresAt: clock() + reservationMs });
         return { status: 'RESERVED', reservationId, used: used + bytes };
       });
     },
 
     releaseReservation({ reservationId }) {
       const r = reservations.get(reservationId);
-      if (!r || r.released) return false;
-      r.released = true;
+      if (!r) return false;
+      reservations.delete(reservationId);
       usedByOwner.set(r.ownerId, Math.max(0, (usedByOwner.get(r.ownerId) ?? 0) - r.bytes));
       return true;
     },
 
-    upload({ ownerId, key, declaredType, bytes, bucket = 'QUARANTINE', now = Date.now() }) {
+    upload({ ownerId, key, declaredType, bytes, projectId = null, reservationId, bucket = 'QUARANTINE' }) {
+      if (!ownerId || bucket !== 'QUARANTINE' || !Buffer.isBuffer(bytes) || !bytes.length ||
+          (projectId !== null && (typeof projectId !== 'string' || !projectId))) throw new Error('INVALID_UPLOAD');
+      reconcile();
+      if (reservationId) {
+        const r = reservations.get(reservationId);
+        if (!r || r.ownerId !== ownerId || r.bytes < bytes.length) throw new Error('INVALID_RESERVATION');
+        this.releaseReservation({ reservationId });
+      }
+      const used = usedByOwner.get(ownerId) ?? 0;
+      if (used + bytes.length > maxQuotaBytes) throw new Error('QUOTA_EXCEEDED');
       const buf = Buffer.from(bytes);
-      if (buf.length > maxQuotaBytes) throw new Error('QUOTA_EXCEEDED');
+      usedByOwner.set(ownerId, used + buf.length);
       const objectId = randomUUID();
       const record = {
         objectId,
@@ -81,7 +92,7 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
         declaredType,
         rawBytes: buf,
         originalSha256: sha256(buf),
-        uploadedAt: now,
+        uploadedAt: clock(), projectId, reviewer: null,
         algorithm: 'SHA-256',
         processorVersion,
         status: 'PENDING_SCAN',
@@ -98,6 +109,7 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
     scanAndProcess({ objectId, scanner }) {
       const obj = objects.get(objectId);
       if (!obj) throw new Error('OBJECT_NOT_FOUND');
+      if (!this.verifyIntegrity(objectId).valid) throw new Error('INTEGRITY_MISMATCH');
       if (!matchesMagic(obj.declaredType, obj.rawBytes)) {
         obj.status = 'REJECTED_TYPE_MISMATCH';
         obj.previewEligible = false;
@@ -105,7 +117,7 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
       }
       let verdict;
       try {
-        verdict = scanner(obj.rawBytes);
+        verdict = scanner(Buffer.from(obj.rawBytes));
       } catch {
         obj.status = 'PENDING_SCAN';
         obj.previewEligible = false;
@@ -116,21 +128,30 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
         obj.previewEligible = false;
         return { status: obj.status };
       }
-      const { derivativeBytes, metadataStripped, orientationPreserved } = stripLocationMetadata(obj.rawBytes);
-      obj.derivativeBytes = derivativeBytes;
-      obj.derivativeSha256 = sha256(derivativeBytes);
-      obj.metadataStripped = metadataStripped;
-      obj.orientationPreserved = orientationPreserved;
+      const result = spawnSync(process.execPath, [fileURLToPath(new URL('./normalize-image.mjs', import.meta.url))],
+        { input: obj.rawBytes, timeout: 5000, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+      if (result.status !== 0 || !result.stdout.length) {
+        this.deleteObject({ objectId, ownerId: obj.ownerId });
+        return { status: 'REJECTED_DECODE' };
+      }
+      obj.derivativeBytes = result.stdout;
+      obj.derivativeSha256 = sha256(result.stdout);
       obj.status = 'CLEARED';
       obj.previewEligible = true;
-      return {
-        status: obj.status,
-        originalSha256: obj.originalSha256,
-        derivativeSha256: obj.derivativeSha256,
-        metadataStripped,
-        orientationPreserved,
-        derivativePreview: derivativeBytes.toString('utf8'),
-      };
+      return { status: obj.status, originalSha256: obj.originalSha256, derivativeSha256: obj.derivativeSha256 };
+    },
+
+    assignReviewer({ objectId, projectId, ownerId, viewerId }) {
+      const obj = objects.get(objectId);
+      if (!obj || obj.ownerId !== ownerId || !projectId || obj.projectId !== projectId || !viewerId) throw new Error('FORBIDDEN');
+      obj.reviewer = viewerId;
+    },
+
+    deleteObject({ objectId, ownerId }) {
+      const obj = objects.get(objectId);
+      if (!obj || obj.ownerId !== ownerId) throw new Error('FORBIDDEN');
+      usedByOwner.set(ownerId, usedByOwner.get(ownerId) - obj.rawBytes.length);
+      objects.delete(objectId);
     },
 
     tamperForTest(objectId) {
@@ -161,14 +182,15 @@ export function createUploadPipeline({ maxQuotaBytes = 10 * 1024 * 1024, process
       throw new Error('PRIVATE_BUCKET_DENIED');
     },
 
-    getDerivative({ objectId, authorized = false }) {
-      if (!authorized) throw new Error('FORBIDDEN');
+    getDerivative({ objectId, viewerId, projectId = null, authorized = false }) {
+      if (authorized !== true || !viewerId) throw new Error('FORBIDDEN');
       const obj = objects.get(objectId);
       if (!obj) throw new Error('OBJECT_NOT_FOUND');
-      if (obj.status === 'INTEGRITY_MISMATCH') throw new Error('INTEGRITY_MISMATCH');
+      if (projectId !== obj.projectId || (projectId ? obj.reviewer !== viewerId : obj.ownerId !== viewerId)) throw new Error('FORBIDDEN');
+      if (!this.verifyIntegrity(objectId).valid || obj.status === 'INTEGRITY_MISMATCH') throw new Error('INTEGRITY_MISMATCH');
       if (obj.status !== 'CLEARED' || !obj.previewEligible) throw new Error('NOT_CLEARED');
       return {
-        eligible: true,
+        eligible: true, bytes: Buffer.from(obj.derivativeBytes),
         bucket: 'DERIVATIVES',
         derivativeSha256: obj.derivativeSha256,
         processorVersion: obj.processorVersion,

@@ -12,7 +12,7 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const { createProfileHttpHandler } = await import('../../../packages/profile/profile-http.mjs');
   const health = healthHandler(pool ? postgresReadiness(pool) : undefined);
   const authHandler = createAuthHttpHandler({ authPool: authPool ?? null });
-  const profileHandler = createProfileHttpHandler();
+  const profileHandler = createProfileHttpHandler({ authPool: authPool ?? null });
   let closed = false;
   const idleError = () => { /* Readiness handles the next connection attempt. */ };
   pool?.on?.('error', idleError);

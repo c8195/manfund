@@ -5,7 +5,7 @@ const PERSONA_SECTIONS = {
   sound: ['equipment', 'showreel', 'languages'],
 };
 
-function sanitizeLinks(links = []) {
+export function sanitizeLinks(links = []) {
   return links.map(raw => {
     const str = String(raw || '').trim();
     let parsed;
@@ -14,7 +14,7 @@ function sanitizeLinks(links = []) {
     } catch {
       throw new Error('UNSAFE_LINK_SCHEME');
     }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    if (parsed.username || parsed.password || !['https:', 'http:'].includes(parsed.protocol)) {
       throw new Error('UNSAFE_LINK_SCHEME');
     }
     return parsed.toString();

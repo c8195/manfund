@@ -123,6 +123,23 @@ async function dispatch(client, { route, token, body, target }) {
   if (body.accountId !== undefined && body.accountId !== id) throw new Denied('FORBIDDEN',403);
 
   switch (route) {
+    case 'me': {
+      const sessions = await query(`SELECT id, device_id, created_at, expires_at
+        FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+        ORDER BY created_at DESC LIMIT 20`, id);
+      return [200, {
+        ...snapshot(account, binding),
+        ageEligible: Boolean(account.age_eligible),
+        currentSessionId: binding.id,
+        sessions: sessions.rows.map(s => ({
+          sessionId: s.id,
+          deviceId: s.device_id,
+          createdAt: s.created_at.getTime(),
+          expiresAt: s.expires_at.getTime(),
+          isCurrent: s.id === binding.id,
+        })),
+      }];
+    }
     case 'email/change': {
       await query('UPDATE email_challenge SET revoked_at=now() WHERE account_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL',id);
       account = await one('UPDATE account SET email_normalized=$2,email_verified_at=NULL WHERE id=$1 RETURNING *',id,email(body.newEmail));

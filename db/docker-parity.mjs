@@ -43,15 +43,26 @@ function psql(sql, { db = 'manfund_synthetic', expectError } = {}) {
   }
 }
 
-function waitForPostgres(timeoutMs = 30000) {
+function waitForPostgres(timeoutMs = 45000) {
   const deadline = Date.now() + timeoutMs;
+  let consecutive = 0;
   while (Date.now() < deadline) {
     try {
       docker(['exec', containerName, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-c', 'SELECT 1;']);
-      return;
+      const logs = docker(['logs', containerName]);
+      if (/database system is ready to accept connections/.test(logs) && logs.split('database system is ready to accept connections').length >= 3) {
+        consecutive += 1;
+        if (consecutive >= 2) return;
+      }
+      // Also allow single ready line if image doesn't run a second initdb restart cycle
+      if (/PostgreSQL init process complete; ready for start up/.test(logs)) {
+        consecutive += 1;
+        if (consecutive >= 2) return;
+      }
     } catch {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+      consecutive = 0;
     }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
   }
   throw new Error(`Timed out waiting for PostgreSQL container ${containerName}`);
 }
@@ -62,6 +73,12 @@ const m3 = readDb('migrations/0003_b03_identity.sql');
 const m4 = readDb('migrations/0004_b03_auth_controls.sql');
 const m5 = readDb('migrations/0005_b03_governance.sql');
 const m6 = readDb('migrations/0006_b03_auth_api.sql');
+const m7 = readDb('migrations/0007_b04_handles.sql');
+const m8 = readDb('migrations/0008_b04_profile_uploads.sql');
+const m9 = readDb('migrations/0009_b04_profile_access.sql');
+const m10 = readDb('migrations/0010_b04_policy_discovery.sql');
+const m11 = readDb('migrations/0011_b04_craft_taxonomy.sql');
+const m12 = readDb('migrations/0012_b04_public_handle_view.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -185,8 +202,35 @@ try {
   // Scoped to granted officer B: sees review_case during active window
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_identity.review_case;").split('\n').pop(), '1');
 
+  // 6. B04 migrations 0007-0012 idempotent replay + full 11-department taxonomy + public handle view + RLS parity
+  for (const mig of [m7, m8, m9, m10, m11, m12]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 12 AND max(version) = 12 FROM mf_meta.schema_version;'), 't');
+  psql(`
+    GRANT USAGE ON SCHEMA mf_profile TO mf_auth;
+    GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details, mf_profile.public_card_by_handle TO mf_auth;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON mf_profile.profile_craft_detail TO mf_auth;
+  `);
+
+  // Verify RLS SELECT policy on taxonomy_node returns all 55 roles across 11 departments under NOBYPASSRLS mf_auth
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_profile.taxonomy_node;').split('\n').pop(), '55');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(DISTINCT department) FROM mf_profile.taxonomy_node;').split('\n').pop(), '11');
+  // Runtime role cannot mutate taxonomy_node
+  psql("SET ROLE mf_auth; INSERT INTO mf_profile.taxonomy_node(id,label) VALUES ('illegal','Illegal');", { expectError: 'row-level security|permission denied' });
+
+  // Verify profile_craft_detail RLS isolation & public_craft_details private field exclusion
+  psql(`
+    INSERT INTO mf_profile.profile_craft_detail(account_id, craft_id, attributes, public_fields)
+    VALUES ('80000000-0000-4000-8000-000000000001','cinematographer','{"cameraSystems":["ARRI"],"dayRateNotes":"SECRET"}'::jsonb,ARRAY['cameraSystems']);
+  `);
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_profile.profile_craft_detail;').split('\n').pop(), '0');
+  assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '1');
+  assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '0');
+
   const evidence = {
-    check: 'B02/B03 Docker postgres:19 container parity with RLS (R23/R60)',
+    check: 'B02/B03/B04 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
     result: 'PASS',
     image,
@@ -207,6 +251,10 @@ try {
       'unscoped mf_auth sees 0 accounts and 0 review_cases',
       'subject A sees only self and 0 review_cases; cross-account insert denied by RLS',
       'officer B sees HIGH review_case only with active high_review officer_grant',
+      '0007-0012 idempotent replay (schema_version count=12, max=12)',
+      'taxonomy_node RLS SELECT policy returns 55 roles across 11 departments; writes denied to mf_auth',
+      'profile_craft_detail RLS isolates account A from B and unscoped queries',
+      'public_card_by_handle security-barrier view deployed for /u/[handle]',
     ],
   };
 

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 
+//developer notes is applied.
+
 const validOutcomes = new Set(['PASS_LOCAL', 'PASS_CI', 'PENDING_B03', 'PENDING_B07', 'UNCOVERED']);
 
 export function parseAsvsMatrix(markdown) {

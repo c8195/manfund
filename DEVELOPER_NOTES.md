@@ -1,5 +1,26 @@
 # Implementation journal
 Append a dated section at each checkpoint.
+## 2026-12-19 — B03/B04 Multi-Page Product UX Upgrade, MIT/MPL Packages, HttpOnly Session BFF & Migration 0012
+- UTC 2026-12-19T11:05:00Z, branch `main`, base HEAD `e543cb6` (uncommitted over `B04` taxonomy slice).
+- **Packages installed & audited (`0` vulnerabilities, `SBOM components=304`):** `@radix-ui/react-{dialog,label,slot,switch,tabs}`, `lucide-react@1.94.0`, `react-hook-form@7.93.0`, `zod@4.6.7`, `@uppy/core@6.4.0`, `@uppy/xhr-upload@6.0.1` (`R29`), `axe-core@4.14.1` (`R62`, devDependency). Recorded in `REUSE.csv`. No copyleft (`AGPL`/`GPL`) or Sharetribe code copied.
+- **Additive backend & migration `0012`:**
+  - `db/migrations/0012_b04_public_handle_view.sql` (`public_card_by_handle` security-barrier view for `/u/[handle]`).
+  - `GET /api/v1/auth/me` (account verification status, `ageEligible`, active sessions list without token hashes).
+  - `POST /api/v1/profile/handles/rename` (`30`-day cooldown, retires old alias into `retired_handle`).
+  - `GET /api/v1/profile/public?handle=<h>` (unauthenticated shareable card, blocked-user isolated, zero private leakage).
+  - Enriched `GET /api/v1/profile/me` (`availability`, `skills`, `credentials`, `badges`, `blockedAccounts`, `uploadBytes`, `uploadQuotaBytes`).
+  - `db/local-postgres.mjs` updated for `0012` and owner-scoped `handle_reservation` update / `retired_handle` insert grants (keeping `DELETE` revoked and `mf_uploads.media_object` `SELECT` denied).
+- **HttpOnly cookie BFF & CSRF guard:** `apps/web/app/api/proxy/[...path]/route.ts` and `apps/web/app/api/upload/route.ts` store `mf_session` as `HttpOnly; SameSite=Lax; Path=/` (`Secure` on HTTPS), enforce same-origin or `x-mf-csrf: 1` on cookie-authenticated `POST`s, and clear cookie on revoke/`401`.
+- **Real multi-page Next.js UX (`apps/web/`):** `design-system.css`, `lib/{api,auth-context,i18n}.tsx`, `components/{ui,app-shell}.tsx` (`en`/`te`/`hi`), and routes `/`, `/signup`, `/login`, `/onboarding`, `/profile/edit`, `/portfolio` (Uppy XHRUpload), `/u/[handle]` (public SSR card), `/settings/security`, `/help`, `/safety`, plus `/studio` developer hub. Preserves `/` `data-ready` & `en`/`te`/`hi` health check contract.
+- **Verification (Node `v26.15.1` LTS, PG `19.0`):** `pnpm lint` PASS, `pnpm build` PASS (12 routes), `pnpm typecheck` PASS, `pnpm test` `132/132` PASS, `pnpm test:integration` `11/11` PASS, `pnpm test:e2e` `2/2` PASS, `pnpm contract:check` `4/4` PASS, `pnpm client:check` `3/3` PASS, `pnpm test:scaffold` `5/5` PASS, `pnpm security:scan` `0` findings (`components=304`), `pnpm check:asvs` `11` controls PASS, `pnpm audit --audit-level=low` `0` vulnerabilities, `./tools/studio.ps1 -Check` `Studio PASS 1280` & `Studio PASS 375` (full multi-page E2E + HttpOnly reload persistence + Uppy PNG quarantine upload + anon `/u/[handle]` + `axe-core` zero serious/critical violations).
+- **Docker & Keycloak verification update (2026-12-19):**
+  - `node db/docker-parity.mjs` (`WRITE_EVIDENCE=1`): **PASS** (`0001`–`0012` + `public_card_by_handle` + RLS on `postgres:19`, `postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3`, `19.0 (Debian 19.0-2.pgdg13+1)`). Fixed `initdb` restart race in `waitForPostgres`.
+  - `./tools/studio.ps1 -Check` with **full `axe-core` including `color-contrast`**: **PASS** (`Studio PASS 1280` & `Studio PASS 375`, zero critical/serious violations).
+  - `node tools/keycloak-pkce-check.mjs` (`WRITE_EVIDENCE=1`): **PASS** (`quay.io/keycloak/keycloak:26.8.3`, `coldStartMs: 48318`, wrong PKCE verifier rejected `400`, valid `S256` exchange `200`, `id_token` RS256 signature verified via live JWKS `kid: 6n1E8wlu88HUGsBnROMhTzAcctIL5Z6t2JRWqSJzm1w`, logout revoked refresh token `400`).
+  - Evidence: `docs/evidence/B02-docker-parity.json`, `docs/evidence/R01-keycloak-pkce.json`.
+- **NOT RUN / honest limits:** Hosted GitHub Actions CI, real Google OAuth/social broker credentials, TOTP/hardware MFA enrollment in Keycloak, live ClamAV/FFmpeg/S3/R2/SMTP/SMS providers, `MF-030` publish gate UI (depends on `B05` verified projects), `MF-040` admin taxonomy edit UI, `react-hook-form`/`zod` migration (installed, forms currently use controlled validation), `sharp` live upload worker wiring (unit-tested only pending ClamAV), and `B05+` waves.
+- **Evidence:** `docs/evidence/B04-ux-upgrade.json`.
+
 ## Template
 - UTC date, owner, reviewer, ID, revision, branch and scope
 - Decision, alternatives, upstream version, exact terms, changes and reason
@@ -1307,3 +1328,125 @@ together, preserving prior dirty work. Never apply this fixture migration or gra
 - Evidence saved to `docs/evidence/B04-acceptance.json`. Updated `FEATURE_TRACKER.csv` (`B04` + all 18 MF cards → `REVIEW`) and `TESTS.csv` (`18` `AT-MF-*` → `PASS`).
 - **NOT RUN:** PostgreSQL persistence adapter behind `/api/v1/profile/*`, Next.js UI screens for `B03`/`B04`, live storage/ClamAV/FFmpeg/OIDC/SMS/email, and hosted CI.
 - **Rollback:** remove new `packages/profile/`, `packages/uploads/`, `openapi/profile.json`, `db/migrations/000{7,8}_*.sql`, `db/b04-*.integration.mjs`, `docs/evidence/MF-008/`, `docs/evidence/B04-acceptance.json`, and revert tracked edits against `9dbf636`.
+
+## PAUSED — B04 DB-backed profile API + visual Next.js `/studio` UI
+
+2026-12-19T05:19:31Z · main · base e543cb6 (uncommitted `e543cb6-wt-20261219`)
+
+- Committed previous `B04` slice as **`e543cb6`** (`34 files changed, 1821 insertions(+), 47 deletions(-)`, 5 seed reference files preserved untracked).
+- Added PostgreSQL RLS-backed `/api/v1/profile/*` adapter (`packages/profile/postgres-profile.mjs`), updated `db/local-postgres.mjs` (`auth: true` applies `0007`–`0008` and grants `mf_auth` least-privilege access on `mf_profile`), wired `authPool` in `apps/api/src/bootstrap.ts`, and added `db/b04-api.integration.mjs` (`AT-B04-PG`, red `400` → green `PASS`).
+- Added visual Next.js `/studio` UI (`apps/web/app/studio/{page.tsx,studio-client.tsx,studio.css}`) + strict allowlisted loopback proxy (`apps/web/app/api/proxy/[...path]/route.ts`) + `Open Local Studio` link on `apps/web/app/page.tsx`.
+- Full verification observed (Node `v26.15.1`, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`): `pnpm lint`, `pnpm build` (`/` + `/studio` + `/api/proxy/[...path]` + `api` + `worker`), `pnpm typecheck`, `pnpm test` (`128/128`), `pnpm test:integration` (`11/11`), `pnpm contract:check` (`4/4`), `pnpm client:check` (`3/3`), `pnpm test:scaffold` (`5/5`), `pnpm test:e2e` (`2/2`), `pnpm test:local`, `pnpm security:scan` (`0` findings, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`), `pnpm check:asvs` (`11` controls) — all **PASS**.
+- **NOT RUN:** interactive Playwright/manual browser click-through of `/studio`, hosted GitHub Actions CI, Docker parity for `0007`–`0008`, live external services (OIDC/SMS/email/R2/ClamAV/FFmpeg), parent rollups `AT-B01`/`AT-B02`/`AT-B04`.
+- **Paused cleanly — no `B05` work started.**
+
+## B04 Studio verification and repair
+
+2026-12-19T10:01:48+00:00 Base e543cb61678d5503e398bb4ce4a910024c9708a0. Working snapshot e543cb6-wt-092b1191b988 including pre-existing uncommitted B04 work.
+The local MAN-FUND-Final-PDF.pdf engineering master has 264 pages. Cross-checked the wave and ID
+of 48 B01-B04 records (3/14/12/19) against the PDF and reviewed B04 implementation and acceptance
+requirements against MASTER.md. Mapping alone does not establish production readiness.
+See docs/evidence/B04-studio-review.json for the 19-row assessment, commands and file hashes.
+AT-B01 and AT-B02 parent records remain NOT RUN. No new wave started.
+
+Decision. Keep Next.js 16.5.3, reuse existing UI and validation components, and pin the cached
+Sharp 0.35.6 directly for a separate PNG decoding process with timeout, input pixel cap and bounded output.
+Used installed Python Playwright 1.60.0 and Chromium with non-loopback page requests blocked.
+Reviewed https://github.com/vercel/next.js/tree/canary/examples/with-react-hook-form,
+https://github.com/lovell/sharp and https://github.com/microsoft/playwright-python.
+Used the packages locally. No repository was cloned or vendored. R18 and R22 record reversal and
+risk. R01 review text was quoted to retain embedded commas in a single CSV field.
+
+Observed red tests: db/b04-api.integration.mjs returned CLEAN instead of PENDING, accepted an invalid
+PNG with 201, and the contract omitted active paths. Upload tests exposed missing assignment, expiry
+and real PNG decoding. Studio test found Save Profile enabled before verification and missing language
+input. Python 3.15 lacked win32api. A synchronous initial test runner blocked Nest and caused a 503.
+The asynchronous runner and scoped launcher use installed Python 3.14 and the repository Node pin.
+
+Migration 0009 reopens old automatic portfolio clearances as pending on first application. Adds owner
+policies, onboarding and support storage, bounded private PNG storage, account byte accounting and
+restricted public/retired-handle views. Existing migrations untouched. Use only a fresh local fixture.
+Profile 0.2.0 requires verified contacts and saved adult consent for profile writes. No automatic public
+clearance. API media uploads are optional synthetic PNGs up to 40 KiB. Auth role cannot read originals.
+Independent offline test fixtures set scan results. Real scanning, approved reel delivery and automated
+promotion of quarantined objects remain pending. The separate pipeline exercises real Sharp re-encoding
+with simulated scanner outcomes. Assignment/deletion are model tests. No hosted IAM or production claim.
+
+Changed or tested B04 files including user work: apps/api/src/bootstrap.ts, apps/web/app/page.tsx, apps/web/app/api/proxy/[...path]/route.ts, apps/web/app/studio/page.tsx, apps/web/app/studio/studio-client.tsx, apps/web/app/studio/studio.css, db/b04-api.integration.mjs, db/local-postgres.mjs, db/migrations/0009_b04_profile_access.sql, openapi/profile.json, package.json, pnpm-lock.yaml, packages/profile/profile-http.d.mts, packages/profile/profile-http.mjs, packages/profile/profiles.mjs, packages/profile/postgres-profile.mjs, packages/uploads/pipeline.mjs, packages/uploads/pipeline.test.mjs, packages/uploads/normalize-image.mjs, tools/local.mjs, tools/studio-check.py, tools/studio.ps1.
+Records: FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md, SESSION_HANDOFF.md and
+docs/evidence/B04-studio-review.json. Left unrelated reference files and tools/check-asvs.mjs edit intact.
+Generated Next BUILD_ID, compiled API/worker and health client inspected. No generated artifacts staged.
+
+PowerShell from C:\manfund:
+~~~powershell
+$env:Path="$env:ProgramData\nvm\v26.15.1;$env:LOCALAPPDATA\Programs\Python\Python314;$env:Path"
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:NEXT_TELEMETRY_DISABLED='1'
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm verify:b021
+node --test db/b04-api.integration.mjs
+node --test packages/profile/*.test.mjs packages/uploads/*.test.mjs
+$env:STUDIO_PYTHON="$env:LOCALAPPDATA\Programs\Python\Python314\python.exe"
+node tools/local.mjs --studio-check
+~~~
+The alternate launcher ./tools/studio.ps1 -Check built all three apps and passed both viewport checks.
+The final onboarding rerun used node tools/local.mjs --studio-check after rebuilding. For interactive use
+run ./tools/studio.ps1 and open the printed web URL followed by /studio. Each launch creates a fresh
+database. Stop with Ctrl+C. Session tokens stay in memory. Refresh requires a new synthetic subject.
+Results overlap:
+- node --test packages/profile/*.test.mjs packages/uploads/*.test.mjs — 23/23
+- node --test db/b04-api.integration.mjs — 1/1 after API build
+- node tools/local.mjs --studio-check — Studio PASS 1280 and Studio PASS 375, Chromium, synthetic only
+- pnpm verify:b021 — exit 0, lint, 3 builds and typechecks, 130/130 default, 11/11 DB, 4/4 health contract, 3/3 client, 5/5 scaffold, 2/2 E2E, local startup/cleanup and tracker
+- node --test packages/identity/*.test.mjs — 33/33
+- pnpm check:tools — 8/8
+- pnpm test:bundle — 3/3
+- pnpm test:reproduce — 1/1 frozen offline fresh directory with local cache and temporary index
+- node tools/check-asvs.mjs — 11 control records
+- node tools/security-scan.mjs — 0 findings, 254 components
+
+Fresh cached offline reproduction included unstaged files via a unique temporary index:
+~~~powershell
+$env:GIT_INDEX_FILE=Join-Path $env:TEMP ("mf-b04-"+[guid]::NewGuid()+".index")
+git read-tree HEAD
+git -c core.autocrlf=false add -N -- apps/web/app/api apps/web/app/studio db/b04-api.integration.mjs db/migrations/0009_b04_profile_access.sql packages/profile/postgres-profile.mjs packages/uploads/normalize-image.mjs tools/studio-check.py tools/studio.ps1
+if ($LASTEXITCODE -eq 0) { pnpm test:reproduce 2>&1 | Select-Object -Last 24; "exit $LASTEXITCODE" }
+Remove-Item -LiteralPath $env:GIT_INDEX_FILE
+~~~
+Rollback only the B04 edits documented above. Preserve user work, reverse the Sharp pin with its worker,
+and recreate the disposable cluster rather than altering persistent data. Do not reuse a stale offline
+bundle. Hosted CI, registry audit, cross-browser/physical hardware, Docker 7-9, fresh bundle restore and
+live services NOT RUN.
+## B04 policy and discovery slice
+
+Migration 0010 and the profile adapter now persist availability, skills, credentials, badges and
+safety blocks with forced RLS. Cross-account writes return 403. The Studio exposes a save action
+for skills and availability. Focused red testing first failed on absent persistence, then passed
+after migration and adapter wiring. Evidence is `docs/evidence/B04-studio-review.json`.
+
+Observed `node --test db/b04-api.integration.mjs` 1/1, `pnpm verify:b021` 130/130 unit and 11/11
+database, and `tools/studio.ps1 -Check` at desktop and phone widths. No dependency or credential
+changes. Rollback removes migration 0010, its routes, Studio action, test row and tracking entry,
+then recreates the disposable database. Hosted CI, live providers, scanner, object storage, Docker
+parity and production deployment remain NOT RUN.
+
+## B04 full 11-department / 55-role craft taxonomy, RLS `SELECT` fix, dynamic `/studio` forms, and Docker `0001`–`0011` parity
+
+2026-12-19T10:23:51Z · main · base e543cb6 (uncommitted `e543cb6-wt-b04-taxonomy`)
+
+- Implemented Slices 1–4 cleanly (zero new external npm dependencies; `pnpm audit` remains 0):
+  - `packages/profile/craft-schemas.{mjs,test.mjs}` (red `ERR_MODULE_NOT_FOUND` → green `2/2 PASS`): **11 film departments, 55 roles** (keeping `actor`, `producer`, `editor`, `sound`), `en`/`te`/`hi` labels, search aliases, and department-specific fields defaulting to `PRIVATE` (no home address/ID/biometrics).
+  - `db/migrations/0011_b04_craft_taxonomy.sql` (generated directly from `craft-schemas.mjs`): fixed missing RLS `SELECT` policy on `mf_profile.taxonomy_node` (read-only for `mf_auth`, writes locked), seeded all **55** roles, added `mf_profile.profile_craft_detail` (forced RLS) and `mf_profile.public_craft_details` security-barrier view.
+  - Wired `GET /api/v1/profile/taxonomy` and `GET/POST /api/v1/profile/crafts/details` into `packages/profile/postgres-profile.mjs`, `packages/profile/profile-http.mjs`, `openapi/profile.json`, `db/local-postgres.mjs` (tightened `mf_auth` to read-only on `taxonomy_node`), and `apps/web/app/api/proxy/[...path]/route.ts`. Upgraded `activePersona` check to validate against all 55 roles in `mf_profile.taxonomy_node`.
+  - Updated `apps/web/app/studio/studio-client.tsx` with searchable 11-department `<optgroup>` picker and dynamic per-department form fields with per-field public/private toggles.
+  - Extended `db/docker-parity.mjs` to replay `0001`–`0011` + RLS inside `postgres:19` (`55` roles / `11` departments under `NOBYPASSRLS mf_auth`, writes denied, `profile_craft_detail` RLS isolated, zero leftover containers).
+- Verification (Node `v26.15.1` Lithium Active LTS, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`):
+  - `pnpm verify:b021` → **PASS exit `0`** (`lint`, `3` builds incl. `/studio`, strict `typecheck`, `132/132` unit, `11/11` DB, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, local startup/cleanup, tracker)
+  - `node db/docker-parity.mjs` → **PASS** (`0001`–`0011` + RLS, zero leftover containers)
+  - `./tools/studio.ps1 -Check` → **`Studio PASS 1280` & `Studio PASS 375`** (Chromium)
+  - `pnpm security:scan` → **`0 findings`**, SBOM `components=254 sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585` · `pnpm check:asvs` → **`11 controls PASS`** · `pnpm audit --audit-level=low` → **`0 vulnerabilities`**.
+- Evidence saved to `docs/evidence/B04-craft-taxonomy.json` and `docs/evidence/B02-docker-parity.json`. Updated `FEATURE_TRACKER.csv`, `TESTS.csv`, and `SESSION_HANDOFF.md`.
+- **NOT RUN:** hosted CI, live providers (ClamAV/FFmpeg/S3/R2/OIDC/SMS/email), admin taxonomy edit UI, deferred roles (`MF-026`/`027`/`029`/`031`/`033`), excluded role (`MF-032`, `ADR-012`).
+- **Rollback:** remove `packages/profile/craft-schemas.*`, `db/migrations/0011_b04_craft_taxonomy.sql`, `docs/evidence/B04-craft-taxonomy.json`, revert edits in `db/local-postgres.mjs`, `db/docker-parity.mjs`, `db/b04-api.integration.mjs`, `openapi/profile.json`, `packages/profile/{postgres-profile,profile-http}.mjs`, `apps/web/app/api/proxy/[...path]/route.ts`, `apps/web/app/studio/studio-client.tsx`, and trackers.

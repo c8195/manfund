@@ -57,13 +57,21 @@ try {
   if (page.status !== 200 || !(await page.text()).includes('data-ready="true"')) throw new Error('Web readiness failed');
   console.log('MAN-FUND web ' + webUrl);
   console.log('MAN-FUND API ' + apiUrl);
-  if (process.argv.includes('--check')) {
+  if (process.argv.includes('--studio-check')) {
+    try {
+      const check = spawn(process.env.STUDIO_PYTHON || 'python', ['-B', 'tools/studio-check.py', webUrl],
+        { cwd: root, timeout: 90000, stdio: 'inherit', windowsHide: true });
+      const [code] = await once(check, 'exit');
+      if (code !== 0) throw new Error('Studio check failed');
+    } finally { await close(); }
+  } else if (process.argv.includes('--check')) {
     await close();
     console.log('Local B02.1 startup and cleanup PASS');
   } else {
     console.log('Synthetic disposable data only. Press Ctrl+C to stop.');
   }
-} catch {
+} catch (error) {
+  if (process.argv.includes('--studio-check')) console.error('Studio check failed', error.name);
   await close().catch(() => {});
   console.error('Local startup failed. Check build outputs, PG_BIN and available local ports.');
   process.exitCode = 1;

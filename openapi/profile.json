@@ -2,28 +2,428 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MAN-FUND B04 Profile, Taxonomy & Safe Upload API (Synthetic Only)",
-    "version": "0.1.0",
-    "description": "Local loopback-only synthetic contract for B04 handles, onboarding, contextual help, public/private profile projection, safety blocks, and taxonomy. No live credentials or external storage."
+    "version": "0.2.0",
+    "description": "Local synthetic profile service. Verify email and registration OTP and save adult consent before profile writes. Help and safety require only an active account."
   },
-  "servers": [{ "url": "http://127.0.0.1:3001", "description": "Local loopback API (pnpm local)" }],
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3001",
+      "description": "Local loopback API (pnpm local)"
+    }
+  ],
   "paths": {
+    "/api/v1/profile/taxonomy": {
+      "get": {
+        "summary": "List all 11 film departments, 55 roles, localized labels (en/te/hi), aliases, and per-department attribute schemas (MF-022/040)",
+        "parameters": [
+          { "name": "department", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Department taxonomy catalog" }, "503": { "description": "Storage unavailable" } }
+      }
+    },
+    "/api/v1/profile/crafts/details": {
+      "get": {
+        "summary": "Read owner-only per-craft structured details across all personas (MF-019/022)",
+        "security": [{ "session": [] }],
+        "responses": { "200": { "description": "Owner craft details" }, "401": { "description": "Session missing or expired" }, "503": { "description": "Storage unavailable" } }
+      },
+      "post": {
+        "summary": "Save schema-validated department-specific craft attributes with explicit public field allowlist (MF-019/020/022)",
+        "security": [{ "session": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "craftId": "cinematographer",
+                "attributes": { "cameraSystems": ["ARRI Alexa Mini LF"], "reelUrl": "https://example.invalid/dp-reel" },
+                "publicFields": ["cameraSystems", "reelUrl"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Saved" }, "400": { "description": "Validation error" }, "401": { "description": "Session missing or expired" }, "403": { "description": "Registration incomplete" }, "503": { "description": "Storage unavailable" } }
+      }
+    },
+    "/api/v1/profile/availability": { "post": { "summary": "Save city, work mode and timezone availability (MF-024)", "responses": { "200": { "description": "Saved" } } } },
+    "/api/v1/profile/skills": { "post": { "summary": "Save stable craft IDs and normalized languages (MF-022)", "responses": { "200": { "description": "Saved" } } } },
+    "/api/v1/profile/block": { "post": { "summary": "Block discovery and contact reveals (MF-038)", "responses": { "200": { "description": "Blocked" } } } },
+    "/api/v1/profile/credential": { "post": { "summary": "Record a self-reported credential (MF-025)", "responses": { "201": { "description": "Recorded" } } } },
+    "/api/v1/profile/badge": { "post": { "summary": "Record a time-bounded disclosure badge (MF-028)", "responses": { "201": { "description": "Recorded" } } } },
     "/api/v1/profile/openapi.json": {
-      "get": { "summary": "Download B04 OpenAPI 3.1 JSON (import into Postman or Swagger Editor)", "responses": { "200": { "description": "OpenAPI JSON" } } }
+      "get": {
+        "summary": "Download B04 OpenAPI 3.1 JSON (import into Postman or Swagger Editor)",
+        "responses": {
+          "200": {
+            "description": "OpenAPI JSON"
+          }
+        }
+      }
+    },
+    "/api/v1/profile/handles/rename": {
+      "post": {
+        "summary": "Rename canonical handle after cooldown period and retire previous alias (MF-008)",
+        "security": [{ "session": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "example": { "newHandle": "FilmCrew2027" } } }
+        },
+        "responses": {
+          "200": { "description": "Renamed" },
+          "400": { "description": "Invalid or unchanged handle" },
+          "401": { "description": "Session missing or expired" },
+          "404": { "description": "No reserved handle yet" },
+          "409": { "description": "Cooldown active, taken, or retired" },
+          "503": { "description": "Storage unavailable" }
+        }
+      }
     },
     "/api/v1/profile/handles/reserve": {
-      "post": { "summary": "Reserve unique canonical handle (MF-008)", "responses": { "201": { "description": "Reserved" }, "409": { "description": "Taken or retired" } } }
+      "post": {
+        "summary": "Reserve unique canonical handle (MF-008)",
+        "responses": {
+          "201": {
+            "description": "Reserved"
+          },
+          "409": {
+            "description": "Taken or retired"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "handle": "FilmCrew"
+              }
+            }
+          }
+        }
+      }
     },
     "/api/v1/profile/onboarding/step": {
-      "post": { "summary": "Save onboarding wizard step without granting staff capabilities (MF-011)", "responses": { "200": { "description": "Saved" } } }
+      "post": {
+        "summary": "Save onboarding wizard step without granting staff capabilities (MF-011)",
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "step": "craft",
+                "data": {
+                  "craftId": "sound"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "/api/v1/profile/help/case": {
-      "post": { "summary": "Open sanitized contextual help support case (MF-012)", "responses": { "201": { "description": "Support case created" } } }
+      "post": {
+        "summary": "Open sanitized contextual help support case (MF-012)",
+        "responses": {
+          "201": {
+            "description": "Support case created"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "correlationId": "demo",
+                "screen": "verification"
+              }
+            }
+          }
+        }
+      }
     },
     "/api/v1/profile/public": {
-      "get": { "summary": "Fetch public profile projection (private/legal fields omitted, MF-020/021)", "responses": { "200": { "description": "Public bundle" }, "404": { "description": "Not found" } } }
+      "get": {
+        "summary": "Fetch public profile projection (private/legal fields omitted, MF-020/021)",
+        "responses": {
+          "200": {
+            "description": "Public bundle"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "handle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
+      }
     },
     "/api/v1/profile/safety/report": {
-      "post": { "summary": "File safety report even when blocked (MF-038)", "responses": { "201": { "description": "Accepted" } } }
+      "post": {
+        "summary": "File safety report even when blocked (MF-038)",
+        "responses": {
+          "201": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "reportedId": "synthetic-target",
+                "reason": "safety_concern"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/create": {
+      "post": {
+        "summary": "Save a profile. Only HTTP(S) links without embedded credentials are supported.",
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "stageName": "Sample",
+                "visibility": {
+                  "bio": "PRIVATE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/portfolio": {
+      "post": {
+        "summary": "Submit portfolio metadata and optional png (base64, 40 KiB maximum, rights required). Private until independent scan and presentation approval.",
+        "responses": {
+          "201": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "example": {
+                "title": "Sample",
+                "rightsDeclared": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile/me": {
+      "get": {
+        "summary": "Read owner-only profile and portfolio.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/onboarding/resume": {
+      "get": {
+        "summary": "Resume saved onboarding choices.",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Account or permission denied"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer"
+      }
     }
   }
 }
