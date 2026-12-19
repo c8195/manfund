@@ -1,0 +1,38 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MAN-FUND Problem Details Schema",
+    "version": "1.0.0",
+    "description": "Shared RFC 9457 error response schema referenced across /api/v1 operations (MF-160)."
+  },
+  "components": {
+    "schemas": {
+      "FieldError": {
+        "type": "object",
+        "required": ["field", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "field": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "traceId"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "type": "string", "format": "uri" },
+          "title": { "type": "string" },
+          "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "code": { "type": "string" },
+          "traceId": { "type": "string" },
+          "errors": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/FieldError" }
+          }
+        }
+      }
+    }
+  },
+  "paths": {}
+}

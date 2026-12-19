@@ -7,7 +7,7 @@
     "typecheck": "tsc ../../clients/health.mts --skipLibCheck --declaration --target es2022 --module nodenext --outDir .generated && next typegen && tsc --noEmit --noUnusedLocals --noUnusedParameters"
   },
   "dependencies": {
-    "next": "16.2.11",
+    "next": "16.5.3",
     "react": "19.2.7",
     "react-dom": "19.2.7"
   },

@@ -1,3 +1,169 @@
+# Current handoff — B01/B02 local completion slice (awaiting review, host Node LTS, CI & Docker parity)
+
+UTC 2026-12-19T03:34:49Z. Branch main. Base HEAD 8904baf75af49b2175118014218f1fbcb32509e9.
+Changes are uncommitted in the working tree (`8904baf-wt-20261219`). Five untracked seed
+reference files preserved (`CROSSWALK.csv`, `EARLIER.md`, `Model.mmd`, `SOURCES.csv`, `TEAM.txt`).
+Active tickets: **B01** (`BLOCKED` — host Node `v26.15.1` Active LTS install required) and
+**B02** (`REVIEW` — all 14 `B02` MF cards, `0002_b02_platform.sql`, and CI workflow locally PASS).
+No `B03` work started.
+
+## Completed this slice
+- **Dependency/security baseline:** `next` `16.5.3` + `nanoid: 3.3.20` override; **`pnpm audit`
+  = 0 advisories** across 254 dependencies (`pg@8.23.1` `CVE-2026-142201` tracked & mitigated).
+  Zero new external npm dependencies added.
+- **B01 governance modules (3/3 MF cards → `REVIEW`, `AT-MF-*` → `PASS`):**
+  - `MF-169`: `docs/security/asvs-threat-model.md`, `tools/check-asvs.mjs` (+ `.test.mjs`)
+  - `MF-179`: `tools/check-evidence.mjs` (+ `.test.mjs`)
+  - `MF-180`: `tools/check-handoff.mjs` (+ `.test.mjs`)
+- **B02 platform modules (14/14 MF cards → `REVIEW`, `AT-MF-*` → `PASS`):**
+  - `packages/platform/` (26 files: 13 modules + 13 unit tests) covering `MF-017`, `MF-039`,
+    `MF-127` (+ `docs/security/key-custody.md`), `MF-160` (+ `openapi/problem-details.json`),
+    `MF-161`, `MF-162`, `MF-164`, `MF-165`, `MF-167`, `MF-168`, `MF-173`, `MF-175`, `MF-177`.
+  - `MF-170`: `tools/security-scan.mjs` (+ `.test.mjs`) — secret scan + reproducible SBOM.
+- **Database & CI:**
+  - `db/migrations/0002_b02_platform.sql` + `db/b02-platform.integration.mjs` (additive
+    `mf_platform` schema, append-only `audit_event`, version `2`; tested on disposable PG 19.0).
+  - `.github/workflows/ci.yml` (`permissions: contents: read`, `postgres:19` service, pinned SHAs).
+- **Evidence & trackers updated:** `docs/evidence/B02-acceptance.json`, `FEATURE_TRACKER.csv`,
+  `TESTS.csv`, `DEVELOPER_NOTES.md`, `SESSION_HANDOFF.md`.
+- **Untouched boundaries:** `apps/api/src/*`, `apps/web/app/*`, `apps/worker/src/*`,
+  `db/migrations/0001_bootstrap.sql`, `db/seeds/synthetic.sql`, `openapi/health.json`,
+  `clients/health.mts`, `tools/toolchain.json`, `docs/evidence/B01-toolchain.txt`, global
+  `C:\Program Files\nodejs\node.exe`, and existing PostgreSQL on port `5432`.
+
+## Last verification observed (bundled Node `v26.5.0` on process PATH, `PG_BIN=C:\Program Files\PostgreSQL\19\bin`)
+- `pnpm lint` → PASS (ESLint 10.17.0)
+- `pnpm build` → PASS (api, web Next.js 16.5.3, worker)
+- `pnpm typecheck` → PASS (strict)
+- `pnpm test` → PASS (74/74)
+- `pnpm test:integration` → PASS (3/3 on disposable PostgreSQL 19.0)
+- `pnpm contract:check` → PASS (4/4), `pnpm client:check` → PASS (3/3 + strict compile)
+- `pnpm test:scaffold` → PASS (5/5), `pnpm test:e2e` → PASS (2/2), `pnpm test:local` → PASS
+- `pnpm security:scan` → PASS (0 findings, SBOM `components=254`, `sha256=d739a8805c87972691c47d364c7a247688f44502006bdf4636b28be240be9585`)
+- `pnpm check:asvs` → PASS (11 controls), `pnpm check:handoff` → PASS, `node tools/check-tracker.mjs` → PASS
+
+## Honest remaining items & next safe action
+- **FAIL / BLOCKED:** `AT-B01.2-LTS` / `B01` — host `C:\Program Files\nodejs\node.exe` is
+  `v27.0.0-alpha.0.4.0` (non-LTS alpha) and bundled runtime is `v26.5.0` (pre-LTS). Install
+  Node `v26.15.1` Active LTS (`Lithium`), repin toolchain, and rebuild offline bundle
+  (`manfund-offline-b021-complete-v2` still snapshots `84bcf99`).
+- **NOT RUN:** Hosted GitHub Actions CI run for `.github/workflows/ci.yml`, Docker `postgres:19`
+  container pull/parity test (Docker Engine `29.10.2` running, 0 images pulled), and parent
+  rollup rows `AT-B01` and `AT-B02`.
+- **Next safe action:** Human review & commit of this working tree, install host Node `v26.15.1`
+  LTS and repin, rebuild offline bundle, execute hosted CI + Docker `postgres:19` parity, then
+  close `B01`/`B02` before opening `B03`.
+
+## Previous handoff and retained history
+
+# Current handoff — B01/B02 issues & dependencies fixed (no app code changed)
+
+UTC 2026-12-19T03:21:16Z. Branch main. Base HEAD 8904baf75af49b2175118014218f1fbcb32509e9.
+Changes are uncommitted in the working tree. Five untracked seed reference files preserved.
+
+## Completed this slice
+- Recorded **B02.1 human review complete** (`2026-12-19`) in `TESTS.csv`,
+  `FEATURE_TRACKER.csv`, and `docs/evidence/B02.1-acceptance.json`.
+- Upgraded `next` `16.2.11` → `16.5.3` (`apps/web/package.json`) and added `nanoid: 3.3.20`
+  override (`pnpm-workspace.yaml`). **`pnpm audit` dropped from 21 advisories (5 crit / 5 high /
+  10 mod / 1 low) to 0 advisories** across 254 total dependencies.
+- Documented `CVE-2026-142201` (Medium, unpatched upstream) on `pg@8.23.1` / `pg-protocol@1.16.1`
+  with static-loopback mitigation.
+- Updated stale `docs/compatibility.md` and `REUSE.csv`; added
+  `docs/evidence/B01-upstream-support-2026-12-19.md`. Kept `tools/toolchain.json` and
+  `docs/evidence/B01-toolchain.txt` untouched.
+- Confirmed Docker Desktop `4.103.0` / Engine `29.10.2` is now running locally (0 images).
+- Observed `C:\Program Files\nodejs\node.exe` unexpectedly switched to `v27.0.0-alpha.0.4.0`
+  (non-LTS alpha). Did NOT modify global Node. Used bundled `v26.5.0` on process PATH for checks.
+
+## Last verification observed (with bundled Node `v26.5.0` on process PATH)
+- `pnpm audit --json` → 0 advisories.
+- `pnpm install --offline --frozen-lockfile --ignore-scripts && pnpm verify:b021` → PASS exit 0
+  (lint, 3 builds incl. Next.js `16.5.3`, strict typechecks, 54/54 unit, 2/2 DB, 4/4 contract,
+  3/3 client, 5/5 scaffold, 2/2 e2e, local cleanup, tracker check).
+
+## Remaining blockers & next safe actions
+1. **B01 (BLOCKED):** Install **Node `v26.15.1` Active LTS (`Lithium`)** on host (replacing
+   `v26.5.0` pre-LTS and unexpected `v27.0.0-alpha.0.4.0`), repin toolchain files, rebuild
+   offline bundle, and finish `MF-169`, `MF-179`, `MF-180`, and `AT-B01`.
+2. **B02 (IN_PROGRESS — next implementation):**
+   - Add CI workflow (`.github/workflows/ci.yml`) with pinned `actions/checkout` SHA
+     `d23441a48e516b6c34aea4fa41551a30e30af803` (`v6.1.0`) and `postgres:19` service.
+   - Verify container/Testcontainers (`R23`) parity on Docker Engine `29.10.2`.
+   - Complete the 14 `B02`-wave MF cards (`MF-017`, `MF-039`, `MF-127`, `MF-160`, `MF-161`,
+     `MF-162`, `MF-164`, `MF-165`, `MF-167`, `MF-168`, `MF-170`, `MF-173`, `MF-175`, `MF-177`)
+     and run full `AT-B02`.
+
+## Previous handoff and retained history
+
+# Closing handoff — B02.1 COMPLETE
+
+UTC 2026-12-19T02:57:31.3508630Z.
+Active/closing ticket B02.1. Implementation complete, human review pending.
+Branch main. Current Git revision 8904baf75af49b2175118014218f1fbcb32509e9.
+Last tested implementation 84bcf996e694403a15561dd018bb7a202c721cd5.
+This closing update leaves only DEVELOPER_NOTES.md and SESSION_HANDOFF.md modified
+and uncommitted. No code changed. No next ticket started.
+
+Changed files in the completed slice since e0dce97:
+.env.example
+DEVELOPER_NOTES.md
+FEATURE_TRACKER.csv
+REUSE.csv
+SESSION_HANDOFF.md
+TESTS.csv
+apps/api/package.json
+apps/api/src/bootstrap.ts
+apps/api/src/main.ts
+apps/web/package.json
+apps/worker/package.json
+db/b021.integration.mjs
+db/local-postgres.mjs
+docs/B02.1-acceptance.md
+docs/evidence/B02.1-acceptance.json
+docs/evidence/B02.1-complete-sandbox.json
+docs/offline-install.md
+eslint.config.mjs
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+tools/local.mjs
+tools/offline-bundle.integration.mjs
+tools/offline-bundle.mjs
+tools/postgres-readiness.d.mts
+
+Last inspection command: Get-Date -AsUTC -Format o.
+Exact observed output: 2026-12-19T02:57:31.3508630Z.
+Last development validation command observed: node tools/check-tracker.mjs.
+Exact observed output: PASS FEATURE_TRACKER.csv and TESTS.csv.
+Last aggregate acceptance command: pnpm verify:b021, observed exit 0.
+Prior observed results: lint/build/typecheck success, 54/54 default tests, 2/2 DB
+integrations, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 end-to-end and local cleanup.
+Clean Windows Sandbox restore reported PASS, exitCode 0, completed at
+2026-12-19T02:49:33.4103624Z. See docs/evidence/B02.1-acceptance.json and
+docs/evidence/B02.1-complete-sandbox.json.
+
+Tests not run during this closing update: all tests, marked NOT RUN for this update.
+Full AT-B02, CI, second physical host and live deployment tests remain NOT RUN.
+Current B02.1 implementation failure: none known from the observed checks.
+Known outstanding work: human review, parent B02 CI, separate B01 supported-runtime
+and security-advisory review. These do not change recorded B02.1 implementation completion.
+Parent FEATURE_TRACKER.csv row B02 is IN_PROGRESS and explicitly records B02.1 COMPLETE.
+
+Migration risk: no migration changed in this completion slice. Preserve existing PostgreSQL
+5432 and real data. Generated-file risk: web .next/.generated/dist outputs remain ignored.
+Offline bundle manfund-offline-b021-complete-v2 snapshots code 84bcf99 before the evidence
+checkpoint. Older bundles are historical. Do not replace current progress with snapshots.
+Preserve CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt untracked.
+
+Next action: human review of the completed B02.1 evidence. No further command is authorized
+by this closing instruction. If later asked to resume, first run git status -sb and inspect
+both diffs. The exact recovery command is pnpm verify:b021 with the offline environment
+and PG_BIN documented in docs/B02.1-acceptance.md.
+Stop after this handoff. No credentials or live services used.
+
+## Previous handoff and retained history
+
 # Current handoff — B02.1 COMPLETE
 
 Updated 2026-12-19T02:50Z. Branch main. Implementation COMPLETE, human review pending.

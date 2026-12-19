@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: mf_ci
+          POSTGRES_DB: manfund_synthetic
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -U mf_ci -d manfund_synthetic"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      COREPACK_ENABLE_NETWORK: "0"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      # Pinned immutable SHA for actions/checkout v6.1.0 (R66)
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      # Pinned immutable SHA for pnpm/action-setup v5.0.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+      - name: Install dependencies (frozen lockfile, scripts disabled)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Dependency audit
+        run: pnpm audit --audit-level=high
+
+      - name: Secret scan and reproducible SBOM
+        run: node tools/security-scan.mjs
+
+      - name: ASVS threat model and handoff checks
+        run: |
+          node tools/check-asvs.mjs
+          node tools/check-handoff.mjs
+          node tools/check-tracker.mjs
+
+      - name: Lint, build, typecheck, unit, contract, client, scaffold
+        run: |
+          pnpm lint
+          pnpm build
+          pnpm typecheck
+          pnpm test
+          pnpm contract:check
+          pnpm client:check
+          pnpm test:scaffold
