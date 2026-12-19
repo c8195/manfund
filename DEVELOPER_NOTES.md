@@ -615,3 +615,66 @@ This is a separate clean Windows guest on the same hardware. A second physical h
 is NOT RUN. No current support/advisory clearance implied. Full AT-B02 NOT RUN.
 Revert checkpoint then 36adcee to reverse. No migration or generated-code changes.
 Remaining B02 tasks include CI and supported runtime review. No next ticket started.
+
+## B02.1 complete
+
+2026-12-19T02:50Z · main · Engineering · Human review pending
+B02.1 implementation COMPLETE. Parent B02 remains IN_PROGRESS for CI.
+Code 4838b15 plus offline archive pin 84bcf996e694403a15561dd018bb7a202c721cd5.
+Before this slice the Nest app never received a pool and required scripts were missing.
+Read AGENTS, handoff, active row, MASTER B02.1, decisions, tests and reuse records.
+Git tracked tree was clean at e0dce97. Recovery scaffold test passed 5/5 before editing.
+RED node --test db/b021.integration.mjs failed on missing Nest API factory.
+pnpm typecheck failed because no script existed.
+GREEN startApi now accepts the explicitly supplied pool and owns shutdown. No connection
+string or credential discovery. localPostgres uses only a newly initialized disposable
+cluster and restricted synthetic role, including the existing guarded migration/seed.
+pnpm local builds, starts the complete web/API/PostgreSQL path and runs worker startup.
+Ctrl+C stops all local resources. An ignored .env.local with a comment was created only
+if absent. .env.example contains names only. No secret values added or existing data used.
+
+Implemented all MASTER B02.1 command interfaces. ESLint 10.17.0 checks JavaScript ASTs.
+Pinned TypeScript 5.9.3 checks all apps and client fixture. A temporary debugger fixture
+made eslint exit 1 as expected and was removed. Existing client freshness tests still pass.
+Only cached archives were used. Prepared ESLint metadata from local cache with zero
+downloads. No release dates invented for this new dependency subset.
+The first bundle export failed because brace-expansion 5.1.6 was present only as extracted
+store files. Pinned compatible cached archive 5.1.4 in workspace overrides, then repeated
+lint, frozen install, complete acceptance and clean Windows verification successfully.
+No migration or API response format change. No feature code outside health/startup.
+
+Final host commands (PowerShell from C:/manfund):
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:NEXT_TELEMETRY_DISABLED='1'
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+pnpm install --offline --frozen-lockfile --ignore-scripts
+pnpm verify:b021
+```
+
+PASS lint, all three builds, strict app/client types, default 54/54, DB integration 2/2,
+contract 4/4, client 3/3, scaffold 5/5, end-to-end 2/2, local startup/cleanup and tracker.
+The end-to-end test starts the actual Nest app with pg.Pool and Next web, denies SQL
+reads/writes, stops PostgreSQL, proves API 503/liveness 200 and all three translated
+unavailable states, restarts PostgreSQL and verifies readiness/web recovery. Invalid
+API configuration also fails before pool use. All fixture clusters were cleaned up.
+
+Final verified bundle C:/Users/Admin/manfund-offline-b021-complete-v2 contains 203 packages.
+Manifest SHA256 ad61874b6d14f3c1c7b71c6a0d6907ca2282e4fd4fb5987054ebe8f657b374e8.
+It snapshots code 84bcf99 before this evidence checkpoint. Earlier bundles are historical.
+Clean Windows Sandbox started 02:47:53Z and finished 02:49:33Z, exit 0, PASS. It ran frozen
+install, all builds, lint, typecheck, default tests, contract/client and five smoke checks
+using bundled runtimes with no initial Node/pnpm and networking disabled. Guest closed.
+Full local SQL tests require separately installed PostgreSQL/Python, so they ran on host.
+Evidence docs/evidence/B02.1-acceptance.json and B02.1-complete-sandbox.json.
+Source guide docs/B02.1-acceptance.md maps every requirement to a verification command.
+
+Tracker B02 now explicitly records B02.1 COMPLETE and remains IN_PROGRESS for parent CI.
+AT-B02.1 and AT-B02.1-E2E PASS. AT-B02 remains NOT RUN. No CI or another ticket started.
+Supported-runtime/advisory review remains a separate B01 issue, not a missing local
+B02.1 implementation. No production, release or live-service approval implied.
+Revert evidence checkpoint, then 84bcf99 and 4838b15 after preserving later work.
+No database repair needed. Older partial diagnostic bundles and cache staging remain
+outside the repository and are not the delivery artifact.

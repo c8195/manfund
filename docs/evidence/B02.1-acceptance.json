@@ -1,0 +1,30 @@
+{
+  "ticket": "B02.1",
+  "implementation": "COMPLETE",
+  "review": "Human review pending",
+  "testedRevision": "84bcf996e694403a15561dd018bb7a202c721cd5",
+  "verifiedUtc": "2026-12-19T02:50:10.9720408Z",
+  "acceptanceCommand": "pnpm verify:b021",
+  "result": "PASS",
+  "checks": {
+    "lint": "PASS using ESLint 10.17.0",
+    "build": "PASS all three apps",
+    "typecheck": "PASS all apps and client fixture using locked TypeScript 5.9.3",
+    "unit": "54/54 PASS",
+    "database": "2/2 PASS",
+    "contract": "4/4 PASS",
+    "client": "3/3 PASS and strict compilation",
+    "scaffold": "5/5 PASS",
+    "endToEnd": "2/2 PASS including actual PostgreSQL failure and recovery",
+    "localRunner": "PASS startup and cleanup",
+    "frozenInstall": "PASS offline",
+    "cleanWindows": "PASS in docs/evidence/B02.1-complete-sandbox.json",
+    "tracker": "PASS"
+  },
+  "bundle": {
+    "directory": "manfund-offline-b021-complete-v2",
+    "manifestSha256": "ad61874b6d14f3c1c7b71c6a0d6907ca2282e4fd4fb5987054ebe8f657b374e8",
+    "packages": 203
+  },
+  "scope": "B02.1 local implementation. Parent B02 CI and B01 supported-runtime review remain open."
+}

@@ -1,3 +1,47 @@
+# Current handoff — B02.1 COMPLETE
+
+Updated 2026-12-19T02:50Z. Branch main. Implementation COMPLETE, human review pending.
+Last tested code 84bcf996e694403a15561dd018bb7a202c721cd5. Evidence checkpoint follows.
+No active edit and no next ticket started. Parent B02 IN_PROGRESS because CI remains.
+B01 supported-runtime/advisory review remains separate. Full AT-B02 NOT RUN.
+The historical checkpoints below describe earlier incomplete states and are retained.
+
+AT-B02.1 PASS via pnpm verify:b021. Host results are lint, three builds, strict types,
+54 default tests, 2 DB integrations, 4 contract tests, 3 client tests, 5 scaffold checks,
+2 full end-to-end checks and automatic local setup/cleanup. Actual Nest API now accepts
+an explicit pool. Web reflects real PostgreSQL success, failure and recovery in three
+languages. No credentials or existing database use. All disposable clusters removed.
+Current failure in B02.1 implementation is none.
+Clean Windows Sandbox also passed all dependency/app commands using the refreshed bundle.
+Database tests ran on the host because PostgreSQL/Python are not bundled. CI NOT RUN.
+
+Evidence docs/evidence/B02.1-acceptance.json and B02.1-complete-sandbox.json.
+Guide docs/B02.1-acceptance.md. Updated tracker/tests/reuse records identify completion.
+Bundle C:/Users/Admin/manfund-offline-b021-complete-v2, 203 packages, snapshot 84bcf99.
+Manifest SHA256 ad61874b6d14f3c1c7b71c6a0d6907ca2282e4fd4fb5987054ebe8f657b374e8.
+Older bundles, including the one named final, are historical snapshots.
+No migrations changed. Generated web client/build outputs remain ignored.
+Workspace pins brace-expansion 5.1.4 to preserve a verifiable local tarball.
+Preserve untracked CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
+
+Inspect git status -sb, git diff and git diff --cached before any new work.
+Exact recovery/acceptance command in PowerShell from C:/manfund:
+
+```powershell
+$env:COREPACK_ENABLE_NETWORK='0'
+$env:PNPM_CONFIG_OFFLINE='true'
+$env:NEXT_TELEMETRY_DISABLED='1'
+$env:PG_BIN='C:\Program Files\PostgreSQL\19\bin'
+pnpm verify:b021
+```
+
+For the working local path use pnpm local with the same environment. Open its printed
+web URL and press Ctrl+C to stop. .env.local is optional and ignored.
+Next parent B02 work is CI. Do not treat historical B02.1 BLOCKED notes as current.
+No credentials or live services added. Preserve PostgreSQL 5432.
+
+## Historical handoffs
+
 # Session handoff
 
 2026-12-18T19:46:43Z · main · B02.1 local scaffold · no active edit
@@ -156,3 +200,4 @@ To repeat the guest verification, use a NEW results directory:
 
 Only Windows Sandbox was used. No live services, credentials, feature changes or new ticket.
 Next B02 work includes CI and supported-runtime review, subject to user scope.
+Active B02.1 completion at e0dce97. Recovery scaffold 5/5 passed. First test requires Nest API startApi factory with real PostgreSQL readiness. Scope app wiring, fixture reuse, required scripts, config, guide, acceptance evidence.

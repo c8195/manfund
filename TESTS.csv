@@ -17,6 +17,8 @@ AT-B02.1-SCAFFOLD,B02,Official template adaptations build and serve translated s
 AT-B02.1-REPRODUCE,B02,Fresh directory frozen install and app builds with standard pnpm cache and no temporary override.,PASS,pnpm test:reproduce,4daa693fbf75d4582fef03439f2ab46f0426629c,DEVELOPER_NOTES.md#b021-standard-cache,
 AT-B02.1-BUNDLE,B02,Bundled Node and pnpm restore frozen workspace from isolated empty dependency stores and build all apps.,PASS,pnpm test:bundle && pnpm test:bundle:restore,685b59438e6a167d520125d569e03c87a79b9d40,DEVELOPER_NOTES.md#b021-offline-bundle,
 AT-B02.1-SANDBOX,B02,Fresh Windows Sandbox without networking or installed runtimes restores the verified bundle and passes app builds and smoke tests.,PASS,powershell -NoProfile -File tools/verify-windows-sandbox.ps1 -Bundle BUNDLE -Results NEW_RESULTS,36adcee93795c5353d9943c26d69e9c14cde796f,docs/evidence/B02.1-windows-sandbox.json,
+AT-B02.1,B02,Complete local running path including required scripts and Nest web PostgreSQL failure and recovery.,PASS,pnpm verify:b021,84bcf996e694403a15561dd018bb7a202c721cd5,docs/evidence/B02.1-acceptance.json,
+AT-B02.1-E2E,B02,Real Nest API pool integration and translated web page during database stop and restart.,PASS,pnpm test:e2e,84bcf996e694403a15561dd018bb7a202c721cd5,docs/evidence/B02.1-acceptance.json,
 AT-B02,B02,"Clean install, migration replay, one failing then passing test, scoped database access, redacted errors and generated client check.",NOT RUN,,,,
 AT-B03,B03,Prove denial after revocation and officer expiry. Show only status to the founder. Exercise a failed check and appeal.,NOT RUN,,,,
 AT-B04,B04,"A newcomer qualifies with one clean item while another is held. Validate assignment, deletion and cross-project denials.",NOT RUN,,,,

@@ -1,0 +1,12 @@
+{
+    "finishedUtc":  "2026-12-19T02:49:33.4103624Z",
+    "exitCode":  0,
+    "manifestSha256":  "AD61874B6D14F3C1C7B71C6A0D6907CA2282E4FD4FB5987054EBE8F657B374E8",
+    "pnpmPreviouslyInstalled":  false,
+    "architecture":  "AMD64",
+    "status":  "PASS",
+    "nodePreviouslyInstalled":  false,
+    "windowsVersion":  "10.0.19041.0",
+    "environment":  "Windows Sandbox with networking disabled by verify.wsb",
+    "startedUtc":  "2026-12-19T02:47:53.8529695Z"
+}
