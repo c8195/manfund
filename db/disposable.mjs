@@ -1,22 +1,29 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const bin = process.env.PG_BIN || '';
 export const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 export const fixtureDb = 'manfund_synthetic';
 
-export function createCluster(t) {
-  const root = mkdtempSync(join(tmpdir(), 'manfund-pg-'));
+export function createCluster(t, { storageRoot } = {}) {
+  const root = storageRoot ? resolve(storageRoot) : mkdtempSync(join(tmpdir(), 'manfund-pg-'));
   const data = join(root, 'data');
+  const existing=existsSync(join(data,'PG_VERSION'));
+  if(storageRoot) {
+    mkdirSync(root,{recursive:true});
+    if(existsSync(join(data,'postmaster.pid'))) throw new Error('Saved local database is already running; stop its launcher first.');
+    writeFileSync(join(root,'launcher.lock'),String(process.pid),{flag:'wx'});
+  }
   t.after(() => {
     if (existsSync(join(data, 'postmaster.pid'))) {
       run('pg_ctl', ['stop', '-D', data, '-m', 'fast', '-w', '-t', '15']);
     }
-    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    if(storageRoot) unlinkSync(join(root,'launcher.lock'));
+    else rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   });
 
   function run(program, args, input = '') {
@@ -37,8 +44,8 @@ export function createCluster(t) {
     return result;
   }
 
-  run('initdb', ['-D', data, '-U', 'mf_bootstrap', '--no-locale', '-E', 'UTF8',
-    '--auth=reject', '--no-sync', '-c', 'listen_addresses=']);
+  if(!existing) run('initdb', ['-D', data, '-U', 'mf_bootstrap', '--no-locale', '-E', 'UTF8',
+    '--auth=reject', ...(storageRoot?[]:['--no-sync']), '-c', 'listen_addresses=']);
   function sql(command, { db = fixtureDb, error } = {}) {
     // Single-user mode can exit zero after a SQL error. Check diagnostics too.
     const { stdout, stderr } = run('postgres',
@@ -48,5 +55,5 @@ export function createCluster(t) {
     assert.deepEqual(errors, error ? [error] : [], stderr);
     return stdout;
   }
-  return { data, run, sql };
+  return { data, run, sql, existing };
 }

@@ -16,7 +16,7 @@ try {
     if ($ShowBrowser) { $env:MANFUND_REVIEW_SHOW_BROWSER = '1' }
     pnpm build
     if ($LASTEXITCODE) { throw 'Build failed' }
-    node tools/test-review-flow.mjs
+    node tools/review-flow-runner.mjs
     if ($LASTEXITCODE) { throw 'Permission-based review test failed' }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$before[$name]) }

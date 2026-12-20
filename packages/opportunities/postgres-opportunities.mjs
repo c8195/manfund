@@ -74,6 +74,7 @@ export async function postgresOpportunities(pool, request) {
     if (error?.code === '42501') return [403, { error: 'FORBIDDEN' }];
     if (error?.code === '22023') return [400, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'INVALID_REQUEST' }];
     if (error?.message?.includes('EPISODES_SERIES_ONLY')) return [400, { error: 'EPISODES_SERIES_ONLY' }];
+    if (error?.code === '40001') return [409, { error: 'REVISION_CONFLICT' }];
     if (error?.code === '23505') return [409, { error: 'DUPLICATE_RECORD' }];
     if (error?.code === '22P02') return [400, { error: 'INVALID_IDENTIFIER' }];
     return unavailable;
@@ -516,6 +517,9 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (!opportunityId || !craft || !title || !Number.isFinite(durationMinutes) || durationMinutes < 5) {
       throw new Denied('INVALID_TASK', 400);
     }
+    // DEF-009: Enforce caller owns the referenced opportunity.
+    const ownedOpp = await one('SELECT id FROM mf_opportunities.opportunity WHERE id=$1 AND owner_id=$2', opportunityId, id);
+    if (!ownedOpp) throw new Denied('OPPORTUNITY_NOT_FOUND', 404);
     const paid = body.paid === true;
     const confidential = body.confidential === true;
     const productionUseDisallowed = body.productionUseDisallowed !== false;
@@ -541,6 +545,9 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const assets = Array.isArray(body.assignedAssetIds) ? body.assignedAssetIds.map(String).filter(Boolean) : [];
     const ttlMinutes = Math.min(Math.max(Number(body.ttlMinutes ?? 60), 1), 10080);
     if (!taskId || !assets.length) throw new Denied('INVALID_ROOM_INVITE', 400);
+    // DEF-010: Enforce caller owns the assessment task before issuing a room invite.
+    const ownedTask = await one('SELECT id FROM mf_assessments.assessment_task WHERE id=$1 AND owner_id=$2', taskId, id);
+    if (!ownedTask) throw new Denied('TASK_NOT_FOUND', 404);
     const inv = await one(
       `INSERT INTO mf_assessments.room_invite(id, task_id, owner_id, applicant_id, assigned_asset_ids, expires_at)
        VALUES ($1,$2,$3,$4,$5,clock_timestamp() + ($6 || ' minutes')::interval) RETURNING *`,
@@ -598,13 +605,15 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const draftId = String(body.draftId ?? '').trim();
     const draft = await one('SELECT * FROM mf_opportunities.application_draft WHERE id=$1 AND applicant_id=$2 FOR UPDATE', draftId, id);
     if (!draft) throw new Denied('DRAFT_NOT_FOUND', 404);
+    // DEF-011: Prevent duplicate submission replay overwriting timestamps.
+    if (draft.status !== 'DRAFT') throw new Denied('ALREADY_SUBMITTED', 409);
     const open = await one('SELECT id FROM mf_opportunities.published_role_calls WHERE id=$1', draft.opportunity_id);
     if (!open) {
       // Preserve saved draft intact when role call pauses or closes (AT-MF-080)
       throw new Denied('OPPORTUNITY_NOT_OPEN', 409);
     }
     const updated = await one(
-      "UPDATE mf_opportunities.application_draft SET status='SUBMITTED', updated_at=clock_timestamp() WHERE id=$1 RETURNING *",
+      "UPDATE mf_opportunities.application_draft SET status='SUBMITTED', updated_at=clock_timestamp() WHERE id=$1 AND status='DRAFT' RETURNING *",
       draftId,
     );
     return [200, { id: updated.id, opportunityId: updated.opportunity_id, status: updated.status, coverNote: updated.cover_note }];
@@ -625,8 +634,19 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
 
   if (route === 'assessments/evaluate' && method === 'POST') {
     const attemptId = String(body.attemptId ?? '').trim();
+    const preview = await one(
+      `SELECT att.id, att.applicant_id, att.recused_evaluator_ids, t.owner_id AS task_owner_id
+       FROM mf_assessments.attempt att
+       JOIN mf_assessments.assessment_task t ON t.id = att.task_id
+       WHERE att.id=$1`,
+      attemptId,
+    );
+    if (!preview) throw new Denied('ATTEMPT_NOT_FOUND', 404);
+    // DEF-008: Forbid self-evaluation and require caller to own the task BEFORE locking FOR UPDATE.
+    if (preview.applicant_id === id) throw new Denied('SELF_EVALUATION_DENIED', 403);
+    if (preview.task_owner_id !== id) throw new Denied('FORBIDDEN', 403);
     const attempt = await one('SELECT * FROM mf_assessments.attempt WHERE id=$1 FOR UPDATE', attemptId);
-    if (!attempt) throw new Denied('ATTEMPT_NOT_FOUND', 404);
+    if (!attempt) throw new Denied('FORBIDDEN', 403);
     if (body.conflictDeclared === true) {
       await query(
         'UPDATE mf_assessments.attempt SET recused_evaluator_ids = array_append(recused_evaluator_ids, $2::uuid) WHERE id=$1',
@@ -658,17 +678,13 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (!attemptId || reason.length < 3) throw new Denied('INVALID_APPEAL', 400);
     const attempt = await one('SELECT * FROM mf_assessments.attempt WHERE id=$1', attemptId);
     if (!attempt || attempt.applicant_id !== id) throw new Denied('FORBIDDEN', 403);
-    const reviewerId = body.reviewerId ? String(body.reviewerId).trim() : null;
-    if (reviewerId && (reviewerId === attempt.original_evaluator_id || (attempt.recused_evaluator_ids ?? []).includes(reviewerId))) {
+    const requestedReviewerId = body.reviewerId ? String(body.reviewerId).trim() : null;
+    if (requestedReviewerId && (requestedReviewerId === attempt.original_evaluator_id || (attempt.recused_evaluator_ids ?? []).includes(requestedReviewerId))) {
       throw new Denied('APPEAL_REQUIRES_DIFFERENT_REVIEWER', 409);
     }
-    const appeal = await one(
-      `INSERT INTO mf_assessments.evaluation_appeal(id, attempt_id, applicant_id, reviewer_id, reason, status)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      randomUUID(), attemptId, id, reviewerId, reason, reviewerId ? 'IN_REVIEW' : 'OPEN',
-    );
-    await query("UPDATE mf_assessments.attempt SET status='APPEALED' WHERE id=$1", attemptId);
-    return [201, { id: appeal.id, attemptId: appeal.attempt_id, reviewerId: appeal.reviewer_id, status: appeal.status }];
+    // DEF-013: Submit via SECURITY DEFINER helper; never allow applicant to self-assign reviewer_id.
+    const appeal = await one('SELECT mf_assessments.submit_appeal($1, $2::uuid, $3) AS result', digest(token), attemptId, reason);
+    return [201, appeal.result];
   }
 
   if (route === 'assessments/room-open' && method === 'POST') {

@@ -32,6 +32,31 @@ function snapshot(a, binding) {
   };
 }
 
+async function accountProgress(client, account, binding) {
+  let handle=null;
+  let hasProfile=false;
+  await client.query('SAVEPOINT mf_profile_stage');
+  try {
+    const reg=(await client.query("SELECT to_regclass('mf_profile.handle_reservation') AS h, to_regclass('mf_profile.person_profile') AS p")).rows[0];
+    if(reg?.h && reg?.p) {
+      handle=(await client.query('SELECT handle_canonical FROM mf_profile.handle_reservation WHERE account_id=$1',[account.id])).rows[0]?.handle_canonical ?? null;
+      hasProfile=(await client.query('SELECT 1 FROM mf_profile.person_profile WHERE account_id=$1',[account.id])).rowCount>0;
+    }
+    await client.query('RELEASE SAVEPOINT mf_profile_stage');
+  } catch(error) {
+    await client.query('ROLLBACK TO SAVEPOINT mf_profile_stage');
+    await client.query('RELEASE SAVEPOINT mf_profile_stage');
+    // A failed read must not masquerade as an empty profile and restart setup.
+    throw error;
+  }
+  const base=snapshot(account,binding);
+  const ageEligible=Boolean(account.age_eligible);
+  const stage=base.status==='INCOMPLETE_EMAIL_REQUIRED'?'NEEDS_EMAIL_VERIFY'
+    :base.status==='INCOMPLETE_PHONE_REQUIRED'?'NEEDS_PHONE_OTP'
+    :!ageEligible?'NEEDS_CONSENT':!handle?'NEEDS_ONBOARDING':!hasProfile?'NEEDS_PROFILE':'READY';
+  return {...base,ageEligible,handle,hasHandle:Boolean(handle),hasProfile,stage};
+}
+
 // Never send a successful HTTP response until the transaction has committed.
 export async function postgresAuth(pool, request) {
   if (!pool) return unavailable;
@@ -89,6 +114,9 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
     let normalizedEmail;
     try { normalizedEmail = normalizeEmail(String(body.email ?? '')); }
     catch { throw new Denied('INVALID_EMAIL', 400); }
+    const subjectExpiresAt=body.subjectExpiresAt ?? Date.now()+3600000;
+    if(!Number.isSafeInteger(subjectExpiresAt) || subjectExpiresAt<=Date.now()) throw new Denied('INVALID_OIDC_IDENTITY',400);
+    const assertionExpiry=new Date(Math.min(subjectExpiresAt,Date.now()+3600000));
 
     await query("SELECT set_config('manfund.oidc_issuer',$1,true)", issuer);
     await query("SELECT set_config('manfund.oidc_subject',$1,true)", subject);
@@ -101,7 +129,9 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       if (body.emailVerified === true && !account.email_verified_at && account.email_normalized === normalizedEmail) {
         account = await one('UPDATE account SET email_verified_at=clock_timestamp() WHERE id=$1 RETURNING *', id);
       }
-      binding = existing;
+      if(existing.audience!==audience) throw new Denied('INVALID_OIDC_IDENTITY',400);
+      binding = await one(`UPDATE external_identity SET subject_expires_at=$3
+        WHERE issuer=$1 AND subject=$2 RETURNING *`,issuer,subject,assertionExpiry);
     } else {
       id = randomUUID();
       await query("SELECT set_config('manfund.account_id',$1,true)", id);
@@ -112,8 +142,8 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       );
       binding = await one(
         `INSERT INTO external_identity(issuer,subject,audience,account_id,subject_expires_at)
-         VALUES ($1,$2,$3,$4,clock_timestamp()+interval '24 hours') RETURNING *`,
-        issuer, subject, audience, id,
+         VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        issuer, subject, audience, id, assertionExpiry,
       );
       await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'identity.linked');
     }
@@ -129,7 +159,7 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
     );
     await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'login.succeeded');
     return [200, {
-      account: { ...snapshot(account, binding), ageEligible: Boolean(account.age_eligible) },
+      account: await accountProgress(client, account, binding),
       session: { sessionId, accountId: id, deviceId, token: sessToken, expiresAt, elevated: false, epoch: account.revocation_epoch },
     }];
   }
@@ -189,42 +219,8 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       const sessions = await query(`SELECT id, device_id, created_at, expires_at
         FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
         ORDER BY created_at DESC LIMIT 20`, id);
-      const acctStatus = status(account);
-      const ageEligible = Boolean(account.age_eligible);
-      let handle = null;
-      let hasProfile = false;
-      await query('SAVEPOINT mf_profile_stage');
-      try {
-        const reg = await one(`SELECT to_regclass('mf_profile.handle_reservation') AS h, to_regclass('mf_profile.person_profile') AS p`);
-        if (reg?.h && reg?.p) {
-          const hRow = await one('SELECT handle_canonical FROM mf_profile.handle_reservation WHERE account_id=$1', id);
-          handle = hRow?.handle_canonical ?? null;
-          const pRow = await one('SELECT 1 AS ok FROM mf_profile.person_profile WHERE account_id=$1', id);
-          hasProfile = Boolean(pRow?.ok);
-        }
-        await query('RELEASE SAVEPOINT mf_profile_stage');
-      } catch {
-        await query('ROLLBACK TO SAVEPOINT mf_profile_stage');
-        await query('RELEASE SAVEPOINT mf_profile_stage');
-      }
-      const stage = acctStatus === 'INCOMPLETE_EMAIL_REQUIRED'
-        ? 'NEEDS_EMAIL_VERIFY'
-        : acctStatus === 'INCOMPLETE_PHONE_REQUIRED'
-          ? 'NEEDS_PHONE_OTP'
-          : !ageEligible
-            ? 'NEEDS_CONSENT'
-            : !handle
-              ? 'NEEDS_ONBOARDING'
-              : !hasProfile
-                ? 'NEEDS_PROFILE'
-                : 'READY';
       return [200, {
-        ...snapshot(account, binding),
-        ageEligible,
-        handle,
-        hasHandle: Boolean(handle),
-        hasProfile,
-        stage,
+        ...await accountProgress(client, account, binding),
         currentSessionId: binding.id,
         sessions: sessions.rows.map(s => ({
           sessionId: s.id,

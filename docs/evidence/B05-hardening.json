@@ -1,0 +1,44 @@
+{
+  "wave": "B01-B05-hardening",
+  "checkedUtc": "2026-12-20T12:29:30Z",
+  "baseRevision": "fc953b2",
+  "workingRevision": "fc953b2-wt-hardening",
+  "migrationAdded": "db/migrations/0020_audit_hardening.sql",
+  "defectsFixedAndVerified": [
+    "DEF-001 (P0): m.revoked_at IS NULL enforced on review_badge, b04_admin, and b05_admin; revoked MFA rejected 403",
+    "DEF-002 (P0): expectedVersion required on b05_admin project review (400 missing, 409 REVISION_CONFLICT stale); UI sends project.version",
+    "DEF-003 (P1): attempt RLS split from FOR ALL into scoped SELECT/INSERT/UPDATE + attempt_immutable_guard trigger (42501)",
+    "DEF-004 (P2 partial): LIMIT 200 cap + version field added to b05_admin LIST",
+    "DEF-005 (P1): TESTS.csv, FEATURE_TRACKER.csv, and docs/security/asvs-threat-model.md reconciled with executed evidence",
+    "DEF-006 (P1): proxy and upload CSRF checks reject mismatched Origin / cross-site Sec-Fetch-Site even with x-mf-csrf: 1",
+    "DEF-007 (P2 partial): OIDC callback honors server account stage redirect; authPool remains caller-owned by design",
+    "DEF-008 (P0): assessments/evaluate denies self-evaluation (403 SELF_EVALUATION_DENIED) and non-owners (403 FORBIDDEN)",
+    "DEF-009 (P1): assessments/tasks enforces opportunity.owner_id check (404 OPPORTUNITY_NOT_FOUND)",
+    "DEF-010 (P1): assessments/room-invite enforces task.owner_id check (404 TASK_NOT_FOUND)",
+    "DEF-011 (P1): drafts/submit rejects duplicate submission replay (409 ALREADY_SUBMITTED)",
+    "DEF-013 (P2): assessments/appeal routes through submit_appeal SECURITY DEFINER keeping reviewer_id NULL until trust-assigned",
+    "DEF-014 (P3): tools/test-review-flow.mjs renamed to tools/review-flow-runner.mjs eliminating recursive node:test warning"
+  ],
+  "defectsRemainingOpen": [
+    "DEF-004 (policy): confirm global-by-capability vs per-case officer_grant scoping for b05_admin LIST",
+    "DEF-007 (ops): ephemeral fallback signing keys (OIDC_COOKIE_SECRET / SEARCH_CURSOR_SECRET), global NestJS exception filter/correlation IDs, move postgres-worker scheduling into apps/worker",
+    "DEF-012 (P2): make expectedVersion mandatory on opportunities/transition",
+    "DEF-015 (P3): remove unused services.postgres in .github/workflows/ci.yml and add review/Playwright steps when CI is enabled",
+    "MF-023 (BLOCKED): video/showreel full acceptance remains unverified",
+    "MF-040 (BLOCKED): taxonomy admin UI exists (/admin/profile, /reviews/profile) + DEF-001 fixed; full merge/filter acceptance awaits human review"
+  ],
+  "redPhaseEvidence": "node --test db/b05-opportunities.integration.mjs exited 1 with AssertionError: opportunities/admin/review -> 200 !== 400 (DEF-002 reproduced prior to fix)",
+  "commands": [
+    { "command": "node --test db/b05-opportunities.integration.mjs", "result": "PASS", "observed": "1/1 PASS (13.7s)" },
+    { "command": "pnpm verify:b021", "result": "PASS", "observed": "lint, 3 builds (25 web routes), typecheck, 163/163 unit (0 warnings), 13/13 PG 19 RLS, contract 4/4, client 3/3, scaffold 5/5, e2e 2/2, test:local, check-tracker" },
+    { "command": "WRITE_EVIDENCE=1 node db/docker-parity.mjs", "result": "PASS", "observed": "0001-0020 + RLS idempotent replay on postgres:19 19.0 (Debian 19.0-2.pgdg13+1)" },
+    { "command": ".\\tools\\test-reviews.ps1", "result": "PASS", "observed": "Permission-based reviewer browser PASS 1280 and 375; AT-B05-PG 1/1 PASS" },
+    { "command": "./tools/studio.ps1 -Check", "result": "PASS", "observed": "Studio PASS 1280 and 375 incl. DEF-006 mismatched-Origin CSRF 403 and full axe-core color-contrast" }
+  ],
+  "notRun": [
+    "Hosted GitHub Actions CI (user-deferred)",
+    "Live external providers (production Google OAuth, SMTP, DLT SMS, R2, live ClamAV/FFmpeg)",
+    "Separate clean Windows VM and physical phone hardware",
+    "B06-B09 (not authorized)"
+  ]
+}

@@ -5,7 +5,7 @@
 
 | Control ID | ASVS Ref | Trust Boundary | Abuse Case | Owner | Test ID | Outcome | Exception Expiry | Residual Risk |
 |---|---|---|---|---|---|---|---|---|
-| ASVS-V2-01 | V2.5 / V2.1 | Browser → Auth / Recovery | Account recovery bypass or stale session replay | Engineering | AT-MF-006 | PENDING_B03 | N/A | B03 not yet implemented; local health-only routes unauthenticated |
+| ASVS-V2-01 | V2.5 / V2.1 | Browser → Auth / Recovery | Account recovery bypass or stale session replay | Engineering | AT-MF-006 | PASS_LOCAL | N/A | B03/B05 local auth, HttpOnly rotation, XState v5 gates, and revoked-MFA checks (0020) verified locally; live OIDC/SMS/SMTP NOT RUN |
 | ASVS-V3-01 | V3.4 / V13.2 | Browser → API (CSRF/CORS) | Cross-origin state-changing request with valid cookie | Trust lead | AT-MF-017 | PASS_LOCAL | N/A | Middleware wiring deferred to first authenticated route (B03) |
 | ASVS-V4-01 | V4.1 / V4.2 | API → Multi-tenant Resource | Horizontal/vertical IDOR swapping tenant, project, or object ID | Release owner | AT-MF-177 | PASS_LOCAL | N/A | Real DB RLS enforcement continues in B03–B07 |
 | ASVS-V4-02 | V4.1 | API → Feature Flags | Enabling flag bypasses authorization | API maintainer | AT-MF-168 | PASS_LOCAL | N/A | Local policy helper verified; route enforcement tested per feature |

@@ -116,8 +116,13 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   // Reviewer C approves both projects via real b05_admin SECURITY DEFINER route (zero direct table UPDATE!)
   const queue = await call('opportunities/admin/review', { action: 'LIST' }, c.tok, 200);
   assert.equal(queue.projects.length, 2);
-  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: shortFilm.id, evidenceRef: 'ev_short_1' }, c.tok, 200);
-  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: series.id, evidenceRef: 'ev_series_1' }, c.tok, 200);
+  const shortRow = queue.projects.find(p => p.id === shortFilm.id);
+  const seriesRow = queue.projects.find(p => p.id === series.id);
+  // DEF-002: missing or stale expectedVersion MUST fail closed!
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: shortFilm.id, evidenceRef: 'ev_short_1' }, c.tok, 400);
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: shortFilm.id, expectedVersion: 99, evidenceRef: 'ev_short_1' }, c.tok, 409);
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: shortFilm.id, expectedVersion: shortRow.version, evidenceRef: 'ev_short_1' }, c.tok, 200);
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: series.id, expectedVersion: seriesRow.version, evidenceRef: 'ev_series_1' }, c.tok, 200);
 
   // Publish both calls with NO Vault!
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PUBLISHED', expectedVersion: 2 }, a.tok, 200);
@@ -134,6 +139,11 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   assert.equal(reloadedDrafts.drafts[0].coverNote, 'My draft reel note');
   // Resume PUBLISHED so search tests see both calls
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PUBLISHED', expectedVersion: 4 }, a.tok, 200);
+
+  // DEF-011: double-submit on a live draft MUST return 409 ALREADY_SUBMITTED
+  const subDraft = await call('opportunities/drafts', { opportunityId: opp2.id, coverNote: 'Editor pitch' }, b.tok, 200);
+  await call('opportunities/drafts/submit', { draftId: subDraft.id }, b.tok, 200);
+  await call('opportunities/drafts/submit', { draftId: subDraft.id }, b.tok, 409);
 
   // Stale browser version cannot close/republish (409 VERSION_CONFLICT)
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PAUSED', expectedVersion: 2 }, a.tok, 409);
@@ -163,7 +173,12 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   // Account B cannot see A's private project list under forced RLS
   assert.equal((await call('opportunities/projects', null, b.tok, 200)).projects.length, 0);
 
-  // MF-089 / MF-150: anti-free-labor cap holds excessive unpaid task; room invite confers zero Vault membership
+  // MF-089 / MF-150: DEF-009 & DEF-010 ownership checks (B cannot attach tasks or invites to A's resources!)
+  await call('opportunities/assessments/tasks', {
+    opportunityId: opp1.id, craftId: 'cinematographer', title: 'Hijack task',
+    durationMinutes: 30, paid: false, productionUseDisallowed: true,
+  }, b.tok, 404);
+
   const heldTask = await call('opportunities/assessments/tasks', {
     opportunityId: opp1.id, craftId: 'cinematographer', title: 'Full feature shoot',
     durationMinutes: 600, paid: false, productionUseDisallowed: false,
@@ -176,6 +191,10 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
     durationMinutes: 45, paid: false, confidential: true, productionUseDisallowed: true,
   }, a.tok, 201);
   assert.equal(confTask.requiresAssessmentRoom, true);
+  // DEF-010: B cannot issue a room invite for A's task
+  await call('opportunities/assessments/room-invite', {
+    taskId: confTask.id, applicantId: b.id, assignedAssetIds: ['scene-1'], ttlMinutes: 30,
+  }, b.tok, 404);
   const inv = await call('opportunities/assessments/room-invite', {
     taskId: confTask.id, applicantId: b.id, assignedAssetIds: ['scene-1'], ttlMinutes: 30,
   }, a.tok, 201);
@@ -184,15 +203,43 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   await call('opportunities/assessments/room-open', { inviteId: inv.id, assetId: 'scene-1', listVault: true }, b.tok, 403);
   await call('opportunities/assessments/room-open', { inviteId: inv.id, assetId: 'unassigned' }, b.tok, 403);
 
-  // MF-091: full attempt -> human evaluation (advisory separated) -> independent appeal (rejects original evaluator)
+  // MF-091: DEF-008 applicant self-evaluation MUST fail closed (403); task owner evaluates; DEF-013 appeal cannot self-assign reviewer
   const att = await call('opportunities/assessments/attempt', { taskId: confTask.id, submissionSummary: 'Audition v1' }, b.tok, 201);
+  await call('opportunities/assessments/evaluate', { attemptId: att.id, score: 100, notes: 'Self score' }, b.tok, 403);
   await call('opportunities/assessments/evaluate', { attemptId: att.id, score: 82, notes: 'Clear pacing', advisorySuggestion: 'AI: 90' }, a.tok, 200);
+  // DEF-003: Owner A cannot tamper with applicant B's immutable submission_summary (blocked by BEFORE UPDATE trigger 42501!)
+  const tamperClient = await db.authPool.connect();
+  try {
+    await tamperClient.query('BEGIN');
+    await tamperClient.query("SELECT set_config('manfund.account_id',$1,true)", [a.id]);
+    await assert.rejects(
+      tamperClient.query("UPDATE mf_assessments.attempt SET submission_summary='TAMPERED' WHERE id=$1", [att.id]),
+      { code: '42501' },
+    );
+    await tamperClient.query('ROLLBACK');
+  } finally {
+    tamperClient.release();
+  }
+  // DEF-003: Applicant B cannot directly UPDATE or DELETE their own attempt via RLS (0 rows affected)
+  const selfTamperClient = await db.authPool.connect();
+  try {
+    await selfTamperClient.query('BEGIN');
+    await selfTamperClient.query("SELECT set_config('manfund.account_id',$1,true)", [b.id]);
+    const selfUpd = await selfTamperClient.query('UPDATE mf_assessments.attempt SET human_score=100 WHERE id=$1', [att.id]);
+    assert.equal(selfUpd.rowCount, 0, 'Applicant must not directly update human_score via RLS');
+    await selfTamperClient.query('ROLLBACK');
+  } finally {
+    selfTamperClient.release();
+  }
   await call('opportunities/assessments/appeal', { attemptId: att.id, reason: 'Rubric check', reviewerId: a.id }, b.tok, 409);
   const appeal = await call('opportunities/assessments/appeal', { attemptId: att.id, reason: 'Rubric check', reviewerId: c.id }, b.tok, 201);
-  assert.equal(appeal.reviewerId, c.id);
+  assert.equal(appeal.reviewerId, null);
+  assert.equal(appeal.status, 'OPEN');
 
-  // Evidence withdrawal immediately removes project role calls from public search!
-  await call('opportunities/admin/review', { action: 'WITHDRAW_PROJECT', projectId: shortFilm.id }, c.tok, 200);
+  // Evidence withdrawal immediately removes project role calls from public search! (requires current version)
+  const queueBeforeWithdraw = await call('opportunities/admin/review', { action: 'LIST' }, c.tok, 200);
+  const shortApproved = queueBeforeWithdraw.projects.find(p => p.id === shortFilm.id);
+  await call('opportunities/admin/review', { action: 'WITHDRAW_PROJECT', projectId: shortFilm.id, expectedVersion: shortApproved.version }, c.tok, 200);
   assert.equal((await call('opportunities/search?q=DP', null, null, 200)).total, 0);
 
   // MF-090: real sharp PNG watermark returns distinct SHA-256 per evaluator & null originalUrl
@@ -202,17 +249,28 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   assert.equal(wm1.originalUrl, null);
   assert.match(wm1.dataUrl, /^data:image\/png;base64,/);
 
-  // Fail closed (503) if RLS is disabled
+  // Run permission-based browser review workflow while reviewer C still has active MFA
   if(process.env.MANFUND_REVIEW_BROWSER==='1') {
     for(const [account,handle] of [[a,'reviewowner'],[c,'reviewuser']]) {
       await call('profile/handles/reserve',{handle},account.tok,201);
       await call('profile/create',{stageName:handle},account.tok,201);
     }
     const ownReviewProject=await call('opportunities/projects',{title:'Reviewer own project',format:'short',region:'Hyderabad',primaryLanguage:'telugu'},c.tok,201);
-    await call('opportunities/admin/review',{action:'APPROVE_PROJECT',projectId:ownReviewProject.id,evidenceRef:'ev_synthetic_self'},c.tok,403);
+    await call('opportunities/admin/review',{action:'APPROVE_PROJECT',projectId:ownReviewProject.id,expectedVersion:1,evidenceRef:'ev_synthetic_self'},c.tok,403);
     const {checkB04Browser}=await import('./b04-browser.mjs');
     await checkB04Browser(await app.getUrl(),a.tok,c.tok,{script:'tools/review-user-browser.py'});
   }
+
+  // DEF-001: Revoking reviewer C's MFA assertion MUST immediately deny b05_admin (403)!
+  db.stop();
+  db.sql(`UPDATE mf_identity.mfa_assertion SET revoked_at = now() WHERE account_id = '${c.id}';`);
+  db.start();
+  await app.close();
+  app = await startApi({ port: 0, authPool: db.authPool });
+  await call('opportunities/admin/review', { action: 'LIST' }, c.tok, 403);
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: shortFilm.id, expectedVersion: shortApproved.version + 1, evidenceRef: 'ev_revoked' }, c.tok, 403);
+
+  // Fail closed (503) if RLS is disabled
   db.stop();
   db.sql('ALTER TABLE mf_opportunities.opportunity DISABLE ROW LEVEL SECURITY;');
   db.start();

@@ -234,11 +234,12 @@ export function resolveRouteRedirect(
   }
 
   // READY: unlock the full product and bounce away from auth screens.
+  if (pathname === '/onboarding') return '/';
   if (pathname === '/login' || pathname === '/signup') {
     const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
     if (pathname === '/login' && params.get('stay') === '1') return null;
     const safeNext = sanitizeNextPath(params.get('next'));
-    return safeNext ?? '/';
+    return safeNext?.split('?')[0] === '/onboarding' ? '/' : safeNext ?? '/';
   }
 
   return null;

@@ -1,6 +1,6 @@
 {
   "check": "B02/B03/B04 Docker postgres:19 container parity with RLS (R23/R60)",
-  "checkedUtc": "2026-12-20T08:19:48.126Z",
+  "checkedUtc": "2026-12-20T12:21:13.312Z",
   "result": "PASS",
   "image": "postgres:19",
   "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",
@@ -24,7 +24,7 @@
     "taxonomy_node RLS SELECT policy returns 55 roles across 11 departments; writes denied to mf_auth",
     "profile_craft_detail RLS isolates account A from B and unscoped queries",
     "public_card_by_handle security-barrier view deployed for /u/[handle]",
-    "0016-0019 B05 idempotent replay (schema_version count=19, max=19)",
-    "mf_auth denied UPDATE on project.publisher_verified; b05_admin + public_search_opportunities + public_search_profiles active"
+    "0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)",
+    "mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active"
   ]
 }

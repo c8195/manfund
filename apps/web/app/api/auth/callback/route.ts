@@ -21,7 +21,9 @@ interface TxCookie {
 }
 
 export async function GET(req: NextRequest) {
-  const origin = req.nextUrl.origin;
+  const requestUrl = new URL(req.url);
+  requestUrl.host = req.headers.get('host') ?? requestUrl.host;
+  const origin = requestUrl.origin;
   const errParam = req.nextUrl.searchParams.get('error');
   if (errParam) {
     return NextResponse.redirect(`${origin}/login?oidc_error=${encodeURIComponent(errParam)}`);
@@ -127,6 +129,7 @@ export async function GET(req: NextRequest) {
           subject: payload.sub,
           email: sessionUser.email,
           emailVerified: sessionUser.emailVerified,
+          subjectExpiresAt: (payload.exp ?? 0) * 1000,
           deviceId: tx.provider === 'google' ? 'google-oidc' : 'keycloak-oidc',
         }),
         cache: 'no-store',
@@ -136,13 +139,29 @@ export async function GET(req: NextRequest) {
         return NextResponse.redirect(`${origin}/login?oidc_error=session_bridge_failed`);
       }
       const bridgeData = (await bridgeRes.json()) as {
-        account?: { status?: string; ageEligible?: boolean };
+        account?: { status?: string; ageEligible?: boolean; stage?: string };
         session?: { token?: string };
       };
       dbSessionToken = bridgeData.session?.token ?? null;
-      if (bridgeData.account?.status === 'CONTACTS_VERIFIED' && bridgeData.account.ageEligible) {
-        redirectPath = '/onboarding';
-      }
+      if (!dbSessionToken) return NextResponse.redirect(`${origin}/login?oidc_error=session_bridge_failed`);
+      // Read persisted progress with the new account-scoped session, including
+      // when the bridge is an older API revision without stage metadata.
+      const accountRes = await fetch(`http://127.0.0.1:${rawApiPort}/api/v1/auth/me`, {
+        headers: { authorization: `Bearer ${dbSessionToken}` },
+        cache: 'no-store', signal: AbortSignal.timeout(5000),
+      });
+      if (!accountRes.ok) return NextResponse.redirect(`${origin}/login?oidc_error=account_state_unavailable`);
+      const savedAccount = (await accountRes.json()) as { stage?: string };
+      const stageRedirect: Record<string, string> = {
+        READY: '/',
+        NEEDS_PROFILE: '/profile/edit',
+        NEEDS_ONBOARDING: '/onboarding',
+        NEEDS_CONSENT: '/signup?step=consent',
+        NEEDS_PHONE_OTP: '/signup?step=otp',
+        NEEDS_EMAIL_VERIFY: '/signup?step=email',
+      };
+      if (!savedAccount.stage || !Object.hasOwn(stageRedirect,savedAccount.stage)) return NextResponse.redirect(`${origin}/login?oidc_error=account_state_unavailable`);
+      redirectPath = stageRedirect[savedAccount.stage];
     } else {
       redirectPath = '/login?oidc_status=connected';
     }

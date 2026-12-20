@@ -9,7 +9,7 @@ import { useAuth } from '../../../lib/auth-context';
 
 interface AdminProject {
   id: string; ownerId: string; title: string; format: string; region: string;
-  primaryLanguage: string; publisherVerified: boolean; photoIdLiveMatch: boolean;
+  primaryLanguage: string; version: number; publisherVerified: boolean; photoIdLiveMatch: boolean;
   evidenceStatus: string; evidenceRef: string | null;
 }
 
@@ -48,20 +48,27 @@ export default function OpportunityAdminReviewPage() {
   }, [load]);
 
   async function actProject(projectId: string, action: 'APPROVE_PROJECT' | 'WITHDRAW_PROJECT' | 'REJECT_PROJECT') {
-    const evidenceRef=(evidenceRefs[projectId] ?? projects.find(p=>p.id===projectId)?.evidenceRef ?? '').trim();
-    if(action==='APPROVE_PROJECT' && !evidenceRef) {
-      setNotice({tone:'warning',text:'Enter the evidence reference you reviewed before approving.'});
+    const project = projects.find(p => p.id === projectId);
+    if (!project) return;
+    const evidenceRef = (evidenceRefs[projectId] ?? project.evidenceRef ?? '').trim();
+    if (action === 'APPROVE_PROJECT' && !evidenceRef) {
+      setNotice({ tone: 'warning', text: 'Enter the evidence reference you reviewed before approving.' });
       return;
     }
     setBusy(true);
     setNotice(null);
     const res = await apiFetch('opportunities/admin/review', {
       method: 'POST',
-      body: { action, projectId, evidenceRef },
+      body: { action, projectId, expectedVersion: project.version, evidenceRef },
     });
     setBusy(false);
     if (!res.ok) {
-      setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
+      setNotice({
+        tone: 'danger',
+        text: res.status === 409
+          ? 'This project was updated since you loaded it. Refresh reviews and inspect the latest revision before deciding.'
+          : formatApiError(res.error, res.status),
+      });
       return;
     }
     await load();

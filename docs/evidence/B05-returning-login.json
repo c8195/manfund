@@ -1,0 +1,95 @@
+{
+  "ticket": "B05",
+  "utc": "2026-12-20T13:24:36.004251+00:00",
+  "revision": "fc953b27e145f24033ec70d0b93d3f82770bf3d9-working-tree",
+  "scope": "returning-user persistence, redirects, provider account selection/logout",
+  "results": [
+    {
+      "command": ".\\tools\\test-returning-users.ps1",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "three app builds, 12 tests; browser PASS 1280 and PASS 375"
+    },
+    {
+      "command": "node --test apps/web/lib/onboarding-machine.test.mjs tools/oidc-flow.test.mjs tools/logout-session.test.mjs db/returning-user.integration.mjs",
+      "environment": {
+        "MANFUND_RETURNING_BROWSER": "1",
+        "Node": "26.15.1",
+        "PostgreSQL": "19.0"
+      },
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "tests 12 pass 12 fail 0; browser PASS 1280 and PASS 375; includes persisted skills, availability and credentials"
+    },
+    {
+      "command": "pnpm verify:b021",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "167 unit; 13 PostgreSQL; 4 contract; 3 client; 5 scaffold; 2 E2E; local startup/cleanup; lint/build/typecheck/tracker",
+      "log": "C:\\Users\\Admin\\AppData\\Local\\Temp\\manfund-returning-verify-b728aaab-0f6f-4518-b48d-1fa7fe535954.log"
+    },
+    {
+      "command": "node tools/local.mjs --studio-check",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "Studio PASS 1280; Studio PASS 375"
+    },
+    {
+      "command": "pnpm security:scan",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "zero findings; 306 SBOM components"
+    },
+    {
+      "command": "pnpm check:asvs",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": "11 controls"
+    }
+  ],
+  "redEvidence": [
+    "READY onboarding returned null instead of /",
+    "OIDC login omitted stage",
+    "account-selection prompt missing",
+    "callback fell back to /onboarding",
+    "expired stored assertion caused SESSION_REQUIRED",
+    "first broad run duplicate health-pool close repaired before green rerun"
+  ],
+  "sourceHashes": {
+    "apps/web/app/api/auth/callback/route.ts": "24d3e2dbfdd88069a44899987e312ee286bc13f9a4bec539617fb170c499ec87",
+    "apps/web/app/api/auth/oidc/start/route.ts": "4fd57311e5566e49f6a09c8110915acc29e9a465d446857a132c6e452732b80e",
+    "apps/web/app/api/auth/oidc/logout/route.ts": "202629d8142a236584f317f05d972771c3808ba6e007e530226b726a8f6e5b99",
+    "apps/web/app/login/page.tsx": "10d6368c9159c20a09428dd7b48f64df85295018baa679f4f204c88954b19bf6",
+    "apps/web/components/app-shell.tsx": "de26ee0feef9e991f715d86027ab5fdc34b6e66288c4cfb913f9467bdb69122b",
+    "apps/web/lib/auth-context.tsx": "04401403b5d1911ca6168cf259e98981c3213aa21845130ea3fc5a3293271fad",
+    "apps/web/lib/onboarding-machine.ts": "1d0b82bcddc5be4ad0f7e90ba1045bf6e4e6fef16293d27ed50da7b1ac13dd99",
+    "apps/web/lib/onboarding-machine.test.mjs": "9931a1285873f6e9bab109aba6635687f6840097ff0a6162dfb4756f19a7f024",
+    "packages/identity/postgres-auth.mjs": "db575e6fa9684ddcdf54c099642a1513c34914e0cd46e267193bcfc9610cab52",
+    "db/disposable.mjs": "97d567095afed0a0875bd6798a70622a0b6f8d51c71dd8b79652742ec20174c6",
+    "db/local-postgres.mjs": "f519a19c59b55a11644c2f7ffec1d0892efca487164e72f422726d124d49ec4f",
+    "tools/local.mjs": "f1a238152a49fbedc37041aa868d1c6afb4693d0d932fe8e971481f63084800f",
+    "openapi/auth.json": "ad376340c97f98c749774451ea13cf33f4ff08e9ce5cb92c3210b6dad0fa638c",
+    "db/returning-user.integration.mjs": "f9d000f7f4400e6f3eda89a6130db90f717fb558f2cf594a094031cf644b6d59",
+    "tools/oidc-flow.test.mjs": "5be133b1c8e414a4c66c81e525e549ceaf80238634ed65ab6b1e81b78a6208da",
+    "tools/returning-user-browser.py": "16bc95914883b2593b460e87ff63881e82ec34ac646d3c46ebb5409533f720de",
+    "tools/test-returning-users.ps1": "d744f17acce0a27aa6c0c7c7681471c75e6ef83fcfc2e63b9eec68f4781629da",
+    "docs/returning-user-testing.md": "ec632e7f9e3e0c9390170d5f9f6f1069c38b4d11936f80504f7b6d7eacd48441"
+  },
+  "unverified": {
+    "live provider account switching": "BLOCKED / NOT RUN",
+    "hosted CI": "NOT RUN, user-deferred",
+    "clean Windows VM": "NOT RUN",
+    "rebuilt offline bundle": "NOT RUN",
+    "legacy disposable data import": "NOT RUN; running server untouched"
+  },
+  "dependenciesChanged": false,
+  "newMigration": false,
+  "userChangesPreserved": true,
+  "officialSources": [
+    "https://developers.google.com/identity/openid-connect/openid-connect#authenticationuriparameters",
+    "https://github.com/keycloak/keycloak/blob/26.8.3/services/src/main/java/org/keycloak/broker/oidc/AbstractOAuth2IdentityProvider.java"
+  ],
+  "warnings": [
+    "Node module-type reparsing warnings observed"
+  ]
+}

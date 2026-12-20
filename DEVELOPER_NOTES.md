@@ -1,5 +1,34 @@
 # Implementation journal
 Append a dated section at each checkpoint.
+## 2026-12-20 — B01–B05 Security Remediation & Hardening Cycle 1 (`0020_audit_hardening.sql`)
+- UTC `2026-12-20T12:29:30Z`, branch `main`, base HEAD **`fc953b2`** (uncommitted `fc953b2-wt-hardening`; 5 untracked seed refs preserved; zero `B06` started).
+- **Red phase proven:** `node --test db/b05-opportunities.integration.mjs` exited `1` (`opportunities/admin/review -> 200 !== 400`, reproducing `DEF-002`).
+- **Fixed & verified locally (`11` defects verified, `2` partial/open, `2` open):**
+  - `db/migrations/0020_audit_hardening.sql` (additive, idempotent, tested on disposable PG 19 & Docker `postgres:19`):
+    - **`DEF-001` (P0):** Added `AND m.revoked_at IS NULL` to `mf_profile.review_badge`, `mf_profile.b04_admin`, and `mf_opportunities.b05_admin`.
+    - **`DEF-002` (P0):** Required integer `expectedVersion` on `b05_admin` project review (`400`/`409 REVISION_CONFLICT`), added `version` + `LIMIT 200` (`DEF-004`). Updated `apps/web/app/admin/review/page.tsx` to pass `project.version`.
+    - **`DEF-003` (P1):** Split `mf_assessments.attempt` RLS from `FOR ALL` into scoped `attempt_select`, `attempt_insert`, `attempt_evaluate_update` + `attempt_immutable_guard` trigger (`42501`).
+    - **`DEF-013` (P2):** Added `mf_assessments.submit_appeal` (`SECURITY DEFINER`) keeping `reviewer_id = NULL, status = 'OPEN'`.
+  - `packages/opportunities/postgres-opportunities.mjs`:
+    - **`DEF-008` (P0):** `assessments/evaluate` checks `applicant_id === id` (`403 SELF_EVALUATION_DENIED`) and `task_owner_id !== id` (`403 FORBIDDEN`) before `FOR UPDATE`.
+    - **`DEF-009` (P1):** `assessments/tasks` verifies `opportunity.owner_id = id` (`404 OPPORTUNITY_NOT_FOUND`).
+    - **`DEF-010` (P1):** `assessments/room-invite` verifies `assessment_task.owner_id = id` (`404 TASK_NOT_FOUND`).
+    - **`DEF-011` (P1):** `drafts/submit` rejects duplicate submission (`409 ALREADY_SUBMITTED`).
+    - Mapped Postgres `40001` → `409 REVISION_CONFLICT`.
+  - `apps/web/app/api/proxy/[...path]/route.ts` & `apps/web/app/api/upload/route.ts`: **`DEF-006` (P1)** reject mismatched `Origin` and cross-site `Sec-Fetch-Site` even with `x-mf-csrf: 1`.
+  - `apps/web/app/api/auth/callback/route.ts`: **`DEF-007` (partial)** honor `bridgeData.account.stage` redirect.
+  - `tools/review-flow-runner.mjs` (renamed from `tools/test-review-flow.mjs`): **`DEF-014` (P3)** eliminated recursive `node:test` warning.
+  - **`DEF-005` (P1):** Reconciled `TESTS.csv` (`AT-B05` + 12 `AT-MF-*` → `PASS`), `FEATURE_TRACKER.csv`, and `docs/security/asvs-threat-model.md` (`ASVS-V2-01` → `PASS_LOCAL`).
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `29.10.2`):**
+  - `node --test db/b05-opportunities.integration.mjs` → **`1/1 PASS`** (13.7s)
+  - `pnpm verify:b021` → **`PASS`** (`eslint .`, 3 builds / 25 web routes, `typecheck`, `163/163` unit with **0 warnings**, `13/13` PG 19 RLS, contract/client/scaffold/E2E/`test:local`/`check-tracker`)
+  - `WRITE_EVIDENCE=1 node db/docker-parity.mjs` → **`PASS`** (`0001`–`0020` + RLS on `postgres:19`)
+  - `.\tools\test-reviews.ps1` → **`PASS`** (`Permission-based reviewer browser PASS 1280 & 375`, `AT-B05-PG 1/1 PASS`)
+  - `./tools/studio.ps1 -Check` → **`PASS`** (`Studio PASS 1280 & 375` incl. `DEF-006` mismatched-`Origin` CSRF `403` + full `axe-core` `color-contrast`)
+  - `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns)
+- **Evidence:** `docs/evidence/B05-hardening.json`, `docs/evidence/B02-docker-parity.json`, `docs/audit/DEFECT_REGISTER.md`.
+- **Remaining open before production / `B06`:** `DEF-004` (case-scoping policy), `DEF-007` (ephemeral fallback keys, NestJS error filter/correlation IDs, `apps/worker` wiring), `DEF-012` (mandatory `expectedVersion` on `opportunities/transition`), `DEF-015` (`ci.yml` cleanup), `MF-023` (reel acceptance), `MF-040` (human merge/filter review), hosted CI, live providers, clean Windows VM.
+
 ## 2026-12-20 — XState v5 Progressive Auth Gates, Next.js 16 proxy.ts & Clean Logged-Out UX (B05)
 - UTC 2026-12-20T08:56:00Z, branch `main`, base HEAD **`5fe0d5b`** (uncommitted `5fe0d5b-wt-b05-gates`; 5 untracked seed refs preserved).
 - **Reused approved component (`REUSE.csv` `R40`, MIT):** installed `xstate@5.33.5` in `@manfund/web` (`0` audit vulns, `SBOM components=306`).
@@ -1570,3 +1599,20 @@ Red: node route-guard test returned null instead of login redirect before protec
 Testing from PowerShell: open C:\manfund, run .\tools\test-reviews.ps1. Optional .\tools\test-reviews.ps1 -ShowBrowser displays the automated synthetic review. Headed variant NOT RUN. It uses installed pinned tools and loopback services, creates no persistent account credentials and never elevates your actual user. To browse the regular app, open Projects then Review workspace. A user without assigned current permission/MFA will correctly see an access explanation.
 
 Rollback: revert this slice's route, wording, guards and test changes as one unit; old /admin routes remain available and no database repair is needed. Do not reset unrelated files. Hosted CI user-deferred, live providers and completed separate clean Windows verification NOT RUN. No B06.
+
+
+B05 returning-user persistence and provider switching repair — 2026-12-20T13:24:36.004251+00:00
+
+Active ticket B05, base fc953b27e145f24033ec70d0b93d3f82770bf3d9, working tree. Preserve the pre-existing hardening changes, staged runner rename, migration 0020 and five untracked reference files. No B06, live providers or credentials added. No commits/staging performed for this mixed working tree.
+
+Decision and causes: normal tools/local.mjs previously built a disposable cluster on every launch. OIDC login omitted saved profile stage and reused the original identity expiry; callback fell back to onboarding. The completed route gate allowed onboarding, the login page linked completed accounts to setup, authorization requests lacked fresh-login/account-selection prompts, and UI logout ignored the provider logout URL. This slice retains development PostgreSQL data outside Git, reads progress under account RLS consistently for login/me, renews expiry only on a fresh trusted bridge login, redirects READY to home, leaves deliberate profile editing available, and finishes provider logout after DB revocation/cookie clearing. Database-read failure returns unavailable rather than inventing an empty profile.
+
+Files changed in this slice: apps/web/app/api/auth/callback/route.ts, apps/web/app/api/auth/oidc/start/route.ts, apps/web/app/api/auth/oidc/logout/route.ts, apps/web/app/login/page.tsx, apps/web/components/app-shell.tsx, apps/web/lib/auth-context.tsx, apps/web/lib/onboarding-machine.ts, apps/web/lib/onboarding-machine.test.mjs, packages/identity/postgres-auth.mjs, db/disposable.mjs, db/local-postgres.mjs, tools/local.mjs, openapi/auth.json, db/returning-user.integration.mjs, tools/oidc-flow.test.mjs, tools/returning-user-browser.py, tools/test-returning-users.ps1, docs/returning-user-testing.md; plus FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md, SESSION_HANDOFF.md and docs/evidence/B05-returning-login.json. Overlapping callback/local-postgres/docs edits preserve the user's hardening changes.
+
+Dependency changes: none; lockfile unchanged. Migration changes by this repair: none. Existing user migration 0020 was preserved and exercised in disposable fixtures. Local role provisioning adds UPDATE(subject_expires_at) for mf_auth under existing forced RLS. Normal local data defaults to %LOCALAPPDATA%\MAN-FUND\local-db, while all automated checks remain disposable. A setup/migration fingerprint and launcher lock reject incompatible/concurrent reuse without reseeding. No existing user database was imported, reset, stopped or modified.
+
+Red evidence: route test returned null instead of / for READY onboarding; OIDC bridge stage was undefined instead of NEEDS_PHONE_OTP; protocol test had missing select_account and redirected returning user to onboarding; expired saved assertion produced SESSION_REQUIRED. Green: .\tools\test-returning-users.ps1 exited 0 (build + 12 focused tests, both browser widths). Final node --test apps/web/lib/onboarding-machine.test.mjs tools/oidc-flow.test.mjs tools/logout-session.test.mjs db/returning-user.integration.mjs with MANFUND_RETURNING_BROWSER=1 exited 0, 12/12, including saved availability/skills/credentials and intercepted provider logout navigation. Existing skills contract lowercases language labels; the test expectation follows that existing behavior. First broad run exposed a duplicate health-pool close in the launcher repair; removed that duplicate according to bootstrap.ts pool ownership. Final pnpm verify:b021 exited 0 (167 unit, 13 PostgreSQL, 4 contract, 3 client, 5 scaffold, 2 E2E, local startup/cleanup, lint/build/typecheck/tracker). node tools/local.mjs --studio-check exited 0, Studio PASS 1280 and PASS 375. pnpm security:scan PASS 0 findings, 306 components; pnpm check:asvs PASS 11 controls. Evidence includes exact commands and code hashes.
+
+Remaining acceptance: live Google/Keycloak chooser and the running broker configuration BLOCKED / NOT RUN; hosted CI user-deferred; clean Windows VM, rebuilt offline bundle and import of legacy disposable user data NOT RUN. An already-running old disposable launcher is untouched; preserve/export its data before stopping it if needed. This change cannot recover previously deleted temporary records. Existing B05 audit/human-review blockers remain, so B05 stays REVIEW and B06 closed. Module-type reparsing warnings were observed; do not claim warning-free output.
+
+Rollback: revert only this slice's auth/route/test changes, preserving the user's hardening changes and migration 0020. Keep the saved database directory. Reverting the launcher to disposable behavior would open a different empty database; export and review a forward migration instead of deleting saved data. Do not bypass fingerprint or launcher lock checks. Test guide: docs/returning-user-testing.md.

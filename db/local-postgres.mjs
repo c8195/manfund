@@ -1,13 +1,27 @@
 import { once } from 'node:events';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { Pool } from 'pg';
 import { createCluster, fixtureDb, read } from './disposable.mjs';
 
 /** Creates a synthetic database only. The supplied cleanup registrar owns its lifetime. */
-export async function localPostgres(lifecycle, { auth = false } = {}) {
-  const { data, run, sql } = createCluster(lifecycle);
+export async function localPostgres(lifecycle, { auth = false, storageRoot } = {}) {
+  // Saved development data is opt-in here; tests remain disposable by default.
+  // An exact setup fingerprint prevents implicit migrations or reseeding on reuse.
+  const setupHash=createHash('sha256').update(readFileSync(new URL(import.meta.url)));
+  for(const file of readdirSync(new URL('migrations/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort()) setupHash.update(read('migrations/'+file));
+  setupHash.update(read('seeds/synthetic.sql'));
+  const fingerprint=setupHash.digest('hex');
+  const manifest=storageRoot && join(storageRoot,'manfund-local.json');
+  if(storageRoot && existsSync(storageRoot)) {
+    let previous;
+    try { previous=JSON.parse(readFileSync(manifest,'utf8')); } catch { throw new Error('Saved local database manifest missing; preserve this directory and inspect it before recovery.'); }
+    if(previous.fingerprint!==fingerprint || previous.auth!==auth || previous.synthetic!==true || !existsSync(join(storageRoot,'data','PG_VERSION'))) throw new Error('Saved local database is incompatible with this setup; preserve it and review a forward migration.');
+  }
+  const { data, run, sql, existing } = createCluster(lifecycle,{storageRoot});
+  if(!existing) {
   sql('CREATE DATABASE manfund_synthetic;', { db: 'postgres' });
   sql(read('migrations/0001_bootstrap.sql'));
   sql("SET manfund.fixture_mode = 'on';\n" + read('seeds/synthetic.sql'));
@@ -29,7 +43,7 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       '0005_b03_governance', '0006_b03_auth_api', '0007_b04_handles', '0008_b04_profile_uploads',
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
-      '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search']) {
+      '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -42,6 +56,7 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
         mf_identity.email_challenge, mf_identity.phone_challenge, mf_identity.security_event,
         mf_identity.consent_event TO mf_auth;
       GRANT UPDATE(email_normalized,email_verified_at,phone_verified_at,age_eligible) ON mf_identity.account TO mf_auth;
+      GRANT UPDATE(subject_expires_at) ON mf_identity.external_identity TO mf_auth;
       GRANT UPDATE(revoked_at) ON mf_identity.session TO mf_auth;
       GRANT UPDATE(consumed_at,revoked_at) ON mf_identity.email_challenge TO mf_auth;
       GRANT UPDATE(consumed_at,revoked_at,attempts) ON mf_identity.phone_challenge TO mf_auth;
@@ -78,6 +93,7 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       GRANT SELECT, INSERT, UPDATE ON mf_assessments.assessment_task, mf_assessments.room_invite,
         mf_assessments.attempt, mf_assessments.evaluation_appeal, mf_assessments.watermarked_sample TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_opportunities.b05_admin(bytea, jsonb) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_assessments.submit_appeal(bytea, uuid, text) TO mf_auth;
       GRANT SELECT ON mf_profile.public_search_profiles TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
@@ -89,6 +105,8 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
   }
   writeFileSync(join(data, 'pg_hba.conf'), roles.map(role =>
     'host manfund_synthetic ' + role + ' 127.0.0.1/32 trust\n').join(''));
+  if(manifest) writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true})+'\n');
+  }
   const reservation = createServer().listen(0, '127.0.0.1');
   await once(reservation, 'listening');
   const { port } = reservation.address();

@@ -8,10 +8,11 @@ import { SocialAuthButtons } from '../../components/social-auth';
 import { Alert, Badge, Field } from '../../components/ui';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
+import { getStageTargetUrl } from '../../lib/onboarding-machine';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { account, oidcUser, loading, refresh, signOutOidc } = useAuth();
+  const { account, oidcUser, loading, refresh, signOutOidc, stage } = useAuth();
   const [deviceId, setDeviceId] = useState('web-browser-1');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'danger'; text: string } | null>(null);
@@ -87,12 +88,10 @@ export default function LoginPage() {
             {account ? (
               <div className="mf-row">
                 <Link
-                  href={account.status === 'CONTACTS_VERIFIED' && account.ageEligible ? '/onboarding' : '/signup'}
+                  href={getStageTargetUrl(stage)}
                   className="mf-btn mf-btn-primary"
                 >
-                  {account.status === 'CONTACTS_VERIFIED' && account.ageEligible
-                    ? 'Continue onboarding'
-                    : 'Complete OTP & 18+ consent'}
+                  {stage === 'READY' ? 'Open workspace' : 'Continue account setup'}
                   <ArrowRight size={15} />
                 </Link>
                 <Link href="/profile/edit" className="mf-btn mf-btn-secondary">Profile workspace</Link>

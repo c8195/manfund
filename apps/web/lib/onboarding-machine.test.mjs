@@ -126,6 +126,12 @@ test('reserved handle advances to profile and cannot reopen handle reservation',
   assert.equal(resolveRouteRedirect('NEEDS_PROFILE','/onboarding','?step=handle'),'/profile/edit');
 });
 
+test('completed returning users leave setup URLs for home while profile editing remains available',()=>{
+  assert.equal(resolveRouteRedirect('READY','/onboarding'),'/');
+  assert.equal(resolveRouteRedirect('READY','/login','?next=%2Fonboarding'),'/');
+  assert.equal(resolveRouteRedirect('READY','/profile/edit'),null);
+});
+
 test('sanitizeNextPath prevents open redirects and auth loops', () => {
   assert.equal(sanitizeNextPath('/projects?tab=mine'), '/projects?tab=mine');
   assert.equal(sanitizeNextPath('https://evil.example'), null);

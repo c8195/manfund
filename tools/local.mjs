@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { localPostgres } from '../db/local-postgres.mjs';
 import { startApi } from '../apps/api/dist/bootstrap.js';
 import { processNextUpload } from '../packages/uploads/postgres-worker.mjs';
@@ -26,7 +28,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 try {
-  const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } }, { auth: true });
+  const checking=process.argv.includes('--studio-check') || process.argv.includes('--check');
+  const storageRoot=checking?undefined:process.env.MANFUND_LOCAL_DATA || join(process.env.LOCALAPPDATA || homedir(),'MAN-FUND','local-db');
+  const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } }, { auth: true, storageRoot });
+  if(storageRoot) console.log('Saved local synthetic PostgreSQL data: '+storageRoot);
   // One bounded scan at a time. Scan failure leaves the object private for retry.
   let scanning = false;
   let pendingScan = Promise.resolve();
@@ -89,7 +94,7 @@ try {
     await close();
     console.log('Local B02.1 startup and cleanup PASS');
   } else {
-    console.log('Synthetic disposable data only. Press Ctrl+C to stop.');
+    console.log('Synthetic local data is retained across restarts. Press Ctrl+C to stop.');
   }
 } catch (error) {
   if (process.argv.includes('--studio-check')) console.error('Studio check failed', error.name);

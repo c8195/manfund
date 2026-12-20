@@ -1,3 +1,39 @@
+# B05 returning-user login and persistence repair verified locally
+
+UTC 2026-12-20T13:24:36.004251+00:00. Active ticket B05. Current Git revision fc953b27e145f24033ec70d0b93d3f82770bf3d9; uncommitted working tree with pre-existing user hardening changes and staged runner rename preserved. No new commit or staging performed. No B06 started.
+
+Current change complete locally: existing completed identity returns home; new/incomplete identity resumes its own gates; normal launcher retains local PostgreSQL data between starts; saved profile/craft/languages/skills/availability/credentials survive complete DB restart. Login and me share saved stage reads. Expired identity assertions renew on fresh trusted login. Provider requests ask for Google account selection or fresh Keycloak login, and UI follows provider logout after revocation/cookie clearing. No implicit account linking or bypass of contact/consent gates.
+
+Changed files for this slice: apps/web/app/api/auth/callback/route.ts, apps/web/app/api/auth/oidc/start/route.ts, apps/web/app/api/auth/oidc/logout/route.ts, apps/web/app/login/page.tsx, apps/web/components/app-shell.tsx, apps/web/lib/auth-context.tsx, apps/web/lib/onboarding-machine.ts, apps/web/lib/onboarding-machine.test.mjs, packages/identity/postgres-auth.mjs, db/disposable.mjs, db/local-postgres.mjs, tools/local.mjs, openapi/auth.json, db/returning-user.integration.mjs, tools/oidc-flow.test.mjs, tools/returning-user-browser.py, tools/test-returning-users.ps1, docs/returning-user-testing.md, FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md, SESSION_HANDOFF.md, docs/evidence/B05-returning-login.json. Pre-existing unrelated changes remain untouched, including migration 0020 and review/opportunity hardening. Preserve CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
+
+Last completed functional command: node tools/local.mjs --studio-check, exit 0, Studio PASS 1280 and Studio PASS 375. Final focused command: node --test apps/web/lib/onboarding-machine.test.mjs tools/oidc-flow.test.mjs tools/logout-session.test.mjs db/returning-user.integration.mjs, with MANFUND_RETURNING_BROWSER=1 and pinned Node/PG/Python, exit 0, tests 12 pass 12 fail 0, Returning/new account browser PASS 1280 and PASS 375. pnpm verify:b021 exit 0 (167 unit, 13 PostgreSQL, contract/client/scaffold/E2E/local startup checks). pnpm security:scan exit 0, zero findings; pnpm check:asvs exit 0, 11 controls. Current known local failure: none. Earlier duplicate cleanup failure was repaired. Exact evidence: docs/evidence/B05-returning-login.json.
+
+Tests NOT RUN / blockers: live Google/Keycloak realm account switching BLOCKED under no-live-provider constraint; hosted CI user-deferred; separate clean Windows VM, rebuilt offline bundle and import of old disposable-instance data NOT RUN. Existing B05 audit acceptance blockers remain; this is not production signoff. Current user server was left running untouched. Do not stop an old disposable launcher containing needed data before preserving/exporting it. New saved data defaults outside Git to %LOCALAPPDATA%\MAN-FUND\local-db. Existing directory mismatch must fail without reseeding; review forward migration rather than deleting it.
+
+Next action: inspect this repair alongside the preserved user diff; rerun .\tools\test-returning-users.ps1 if necessary. No new ticket. Exact recovery command: .\tools\test-returning-users.ps1. No new dependency, lockfile, migration or generated-client change in this slice. Rollback only these auth/launcher edits while retaining saved data and user hardening.
+
+Final documentation validation: node tools/check-tracker.mjs and node tools/check-handoff.mjs printed PASS, pnpm security:scan printed PASS with zero findings and 306 components, and git diff --check exited 0. Generated health client and lockfile have no diff. The existing staged runner rename remains the only staged change. Last command before this handoff receipt was git diff --cached --name-status, exit 0, showing only that preserved rename.
+
+Historical handoff follows.
+
+# B01–B05 security remediation & hardening cycle 1 complete — REVIEW (0020_audit_hardening.sql, P0/P1 verified locally)
+
+UTC `2026-12-20T12:29:30Z`. Active ticket **`B05`** (hardening `B01`–`B05`). Branch `main`. Base HEAD **`fc953b2`** (uncommitted `fc953b2-wt-hardening`; 5 untracked seed refs preserved). **No `B06` started.**
+- **All P0 defects & core P1 ownership/CSRF/tracker defects fixed and verified locally:** `DEF-001` (`m.revoked_at IS NULL` in `review_badge`/`b04_admin`/`b05_admin`), `DEF-002` (required `expectedVersion` + `409 REVISION_CONFLICT` + UI payload), `DEF-003` (split `attempt` RLS + immutable trigger), `DEF-005` (`TESTS.csv` / `FEATURE_TRACKER.csv` / `asvs-threat-model.md` reconciled), `DEF-006` (CSRF rejects mismatched `Origin` even with `x-mf-csrf: 1`), `DEF-008` (self-evaluation `403`), `DEF-009` (`assessments/tasks` owner check `404`), `DEF-010` (`room-invite` owner check `404`), `DEF-011` (`drafts/submit` duplicate `409`), `DEF-013` (`submit_appeal` `SECURITY DEFINER`), `DEF-014` (`tools/review-flow-runner.mjs`, 0 recursive warnings).
+- **Additive migration:** `db/migrations/0020_audit_hardening.sql` (disposable PG 19 + Docker `postgres:19` only; **never executed on production/shared DB**).
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `29.10.2`):**
+  - `node --test db/b05-opportunities.integration.mjs` (`1/1 PASS`, red `200 !== 400` → green)
+  - `pnpm verify:b021` (`PASS`, `163/163` unit with 0 warnings, `13/13` PG 19 RLS, 25 web routes, contract/client/scaffold/E2E/`test:local`/`check-tracker`)
+  - `WRITE_EVIDENCE=1 node db/docker-parity.mjs` (`PASS`, `0001`–`0020` + RLS)
+  - `.\tools\test-reviews.ps1` (`PASS`, `1280` & `375`, `AT-B05-PG 1/1 PASS`)
+  - `./tools/studio.ps1 -Check` (`Studio PASS 1280 & 375` incl. `DEF-006` CSRF `403` + full `axe-core` `color-contrast`)
+  - `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns)
+- **Evidence:** `docs/evidence/B05-hardening.json`, `docs/evidence/B02-docker-parity.json`, `docs/audit/DEFECT_REGISTER.md`.
+- **B05 readiness decision:** **`NOT READY` for production / `B06`** pending human review of `0020_audit_hardening.sql`, open `DEF-004`/`DEF-007`/`DEF-012`/`DEF-015`, `MF-023`/`MF-040` acceptance (`BLOCKED`), hosted CI, live providers, and clean Windows VM.
+- **Next safe action:** Human review & commit of this hardened `B01`–`B05` checkpoint over `fc953b2`, then resolve `DEF-004`/`DEF-007`/`DEF-012`/`DEF-015` and `MF-023`/`MF-040` before authorizing `B06`.
+
+Historical handoff follows.
+
 # B05 permission-based review workflow
 
 Implementation checkpoint committed locally as 588251b311fbd796af7e83d6c2b6ac342cea0262. Last checkpoint command git commit -m 'Use permission-based review workspaces and test ordinary reviewers' exited 0. Tracked working tree is clean at that checkpoint; the five unrelated untracked references remain preserved. This receipt changes continuity metadata only.

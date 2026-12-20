@@ -29,7 +29,6 @@ function RouteGuardSync() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { locale, setLocale, t } = useI18n();
   const { account, oidcUser, stage, handle, signOut, signOutOidc } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -59,12 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   async function handleSignOut() {
     if (!(await signOut())) return;
     setDrawerOpen(false);
-    // Hard-navigate to /login to clear in-memory React state and avoid stale ?next= redirects across accounts.
-    if (typeof window !== 'undefined') {
-      window.location.replace('/login');
-    } else {
-      router.push('/login');
-    }
+    // AuthProvider owns the hard navigation, including provider logout for SSO.
   }
 
   return (

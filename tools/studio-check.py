@@ -256,6 +256,19 @@ with sync_playwright() as pw:
         check_a11y(page, f'/assessments ({width})')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /assessments ({width})'
 
+        # DEF-006: mismatched Origin MUST be denied even if x-mf-csrf: 1 is present
+        csrf_proxy = context.request.post(
+            base + '/api/proxy/opportunities/projects',
+            headers={'Origin': 'https://evil.example.invalid', 'x-mf-csrf': '1', 'content-type': 'application/json'},
+            data='{"title":"csrf"}',
+        )
+        assert csrf_proxy.status == 403, f'Proxy CSRF bypass with mismatched Origin: {csrf_proxy.status}'
+        csrf_upload = context.request.post(
+            base + '/api/upload',
+            headers={'Origin': 'https://evil.example.invalid', 'x-mf-csrf': '1'},
+        )
+        assert csrf_upload.status == 403, f'Upload CSRF bypass with mismatched Origin: {csrf_upload.status}'
+
         # 9. Sign out clears HttpOnly cookie (open mobile drawer on 375px)
         menu_btn = page.get_by_role('button', name='Open menu')
         if menu_btn.is_visible():

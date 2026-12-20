@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
   }
   const { issuer, clientId } = getOidcConfig();
   const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
-  const logoutUrl = `${issuer}/protocol/openid-connect/logout?client_id=${encodeURIComponent(clientId)}&post_logout_redirect_uri=${encodeURIComponent(`${req.nextUrl.origin}/login`)}`;
+  const logoutUrl = `${issuer}/protocol/openid-connect/logout?client_id=${encodeURIComponent(clientId)}&post_logout_redirect_uri=${encodeURIComponent(`${origin}/login`)}`;
   const res = NextResponse.json({ cleared: true, logoutUrl });
   res.cookies.set(OIDC_SESSION_COOKIE, '', { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/', maxAge: 0 });
   res.cookies.set('mf_session', '', { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/', maxAge: 0 });

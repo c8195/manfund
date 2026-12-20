@@ -86,6 +86,7 @@ const m16 = readDb('migrations/0016_b05_opportunities.sql');
 const m17 = readDb('migrations/0017_b05_assessments.sql');
 const m18 = readDb('migrations/0018_b05_search.sql');
 const m19 = readDb('migrations/0019_b05_review_and_profile_search.sql');
+const m20 = readDb('migrations/0020_audit_hardening.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -236,17 +237,18 @@ try {
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '1');
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '0');
 
-  // 7. B05 migrations 0016-0019 idempotent replay + FTS GIN + RLS + b05_admin + public_search_profiles
-  for (const mig of [m16, m17, m18, m19]) {
+  // 7. B05 migrations 0016-0020 idempotent replay + FTS GIN + RLS + b05_admin + audit hardening
+  for (const mig of [m16, m17, m18, m19, m20]) {
     psql(mig);
     psql(mig);
   }
-  assert.equal(psql('SELECT count(*) = 19 AND max(version) = 19 FROM mf_meta.schema_version;'), 't');
+  assert.equal(psql('SELECT count(*) = 20 AND max(version) = 20 FROM mf_meta.schema_version;'), 't');
   psql(`
     GRANT USAGE ON SCHEMA mf_opportunities, mf_assessments TO mf_auth;
     GRANT SELECT ON mf_opportunities.project, mf_opportunities.opportunity, mf_opportunities.public_search_opportunities, mf_profile.public_search_profiles TO mf_auth;
     GRANT INSERT(id,owner_id,title,format,region,primary_language,summary) ON mf_opportunities.project TO mf_auth;
     GRANT EXECUTE ON FUNCTION mf_opportunities.b05_admin(bytea, jsonb) TO mf_auth;
+    GRANT EXECUTE ON FUNCTION mf_assessments.submit_appeal(bytea, uuid, text) TO mf_auth;
   `);
   psql("SET ROLE mf_auth; UPDATE mf_opportunities.project SET publisher_verified=true;", { expectError: 'permission denied' });
   assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_opportunities.public_search_opportunities;').split('\n').pop(), '0');
@@ -277,8 +279,8 @@ try {
       'taxonomy_node RLS SELECT policy returns 55 roles across 11 departments; writes denied to mf_auth',
       'profile_craft_detail RLS isolates account A from B and unscoped queries',
       'public_card_by_handle security-barrier view deployed for /u/[handle]',
-      '0016-0019 B05 idempotent replay (schema_version count=19, max=19)',
-      'mf_auth denied UPDATE on project.publisher_verified; b05_admin + public_search_opportunities + public_search_profiles active',
+      '0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)',
+      'mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active',
     ],
   };
 

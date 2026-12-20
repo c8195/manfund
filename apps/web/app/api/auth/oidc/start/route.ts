@@ -7,7 +7,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const { issuer, clientId } = getOidcConfig();
   const provider = req.nextUrl.searchParams.get('provider') === 'google' ? 'google' : 'keycloak';
-  const callbackUrl = `${req.nextUrl.origin}/api/auth/callback`;
+  const requestUrl = new URL(req.url);
+  requestUrl.host = req.headers.get('host') ?? requestUrl.host;
+  const origin = requestUrl.origin;
+  const callbackUrl = `${origin}/api/auth/callback`;
 
   try {
     const discRes = await fetch(`${issuer}/.well-known/openid-configuration`, {
@@ -15,11 +18,11 @@ export async function GET(req: NextRequest) {
       signal: AbortSignal.timeout(4000),
     });
     if (!discRes.ok) {
-      return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=provider_unavailable`);
+      return NextResponse.redirect(`${origin}/login?oidc_error=provider_unavailable`);
     }
     const disc = (await discRes.json()) as { authorization_endpoint?: string };
     if (!disc.authorization_endpoint) {
-      return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=discovery_invalid`);
+      return NextResponse.redirect(`${origin}/login?oidc_error=discovery_invalid`);
     }
 
     const state = randomBytes(16).toString('base64url');
@@ -36,6 +39,9 @@ export async function GET(req: NextRequest) {
     authUrl.searchParams.set('nonce', nonce);
     authUrl.searchParams.set('code_challenge', codeChallenge);
     authUrl.searchParams.set('code_challenge_method', 'S256');
+    // Do not silently reuse the provider account from a previous app session.
+    authUrl.searchParams.set('max_age', '0');
+    authUrl.searchParams.set('prompt', provider === 'google' ? 'select_account' : 'login');
     if (provider === 'google') {
       authUrl.searchParams.set('kc_idp_hint', 'google');
     }
@@ -49,6 +55,6 @@ export async function GET(req: NextRequest) {
     );
     return res;
   } catch {
-    return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=keycloak_unreachable`);
+    return NextResponse.redirect(`${origin}/login?oidc_error=keycloak_unreachable`);
   }
 }

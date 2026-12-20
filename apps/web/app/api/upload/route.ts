@@ -5,15 +5,22 @@ const MAX_PNG_BYTES = 40960;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function isSameOrigin(req: NextRequest): boolean {
-  if (req.headers.get('x-mf-csrf') === '1') return true;
-  const origin = req.headers.get('origin');
-  const host = req.headers.get('host');
-  if (!origin || !host) return false;
-  try {
-    return new URL(origin).host === host;
-  } catch {
+  const secFetchSite = req.headers.get('sec-fetch-site');
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') {
     return false;
   }
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('host');
+  // Never let x-mf-csrf bypass a mismatched Origin header (DEF-006).
+  if (origin) {
+    if (!host) return false;
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  return req.headers.get('x-mf-csrf') === '1';
 }
 
 /**
