@@ -1,13 +1,13 @@
 # B05 onboarding recovery verified locally
 
-Working tree remains uncommitted until the authorized local checkpoint. Unrelated reference files are preserved.
+Implementation committed locally as 6e704b32dffd2f9d3cfebff214c676f7a5d0cff9. This receipt update changes metadata only. Five unrelated reference files remain untracked and preserved.
 Next safe action is to inspect that checkpoint and resume only the recorded ticket. No B06 work is authorized in this continuation.
 
 UTC 2026-12-20T09:33:41.231535+00:00. Active ticket B05. Base Git revision 5fe0d5b101ed883f95554bb0bbeab9ffce4bae80. Existing user B05 working changes are preserved. No B06 work started. Local commit authorized; GitHub publication and hosted CI deferred by user.
 
 The reported handle dead-end is repaired. Wizard substeps recover from stored completion/skip records. Optional fields have explicit skips, and craft must be selected from the active catalogue. Reserved handles advance to profile creation and cannot reopen reservation by URL or refresh.
 
-Last completed command was node tools/local.mjs --studio-check. Exact result was Studio PASS 1280 and Studio PASS 375, exit 0. pnpm verify:b021 also passed. Evidence and source hashes are in docs/evidence/B05-onboarding-recovery.json. Final tracker and unit checks precede the local checkpoint.
+Last completed command was node tools/local.mjs --studio-check. Exact result was Studio PASS 1280 and Studio PASS 375, exit 0. pnpm verify:b021 also passed. Evidence and source hashes are in docs/evidence/B05-onboarding-recovery.json. Final tracker, handoff and whitespace checks passed, and pnpm test passed 163/163. Last checkpoint command was git commit -m "Fix persisted onboarding progression and checkpoint local B05 work", exit 0, implementation revision 6e704b32dffd2f9d3cfebff214c676f7a5d0cff9.
 
 NOT RUN are hosted CI (user-deferred), live providers and completed clean Windows Sandbox verification. The prior interrupted Sandbox run has no final PASS marker. No credentials or live application integrations were added.
 
