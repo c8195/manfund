@@ -28,8 +28,9 @@ test('fresh directory installs the frozen workspace and builds and starts all ap
     console.log(args.join(' ') + ' PASS');
   }
   try {
-    const files = execFileSync('git', ['ls-files', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
+    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
     for (const file of files) {
+      if (/(^|\/)\.env(\.|$)/.test(file) && file !== '.env.example') continue;
       const target = join(destination, file);
       mkdirSync(dirname(target), { recursive: true });
       copyFileSync(join(source, file), target);

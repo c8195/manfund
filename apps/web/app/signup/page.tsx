@@ -3,6 +3,7 @@
 import { ArrowRight, CheckCircle2, Mail, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { SocialAuthButtons } from '../../components/social-auth';
 import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../components/ui';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
@@ -203,7 +204,16 @@ export default function SignupPage() {
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       {currentStep === 0 && (
-        <form className="mf-card mf-stack" onSubmit={handleRegister}>
+        <div className="mf-stack">
+          <section className="mf-card mf-stack">
+            <div className="mf-card-head">
+              <h2 className="mf-h2" style={{ margin: 0 }}>Sign up with Google or Keycloak</h2>
+              <Badge tone="info">OIDC PKCE</Badge>
+            </div>
+            <SocialAuthButtons mode="signup" />
+          </section>
+
+          <form className="mf-card mf-stack" onSubmit={handleRegister}>
           <div className="mf-card-head">
             <div>
               <h2 className="mf-h2">Step 1 · Register synthetic identity</h2>
@@ -226,6 +236,7 @@ export default function SignupPage() {
             </button>
           </div>
         </form>
+        </div>
       )}
 
       {account && currentStep === 1 && (

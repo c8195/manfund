@@ -1,0 +1,131 @@
+{
+  "utc": "2026-12-20T04:59:00.679993+00:00",
+  "revision": "f50a2a05abe145ffd9945ce1b346b6d57fef195b",
+  "scope": "B01-B04 local stabilization; B05 closed",
+  "status": "LOCAL_PROCESSING_REVIEW_AND_BUNDLE_VERIFIED; B04_ACCEPTANCE_INCOMPLETE",
+  "requirements": 48,
+  "commands": [
+    {
+      "command": "pnpm test",
+      "result": "PASS",
+      "observed": "144/144 PASS"
+    },
+    {
+      "command": "pnpm test:integration",
+      "result": "PASS",
+      "observed": "12/12"
+    },
+    {
+      "command": "node --test db/b04-api.integration.mjs",
+      "result": "PASS",
+      "observed": "Real pinned ClamAV, derivative publication, owner FK denial, MFA review issuance, organizational expiry and revocation, immutable review events"
+    },
+    {
+      "command": "node tools/local.mjs --studio-check",
+      "result": "PASS",
+      "observed": "1280 and 375; automatic scan followed by successfully decoded public preview"
+    },
+    {
+      "command": "node db/docker-parity.mjs",
+      "result": "PASS",
+      "observed": "Idempotent migrations through 0014"
+    },
+    {
+      "command": "pnpm lint; pnpm build; pnpm typecheck",
+      "result": "PASS",
+      "observed": "API, worker and web; host type isolation repaired and independently tested"
+    },
+    {
+      "command": "pnpm contract:check; pnpm client:check",
+      "result": "PASS",
+      "observed": "4 contract and 3 client tests; generated source/type checks"
+    },
+    {
+      "command": "pnpm test:reproduce",
+      "result": "PASS",
+      "observed": "Offline current working-source install/build/startup in fresh directory"
+    },
+    {
+      "command": "pnpm security:scan; pnpm check:asvs",
+      "result": "PASS",
+      "observed": "0 secret findings, 305 SBOM components, 11 development controls"
+    },
+    {
+      "command": "node tools/offline-bundle.mjs create <new temporary bundle directory>",
+      "result": "PASS",
+      "observed": "Format 2 content store snapshot; 305 lock entries; Node and pnpm runtimes"
+    },
+    {
+      "command": "node --test tools/offline-bundle.integration.mjs",
+      "result": "PASS",
+      "observed": "1/1; 330255 ms; 262 packages reused, zero downloads; builds, lint, typecheck, unit, contract, client and scaffold checks passed",
+      "previous_failure": "Parent ambient @types/node caused TS2403; explicit type configuration and adversarial regression fixed it",
+      "environment": {
+        "MANFUND_OFFLINE_BUNDLE": "C:/manfund-artifacts/B04-offline-20261220"
+      }
+    },
+    {
+      "command": "node tools/check-tracker.mjs; node tools/check-handoff.mjs; git diff --check",
+      "result": "PASS",
+      "observed": "Tracker/continuity validators and whitespace checks pass; CRLF conversion warnings only"
+    }
+  ],
+  "not_run": [
+    "Hosted GitHub Actions execution",
+    "Live identity/email/SMS/storage providers",
+    "Separate clean Windows VM or Sandbox"
+  ],
+  "runtime": [
+    "C:/ProgramData/nvm/v26.15.1/node.exe",
+    "PG_BIN=C:/Program Files/PostgreSQL/19/bin",
+    "COREPACK_ENABLE_NETWORK=0",
+    "PNPM_CONFIG_OFFLINE=true",
+    "NEXT_TELEMETRY_DISABLED=1",
+    "STUDIO_PYTHON=C:/Users/Admin/AppData/Local/Programs/Python/Python314/python.exe"
+  ],
+  "scanner": "clamav/clamav@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd",
+  "limitations": [
+    "Acceptance matrix describes local model and synthetic runtime evidence; it does not certify all production deployments.",
+    "Local scheduler runs in the disposable launcher and uses a separate restricted database pool.",
+    "Offline bundle contains the local pnpm content store and is larger than a minimal dependency bundle."
+  ],
+  "bundle": {
+    "path": "C:/manfund-artifacts/B04-offline-20261220",
+    "tested_manifest_sha256": "a815ea149c58b4c4c74dc0f4010228e7a129a565e434a3b634c3765af88174de",
+    "log": "C:/manfund-artifacts/B04-restore-20261220.log",
+    "environment": "Fresh directories and empty package caches on current Windows host; separate VM NOT RUN",
+    "post_restore_updates": "Credential-default removal, scoped error mapping and documentation/test updates are locally verified and will be refreshed into the bundle; dependency lock and bundled content store unchanged."
+  },
+  "remaining_acceptance_gaps": [
+    "MF-040 administrative taxonomy editing UI remains pending in the existing tracker; model tests and seed data do not establish full UI acceptance.",
+    "MF-023 video/showreel approval remains unverified; PNG processing and public preview are verified.",
+    "Hosted CI, live providers and separate clean Windows VM remain NOT RUN."
+  ],
+  "changed_code_files": {
+    "db/migrations/0014_b04_processing_review.sql": "87f2647922739116f3980238a1ce43d7915a983f4af70c3845a657029fdba2d5",
+    "packages/uploads/postgres-worker.mjs": "a0f33d4a334766188e4de57933ecd11dca98341987ea49c3505055b004db7d0c",
+    "packages/uploads/postgres-worker.test.mjs": "d812df4fc29d53f1a8bf65d76f6c98813360051de80bccb4726613b3c8b599f2",
+    "db/local-postgres.mjs": "ee08d5f05eac5d4341c45036aec366d3e3a98e38644ced2ffb260ce595044d68",
+    "db/b04-api.integration.mjs": "5b5a2247a83419c8eaaf898a18ff921b1c3276ead44b853c8ae49aa8abda548a",
+    "db/docker-parity.mjs": "30d90ef392cdccd12d7bc30cb428f494bbd01e7f4e666ea2d10b07be0aca223b",
+    "packages/profile/postgres-profile.mjs": "eca16f16edef49d86e897ed70e29e3c0866f157ac599a98a3171b01f780057a2",
+    "openapi/profile.json": "f70dcbf6a0f2d8991fb0afc82d4826e160908de42158c8a5dda26de2dce2183e",
+    "apps/web/app/u/[handle]/page.tsx": "5daca687a0ef9a4bc7a54f5ce68c79768e0da8e978d0a639a5208db5b44177e1",
+    "tools/local.mjs": "7ce4ab95b3a4a950243e7d36ca2b34fc520fe0eb30936abb13025bd437956da9",
+    "tools/offline-bundle.mjs": "21b0491f948af56eef8db546dd9a1551f7739af991e535d92195e2730c483a58",
+    "tools/offline-bundle.integration.mjs": "0f14c33fb250b8de1a8617fb2cf9af0a301a1acd0b9bfa8a871c4af751908ebd",
+    "tools/offline-bundle.test.mjs": "68f76149555b8ec287138f2682a7e12662f62223e693d9afe4d193959bdfe23c",
+    "tools/studio-check.py": "de1fe9bae8f968e8dd1a51849bdb4329e5a5c5edcf0eddc548c5f6bf9ab79934",
+    "tools/health-types-isolation.test.mjs": "f1c37b72ddfb2e8ac74d7928ebc4e6ec32ed1406a4063979c61f38082d50e6a8",
+    "tsconfig.health-client.json": "d29c0a6cccf68a78cdbaeb30b5e1bb1a66b024774cb068551ccf0ee67ab1c38a",
+    "package.json": "29f22f94737e34b051cdb616766bd14f66487b86d646eecde69c11cbdf983bbf",
+    "docker-compose.local-services.yml": "138f7abba77e1afb4079474d8fac2d864dfd2ce35046fd05e6707096d2c1accb",
+    "tools/environment-example.test.mjs": "69b3b1a716a3311e7320f63fc5ab7fcf24d5953325bab20e86bcc745eb2c179d"
+  },
+  "post_restore_validation": [
+    "Bootstrap credential fallback removed and guard test PASS",
+    "Review-only permission error mapping verified by persistent integration PASS",
+    "Migration 0014 upgraded an existing mf_auth role and removed direct badge-write grants; replay and persistent integration PASS",
+    "Docker PostgreSQL 19 parity replay PASS"
+  ]
+}

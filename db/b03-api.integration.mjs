@@ -133,3 +133,68 @@ test('Nest without a PostgreSQL auth pool serves docs but never stores accounts 
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: 'AUTH_UNAVAILABLE' });
 });
+
+test('local OIDC bridge creates/reuses RLS account strictly with valid bridge secret and issuer', async t => {
+  const prevSecret = process.env.OIDC_BRIDGE_SECRET;
+  const prevIssuer = process.env.OIDC_ISSUER;
+  const prevClient = process.env.OIDC_CLIENT_ID;
+  process.env.OIDC_BRIDGE_SECRET = 'test-bridge-secret-123456';
+  process.env.OIDC_ISSUER = 'http://127.0.0.1:18080/realms/manfund';
+  process.env.OIDC_CLIENT_ID = 'manfund-web';
+  t.after(() => {
+    if (prevSecret === undefined) delete process.env.OIDC_BRIDGE_SECRET; else process.env.OIDC_BRIDGE_SECRET = prevSecret;
+    if (prevIssuer === undefined) delete process.env.OIDC_ISSUER; else process.env.OIDC_ISSUER = prevIssuer;
+    if (prevClient === undefined) delete process.env.OIDC_CLIENT_ID; else process.env.OIDC_CLIENT_ID = prevClient;
+  });
+
+  const db = await localPostgres(t, { auth: true });
+  const app = await startApi({ port: 0, authPool: db.authPool });
+  t.after(() => app.close());
+  t.after(() => db.pool.end());
+  const base = await app.getUrl() + '/api/v1/auth/';
+
+  const payload = {
+    issuer: 'http://127.0.0.1:18080/realms/manfund',
+    audience: 'manfund-web',
+    subject: 'kc-sub-google-1',
+    email: 'creator.oidc@example.invalid',
+    emailVerified: true,
+    deviceId: 'google-oidc',
+  };
+
+  // Without bridge secret -> MUST fail closed (403)
+  const noSecret = await fetch(base + 'oidc/local-login', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  assert.equal(noSecret.status, 403);
+
+  // Wrong issuer -> MUST fail closed (400)
+  const badIssuer = await fetch(base + 'oidc/local-login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mf-bridge-secret': 'test-bridge-secret-123456' },
+    body: JSON.stringify({ ...payload, issuer: 'https://evil.invalid' }),
+  });
+  assert.equal(badIssuer.status, 400);
+
+  // First login -> creates account with verified email (jumps straight to Mobile OTP!)
+  const first = await (await fetch(base + 'oidc/local-login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mf-bridge-secret': 'test-bridge-secret-123456' },
+    body: JSON.stringify(payload),
+  })).json();
+  assert.equal(first.account.status, 'INCOMPLETE_PHONE_REQUIRED');
+  assert.ok(first.session.token);
+
+  // Second login -> reuses exact same accountId
+  const second = await (await fetch(base + 'oidc/local-login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-mf-bridge-secret': 'test-bridge-secret-123456' },
+    body: JSON.stringify(payload),
+  })).json();
+  assert.equal(second.account.accountId, first.account.accountId);
+
+  // Issued session authenticates /api/v1/auth/me under forced RLS
+  const meRes = await fetch(base + 'me', { headers: { authorization: 'Bearer ' + second.session.token } });
+  assert.equal(meRes.status, 200);
+  assert.equal((await meRes.json()).accountId, first.account.accountId);
+});

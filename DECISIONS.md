@@ -39,3 +39,5 @@ These are working recommendations. T464 reports general planning approval with a
 
 ## Changes
 Append accepted changes with reviewer, date, rationale, affected IDs and superseded decision.
+
+B04 local claim review uses narrowly scoped identity and organizational claims with expiry and withdrawal. Credit systems, rewards, public achievement badges and financial assurances stay deferred. Reviewer authority requires an explicit assignment, active grant and session-bound MFA. No default reviewer is provisioned.

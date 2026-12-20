@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { normalizeEmail } from './email-verification.mjs';
 import { createConsentGate } from './age-consent.mjs';
 
@@ -64,13 +64,75 @@ export async function postgresAuth(pool, request) {
   }
 }
 
-async function dispatch(client, { route, token, body, target }) {
+async function dispatch(client, { route, token, body, target, bridgeSecretHeader }) {
   const query = (sql, ...args) => client.query(sql, args);
   const one = async (sql, ...args) => (await query(sql, ...args)).rows[0];
   const register = route === 'register';
+  const oidcLogin = route === 'oidc/local-login';
   let id;
   let binding;
   let account;
+  if (oidcLogin) {
+    const expectedSecret = process.env.OIDC_BRIDGE_SECRET?.trim() ?? '';
+    const allowedIssuer = (process.env.OIDC_ISSUER?.trim() ?? '').replace(/\/+$/, '');
+    const allowedAudience = process.env.OIDC_CLIENT_ID?.trim() || 'manfund-web';
+    if (!expectedSecret || !allowedIssuer) throw new Denied('FORBIDDEN', 403);
+    const a = Buffer.from(String(bridgeSecretHeader ?? ''), 'utf8');
+    const b = Buffer.from(expectedSecret, 'utf8');
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Denied('FORBIDDEN', 403);
+    const issuer = String(body.issuer ?? '').trim().replace(/\/+$/, '');
+    const subject = String(body.subject ?? '').trim();
+    const audience = String(body.audience ?? '').trim();
+    if (issuer !== allowedIssuer || audience !== allowedAudience || !subject || subject.length > 200) {
+      throw new Denied('INVALID_OIDC_IDENTITY', 400);
+    }
+    let normalizedEmail;
+    try { normalizedEmail = normalizeEmail(String(body.email ?? '')); }
+    catch { throw new Denied('INVALID_EMAIL', 400); }
+
+    await query("SELECT set_config('manfund.oidc_issuer',$1,true)", issuer);
+    await query("SELECT set_config('manfund.oidc_subject',$1,true)", subject);
+    const existing = await one('SELECT account_id, issuer, subject, audience, subject_expires_at FROM external_identity WHERE issuer=$1 AND subject=$2', issuer, subject);
+    if (existing) {
+      id = existing.account_id;
+      await query("SELECT set_config('manfund.account_id',$1,true)", id);
+      account = await one('SELECT * FROM account WHERE id=$1 FOR UPDATE', id);
+      if (!account || account.lifecycle_status !== 'ACTIVE') throw new Denied('FORBIDDEN', 403);
+      if (body.emailVerified === true && !account.email_verified_at && account.email_normalized === normalizedEmail) {
+        account = await one('UPDATE account SET email_verified_at=clock_timestamp() WHERE id=$1 RETURNING *', id);
+      }
+      binding = existing;
+    } else {
+      id = randomUUID();
+      await query("SELECT set_config('manfund.account_id',$1,true)", id);
+      account = await one(
+        `INSERT INTO account(id,email_normalized,email_verified_at)
+         VALUES ($1,$2,CASE WHEN $3 THEN clock_timestamp() ELSE NULL END) RETURNING *`,
+        id, normalizedEmail, body.emailVerified === true,
+      );
+      binding = await one(
+        `INSERT INTO external_identity(issuer,subject,audience,account_id,subject_expires_at)
+         VALUES ($1,$2,$3,$4,clock_timestamp()+interval '24 hours') RETURNING *`,
+        issuer, subject, audience, id,
+      );
+      await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'identity.linked');
+    }
+    const sessToken = secret();
+    const sessionId = randomUUID();
+    const expiresAt = Math.min(Date.now() + 3600000, binding.subject_expires_at.getTime());
+    const deviceId = typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim().slice(0, 64) : 'keycloak-oidc';
+    await query(
+      `INSERT INTO session(id,account_id,issuer,subject,audience,expires_at,token_sha256,device_id,epoch)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      sessionId, id, binding.issuer, binding.subject, binding.audience,
+      new Date(expiresAt), digest(sessToken), deviceId, account.revocation_epoch,
+    );
+    await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'login.succeeded');
+    return [200, {
+      account: { ...snapshot(account, binding), ageEligible: Boolean(account.age_eligible) },
+      session: { sessionId, accountId: id, deviceId, token: sessToken, expiresAt, elevated: false, epoch: account.revocation_epoch },
+    }];
+  }
   if (register) {
     id = randomUUID();
   } else {

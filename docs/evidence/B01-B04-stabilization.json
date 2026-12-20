@@ -1,0 +1,172 @@
+{
+  "utc": "2026-12-20T04:11:37.254866+00:00",
+  "revision": "f50a2a05abe145ffd9945ce1b346b6d57fef195b",
+  "active": "B04",
+  "scope": "B01-B04 stabilization",
+  "completion": "INCOMPLETE",
+  "runtime": "C:/ProgramData/nvm/v26.15.1/node.exe",
+  "environment": {
+    "PG_BIN": "C:/Program Files/PostgreSQL/19/bin",
+    "COREPACK_ENABLE_NETWORK": "0",
+    "PNPM_CONFIG_OFFLINE": "true",
+    "NEXT_TELEMETRY_DISABLED": "1",
+    "STUDIO_PYTHON": "C:/Users/Admin/AppData/Local/Programs/Python/Python314/python.exe"
+  },
+  "commands": [
+    {
+      "command": "node --test tools/check-toolchain.test.mjs",
+      "result": "PASS",
+      "evidence": "8/8"
+    },
+    {
+      "command": "pnpm lint",
+      "result": "PASS",
+      "evidence": "exit 0"
+    },
+    {
+      "command": "pnpm build",
+      "result": "PASS",
+      "evidence": "API, web and worker builds succeeded"
+    },
+    {
+      "command": "pnpm typecheck",
+      "result": "PASS",
+      "evidence": "exit 0"
+    },
+    {
+      "command": "pnpm test",
+      "result": "PASS",
+      "evidence": "139/139"
+    },
+    {
+      "command": "pnpm test:integration",
+      "result": "PASS",
+      "evidence": "12/12 disposable PostgreSQL tests"
+    },
+    {
+      "command": "pnpm test:reproduce",
+      "result": "PASS",
+      "evidence": "1/1; clean temporary workspace offline install, build and startup"
+    },
+    {
+      "command": "pnpm test:scaffold",
+      "result": "PASS",
+      "evidence": "5/5"
+    },
+    {
+      "command": "pnpm contract:check",
+      "result": "PASS",
+      "evidence": "4/4"
+    },
+    {
+      "command": "pnpm client:check",
+      "result": "PASS",
+      "evidence": "3/3 and generated client/type checks"
+    },
+    {
+      "command": "node db/docker-parity.mjs",
+      "result": "PASS",
+      "evidence": "postgres:19 local image; network none; migrations 0001-0013"
+    },
+    {
+      "command": "node tools/local.mjs --studio-check",
+      "result": "PASS",
+      "evidence": "Chromium 1280 and 375; Python314; cross-origin logout denied and both cookies absent after logout"
+    },
+    {
+      "command": "pnpm security:scan",
+      "result": "PASS",
+      "evidence": "zero findings; SBOM 305 components"
+    },
+    {
+      "command": "pnpm check:asvs",
+      "result": "PASS",
+      "evidence": "11 controls; development check only"
+    },
+    {
+      "command": "docker run --rm --pull=never --network none --read-only --entrypoint clamscan clamav/clamav:latest --version",
+      "result": "PASS",
+      "evidence": "ClamAV 1.5.5/28210; version observation only"
+    },
+    {
+      "command": "node tools/check-tracker.mjs",
+      "result": "PASS",
+      "evidence": "PASS FEATURE_TRACKER.csv and TESTS.csv"
+    },
+    {
+      "command": "node tools/check-handoff.mjs",
+      "result": "PASS",
+      "evidence": "PASS handoff continuity"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS",
+      "evidence": "exit 0; CRLF conversion warnings only"
+    }
+  ],
+  "red_evidence": "db/b04-api.integration.mjs expected 403 but observed 201 before badge repair; passed after repair",
+  "blockers": [
+    "Automatic PostgreSQL quarantine scanning and derivative publication are not wired to the worker. The worker currently performs startup only.",
+    "Privileged badge issuance, revocation and expiry have not been implemented as a complete persistent reviewer workflow. Ordinary account self-issuance is now denied.",
+    "Offline bundle export includes tracked files only. No new bundle has been exported or verified for the current uncommitted tree.",
+    "Hosted CI and live provider acceptance remain unverified. Live services are outside authorization.",
+    "Full 48-requirement end-to-end acceptance remains incomplete. Passing local tests do not establish production readiness."
+  ],
+  "not_run": [
+    "live providers",
+    "hosted CI",
+    "new offline bundle restoration",
+    "automated persistent upload worker lifecycle"
+  ],
+  "working_tree": [
+    " M .env.example",
+    " M DEVELOPER_NOTES.md",
+    " M REUSE.csv",
+    " M SESSION_HANDOFF.md",
+    " M apps/web/app/login/page.tsx",
+    " M apps/web/app/signup/page.tsx",
+    " M apps/web/app/studio/studio-client.tsx",
+    " M apps/web/components/app-shell.tsx",
+    " M apps/web/lib/api.ts",
+    " M apps/web/lib/auth-context.tsx",
+    " M db/b03-api.integration.mjs",
+    " M db/b04-api.integration.mjs",
+    " M db/docker-parity.mjs",
+    " M db/local-postgres.mjs",
+    " M openapi/profile.json",
+    " M package.json",
+    " M packages/identity/auth-http.mjs",
+    " M packages/identity/postgres-auth.mjs",
+    " M packages/profile/postgres-profile.mjs",
+    " M pnpm-lock.yaml",
+    " M tools/local.mjs",
+    " M tools/offline-workspace.integration.mjs",
+    " M tools/studio-check.py",
+    " M tools/studio.ps1",
+    "?? CROSSWALK.csv",
+    "?? EARLIER.md",
+    "?? Model.mmd",
+    "?? SOURCES.csv",
+    "?? TEAM.txt",
+    "?? apps/web/app/api/auth/",
+    "?? apps/web/components/social-auth.tsx",
+    "?? apps/web/lib/logout-session.ts",
+    "?? apps/web/lib/oidc-server.ts",
+    "?? db/migrations/0013_local_oidc_lookup.sql",
+    "?? docker-compose.local-services.yml",
+    "?? docs/EXTERNAL_SERVICES_SETUP.md",
+    "?? docs/evidence/R37-mailpit-trial.json",
+    "?? infra/",
+    "?? packages/identity/sms-transport.mjs",
+    "?? packages/identity/sms-transport.test.mjs",
+    "?? packages/identity/smtp-transport.mjs",
+    "?? packages/identity/smtp-transport.test.mjs",
+    "?? packages/uploads/clamd-client.mjs",
+    "?? packages/uploads/clamd-client.test.mjs",
+    "?? packages/uploads/r2-config.mjs",
+    "?? packages/uploads/r2-config.test.mjs",
+    "?? tools/environment-example.test.mjs",
+    "?? tools/logout-session.test.mjs",
+    "?? tools/mailpit-trial.mjs"
+  ]
+}

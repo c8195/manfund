@@ -79,6 +79,8 @@ const m9 = readDb('migrations/0009_b04_profile_access.sql');
 const m10 = readDb('migrations/0010_b04_policy_discovery.sql');
 const m11 = readDb('migrations/0011_b04_craft_taxonomy.sql');
 const m12 = readDb('migrations/0012_b04_public_handle_view.sql');
+const m13 = readDb('migrations/0013_local_oidc_lookup.sql');
+const m14 = readDb('migrations/0014_b04_processing_review.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -202,12 +204,12 @@ try {
   // Scoped to granted officer B: sees review_case during active window
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_identity.review_case;").split('\n').pop(), '1');
 
-  // 6. B04 migrations 0007-0012 idempotent replay + full 11-department taxonomy + public handle view + RLS parity
-  for (const mig of [m7, m8, m9, m10, m11, m12]) {
+  // 6. B04 migrations 0007-0014 idempotent replay + full 11-department taxonomy + public handle view + RLS parity
+  for (const mig of [m7, m8, m9, m10, m11, m12, m13, m14]) {
     psql(mig);
     psql(mig);
   }
-  assert.equal(psql('SELECT count(*) = 12 AND max(version) = 12 FROM mf_meta.schema_version;'), 't');
+  assert.equal(psql('SELECT count(*) = 14 AND max(version) = 14 FROM mf_meta.schema_version;'), 't');
   psql(`
     GRANT USAGE ON SCHEMA mf_profile TO mf_auth;
     GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details, mf_profile.public_card_by_handle TO mf_auth;
@@ -251,7 +253,7 @@ try {
       'unscoped mf_auth sees 0 accounts and 0 review_cases',
       'subject A sees only self and 0 review_cases; cross-account insert denied by RLS',
       'officer B sees HIGH review_case only with active high_review officer_grant',
-      '0007-0012 idempotent replay (schema_version count=12, max=12)',
+      '0007-0014 idempotent replay (schema_version count=14, max=14)',
       'taxonomy_node RLS SELECT policy returns 55 roles across 11 departments; writes denied to mf_auth',
       'profile_craft_detail RLS isolates account A from B and unscoped queries',
       'public_card_by_handle security-barrier view deployed for /u/[handle]',

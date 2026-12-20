@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { verifyBundle } from './offline-bundle.mjs';
+import { verifyBundle, supportsPlatform } from './offline-bundle.mjs';
+
+test('Windows bundle retains matching and portable packages and excludes foreign binaries', () => {
+  assert.equal(supportsPlatform('    os: [darwin]\n    cpu: [arm64]', 'win32', 'x64'), false);
+  assert.equal(supportsPlatform('    os: [win32]\n    cpu: [x64]', 'win32', 'x64'), true);
+  assert.equal(supportsPlatform('', 'win32', 'x64'), true);
+  assert.equal(supportsPlatform('    os: [!win32]', 'win32', 'x64'), false);
+});
 
 test('missing manifest fails before restore', () => {
   assert.throws(() => verifyBundle('missing-offline-bundle'), /ENOENT/);

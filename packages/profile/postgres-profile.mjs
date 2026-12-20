@@ -47,6 +47,12 @@ export async function postgresProfile(pool, request) {
       AND row_security_active('mf_profile.person_profile'::regclass)
       AND row_security_active('mf_profile.taxonomy_node'::regclass)
       AND row_security_active('mf_profile.profile_craft_detail'::regclass)
+      AND row_security_active('mf_profile.availability'::regclass)
+      AND row_security_active('mf_profile.safety_block'::regclass)
+      AND row_security_active('mf_profile.account_skill'::regclass)
+      AND row_security_active('mf_profile.credential'::regclass)
+      AND row_security_active('mf_profile.badge'::regclass)
+      AND row_security_active('mf_profile.coordinator'::regclass)
       AS ok`);
     if (!guard.rows[0]?.ok) throw new Denied('PROFILE_UNAVAILABLE', 503);
     const result = await dispatch(client, request);
@@ -57,6 +63,8 @@ export async function postgresProfile(pool, request) {
       try { await client.query('ROLLBACK'); } catch { discard = true; }
     }
     if (error instanceof Denied) return [error.status, { error: error.message }];
+    if (request.route === 'badge/review' && error?.code === '42501') return [403, { error: 'REVIEW_FORBIDDEN' }];
+    if (request.route === 'badge/review' && error?.code === '22023') return [400, { error: 'INVALID_REVIEW' }];
     if (error?.code === '23505') return [409, { error: 'HANDLE_TAKEN' }];
     return unavailable;
   } finally {
@@ -109,7 +117,11 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
       if (!row) throw new Denied('PROFILE_NOT_FOUND', 404);
     }
     const craftRows = await run('SELECT craft_id, department, label, public_attributes FROM mf_profile.public_craft_details ORDER BY department, label');
+    const portfolio = await run('SELECT id,title,png FROM mf_profile.public_portfolio_derivative ORDER BY id');
+    const badges = await run('SELECT tier,issuer,scope,expires_at,disclosure FROM mf_profile.public_profile_badge ORDER BY id');
     const json = {
+      badges: badges.map(b => ({ tier:b.tier,issuer:b.issuer,scope:b.scope,expiresAt:b.expires_at.getTime(),disclosure:b.disclosure })),
+      portfolio: portfolio.map(item => ({ id:item.id,title:item.title,previewDataUrl: `data:image/png;base64,${item.png.replace(/\s/g,'')}` })),
       accountId: row.account_id, stageName: row.stage_name, pronouns: row.pronouns,
       links: row.links,
       ...(row.active_persona ? { activePersona: row.active_persona, activeDepartment: row.active_department, activePersonaLabel: row.active_persona_label } : {}),
@@ -160,11 +172,18 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     const credential = (await query('INSERT INTO mf_profile.credential(id,account_id,title,tier,establishes_identity) VALUES($1,$2,$3,\'SELF_REPORTED\',false) RETURNING id,title,tier,establishes_identity', randomUUID(),id,String(body.title))).rows[0];
     return [201, credential];
   }
+  if (route === 'badge/review') {
+    if (!body.caseId || !['ISSUE','REVOKE'].includes(body.action)) throw new Denied('INVALID_REVIEW');
+    if (body.action === 'ISSUE' && !Number.isFinite(body.expiresAt)) throw new Denied('INVALID_REVIEW');
+    const badgeId = body.action === 'ISSUE' ? randomUUID() : body.badgeId;
+    if (!/^[0-9a-f-]{36}$/i.test(badgeId ?? '')) throw new Denied('INVALID_REVIEW');
+    const row = await one('SELECT mf_profile.review_badge($1,$2,$3,$4,$5,$6,$7,$8) AS id',
+      digest(token),body.caseId,body.action,badgeId,body.tier ?? null,body.scope ?? null,
+      body.action === 'ISSUE' ? new Date(body.expiresAt) : null,body.verificationSource ?? null);
+    return [200,{ badgeId:row.id, action:body.action }];
+  }
   if (route === 'badge') {
-    if (!body.tier || !body.issuer || !body.scope || !Number.isFinite(body.expiresAt)) throw new Denied('INVALID_BADGE');
-    const disclosure = body.tier === 'ORG_REPRESENTATION' ? 'Time-bounded organizational authority only. Not an endorsement or financial promise.' : 'Identity check only. Not an endorsement or financial promise.';
-    const badge = (await query('INSERT INTO mf_profile.badge(id,account_id,tier,issuer,scope,expires_at,disclosure) VALUES($1,$2,$3,$4,$5,to_timestamp($6/1000.0),$7) RETURNING tier,issuer,scope,expires_at,disclosure', randomUUID(),id,String(body.tier),String(body.issuer),String(body.scope),body.expiresAt,disclosure)).rows[0];
-    return [201, badge];
+    throw new Denied('BADGE_ISSUANCE_FORBIDDEN', 403);
   }
   if (route === 'help/case' || route === 'safety/report') {
     const help = route === 'help/case';
@@ -319,7 +338,8 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
           updated_at=clock_timestamp()
         RETURNING account_id, stage_name, pronouns, bio, bio_public, active_persona`,
       [id, stageName, legalName || null, pronouns, bio, bioPublic, activePersona, links])).rows[0];
-      const json = {
+      const portfolio = await run('SELECT id,title,png FROM mf_profile.public_portfolio_derivative ORDER BY id');
+    const json = {
         accountId: row.account_id,
         stageName: row.stage_name,
         pronouns: row.pronouns, links,
@@ -399,7 +419,7 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
         [id],
       )).rows;
       const badges = (await client.query(
-        'SELECT id, tier, issuer, scope, expires_at, disclosure FROM mf_profile.badge WHERE account_id=$1 ORDER BY expires_at DESC',
+        'SELECT id, tier, issuer, scope, expires_at, disclosure FROM mf_profile.badge WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() ORDER BY expires_at DESC',
         [id],
       )).rows;
       const blockedRows = (await client.query(

@@ -28,7 +28,7 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
     for (const migration of ['0002_b02_platform', '0003_b03_identity', '0004_b03_auth_controls',
       '0005_b03_governance', '0006_b03_auth_api', '0007_b04_handles', '0008_b04_profile_uploads',
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
-      '0012_b04_public_handle_view']) {
+      '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -56,14 +56,21 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       GRANT INSERT ON mf_profile.support_request TO mf_auth;
       GRANT SELECT, INSERT, UPDATE, DELETE ON mf_profile.availability, mf_profile.safety_block,
         mf_profile.account_skill, mf_profile.credential,
-        mf_profile.badge, mf_profile.coordinator, mf_profile.profile_craft_detail TO mf_auth;
+        mf_profile.coordinator, mf_profile.profile_craft_detail TO mf_auth;
+      GRANT SELECT ON mf_profile.badge,mf_profile.public_profile_badge,mf_profile.public_portfolio_derivative TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_profile.review_badge(bytea,text,text,uuid,text,text,timestamptz,text) TO mf_auth;
       GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details TO mf_auth;
       GRANT USAGE ON SCHEMA mf_uploads TO mf_auth;
       GRANT UPDATE(upload_bytes) ON mf_identity.account TO mf_auth;
       GRANT INSERT(id,owner_id,bucket,object_key,original_sha256,byte_size,private_bytes,portfolio_id)
         ON mf_uploads.media_object TO mf_auth;
     `);
-    roles.push('mf_auth');
+    sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+      GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
+      GRANT SELECT ON mf_uploads.media_object TO mf_processor;
+      GRANT UPDATE(scan_status,derivative_bytes,derivative_sha256,metadata_stripped) ON mf_uploads.media_object TO mf_processor;
+      GRANT SELECT(id,rights_declared),UPDATE(scan_status,preview_allowed) ON mf_profile.portfolio_item TO mf_processor;`);
+    roles.push('mf_auth','mf_processor');
   }
   writeFileSync(join(data, 'pg_hba.conf'), roles.map(role =>
     'host manfund_synthetic ' + role + ' 127.0.0.1/32 trust\n').join(''));
@@ -86,5 +93,8 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
   const authPool = new Pool({ ...options, user: 'mf_auth', max: 2 });
   authPool.on('error', () => { /* Lost idle connections are discarded by pg. */ });
   lifecycle.after(() => authPool.end());
-  return { pool, authPool, start, stop, sql };
+  const workerPool = new Pool({ ...options, user: 'mf_processor', max: 2 });
+  workerPool.on('error', () => { /* Idle connections are discarded on fixture restart. */ });
+  lifecycle.after(() => workerPool.end());
+  return { pool, authPool, workerPool, start, stop, sql };
 }

@@ -108,7 +108,8 @@ export function createAuthHttpHandler({
       }
       if (authPool !== undefined) {
         const route = path.slice('/api/v1/auth/'.length);
-        if (!authOpenApi.paths[path]?.[method.toLowerCase()] || !['GET', 'POST'].includes(method)) {
+        const isInternalOidc = method === 'POST' && route === 'oidc/local-login' && Boolean(process.env.OIDC_BRIDGE_SECRET);
+        if (!isInternalOidc && (!authOpenApi.paths[path]?.[method.toLowerCase()] || !['GET', 'POST'].includes(method))) {
           return sendJson(res, 404, { error: 'NOT_FOUND' });
         }
         const body = method === 'POST' ? await readJson(req) : {};
@@ -116,6 +117,7 @@ export function createAuthHttpHandler({
         const [status, data] = await postgresAuth(authPool, {
           route, body, target: parsedUrl.searchParams.get('accountId'),
           token: /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization ?? '')?.[1],
+          bridgeSecretHeader: req.headers['x-mf-bridge-secret'],
         });
         return sendJson(res, status, data);
       }

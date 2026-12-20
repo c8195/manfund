@@ -1,0 +1,13 @@
+{
+  "check": "R37 Mailpit loopback SMTP capture trial (MIT)",
+  "checkedUtc": "2026-12-19T11:25:45.815Z",
+  "result": "PASS_LOCAL_SMTP",
+  "image": "axllent/mailpit:latest",
+  "repoDigest": "axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721",
+  "assertions": [
+    "nodemailer SANDBOX transport delivered synthetic @example.invalid verification email to loopback Mailpit",
+    "Mailpit HTTP API confirmed exactly 1 captured message with matching recipient",
+    "non-synthetic @gmail.com recipient rejected with SYNTHETIC_ONLY",
+    "disposable container removed on exit with zero external relay"
+  ]
+}

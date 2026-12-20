@@ -13,7 +13,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { locale, setLocale, t } = useI18n();
-  const { account, signOut } = useAuth();
+  const { account, oidcUser, signOut, signOutOidc } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const navItems = [
@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
 
   async function handleSignOut() {
-    await signOut();
+    if (!await signOut()) return;
     setDrawerOpen(false);
     router.push('/login');
   }
@@ -87,6 +87,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={handleSignOut}
+                  className="mf-btn mf-btn-outline-light mf-btn-sm mf-hide-sm"
+                  aria-label={t('navSignOut')}
+                >
+                  <LogOut size={15} />
+                  <span>{t('navSignOut')}</span>
+                </button>
+              </>
+            ) : oidcUser ? (
+              <>
+                <span className="mf-hide-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Badge tone="success">
+                    <ShieldCheck size={12} />
+                    {oidcUser.name}
+                  </Badge>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void signOutOidc()}
                   className="mf-btn mf-btn-outline-light mf-btn-sm mf-hide-sm"
                   aria-label={t('navSignOut')}
                 >

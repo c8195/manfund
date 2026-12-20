@@ -1,0 +1,54 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { getOidcConfig, OIDC_TX_COOKIE, signCookiePayload } from '../../../../../lib/oidc-server';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  const { issuer, clientId } = getOidcConfig();
+  const provider = req.nextUrl.searchParams.get('provider') === 'google' ? 'google' : 'keycloak';
+  const callbackUrl = `${req.nextUrl.origin}/api/auth/callback`;
+
+  try {
+    const discRes = await fetch(`${issuer}/.well-known/openid-configuration`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!discRes.ok) {
+      return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=provider_unavailable`);
+    }
+    const disc = (await discRes.json()) as { authorization_endpoint?: string };
+    if (!disc.authorization_endpoint) {
+      return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=discovery_invalid`);
+    }
+
+    const state = randomBytes(16).toString('base64url');
+    const nonce = randomBytes(16).toString('base64url');
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+
+    const authUrl = new URL(disc.authorization_endpoint);
+    authUrl.searchParams.set('client_id', clientId);
+    authUrl.searchParams.set('response_type', 'code');
+    authUrl.searchParams.set('scope', 'openid email profile');
+    authUrl.searchParams.set('redirect_uri', callbackUrl);
+    authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('nonce', nonce);
+    authUrl.searchParams.set('code_challenge', codeChallenge);
+    authUrl.searchParams.set('code_challenge_method', 'S256');
+    if (provider === 'google') {
+      authUrl.searchParams.set('kc_idp_hint', 'google');
+    }
+
+    const res = NextResponse.redirect(authUrl.href);
+    const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
+    res.cookies.set(
+      OIDC_TX_COOKIE,
+      signCookiePayload({ state, nonce, codeVerifier, callbackUrl, provider, exp: Date.now() + 600_000 }),
+      { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/', maxAge: 600 },
+    );
+    return res;
+  } catch {
+    return NextResponse.redirect(`${req.nextUrl.origin}/login?oidc_error=keycloak_unreachable`);
+  }
+}

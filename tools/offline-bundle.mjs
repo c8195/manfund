@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -8,6 +8,15 @@ import { fileURLToPath } from 'node:url';
 
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const source = fileURLToPath(new URL('../', import.meta.url));
+export function supportsPlatform(block, platform = process.platform, arch = process.arch) {
+  for (const [key, value] of [['os', platform], ['cpu', arch]]) {
+    const match = new RegExp('^    ' + key + ': \\[([^\\]]+)\\]', 'm').exec(block);
+    if (!match) continue;
+    const values = match[1].split(',').map(v => v.trim().replace(/['"]/g, ''));
+    if (values.includes('!' + value) || (!values.includes(value) && values.some(v => !v.startsWith('!')))) return false;
+  }
+  return true;
+}
 function safe(base, name) {
   assert.ok(!isAbsolute(name) && !name.includes('\\') && !name.split('/').some(p => !p || p === '..' || p === '.'), 'invalid bundle path');
   return join(base, name);
@@ -42,32 +51,30 @@ async function createBundle(target) {
   assert.equal(process.platform, 'win32', 'Windows bundle exporter only');
   assert.ok(!existsSync(target), 'bundle destination already exists');
   assert.equal(process.version, 'v' + JSON.parse(readFileSync(join(source, 'package.json'))).engines.node);
-  const npm = createRequire(join(dirname(process.execPath), 'node_modules/npm/package.json'));
-  const cache = npm('./node_modules/cacache');
-  const npmCache = join(process.env.LOCALAPPDATA, 'npm-cache/_cacache');
-  const metadata = join(process.env.LOCALAPPDATA, 'pnpm-cache/v12/metadata-full/https%3A+registry.npmjs.org');
   const lock = readFileSync(join(source, 'pnpm-lock.yaml'), 'utf8');
   const packages = [...lock.matchAll(/^  '?([^\n]+?)'?:\r?\n    resolution: \{integrity: (\S+)\}/gm)];
   assert.ok(packages.length, 'no locked packages');
   mkdirSync(target, { recursive: true });
-  const records = [];
-  for (const [, id, integrity] of packages) {
-    const at = id.lastIndexOf('@');
-    const name = id.slice(0, at), version = id.slice(at + 1);
-    const archive = await cache.get.byDigest(npmCache, integrity);
-    const [algorithm, digest] = integrity.split('-');
-    assert.equal(createHash(algorithm).update(archive).digest('base64'), digest, 'archive integrity ' + id);
-    const archiveName = 'archives/' + createHash('sha256').update(id).digest('hex') + '.tgz';
-    mkdirSync(join(target, 'archives'), { recursive: true });
-    writeFileSync(join(target, archiveName), archive);
-    const metaName = 'cache/v12/metadata-full/https%3A+registry.npmjs.org/' + name + '.jsonl';
-    copy(join(metadata, name + '.jsonl'), safe(target, metaName));
-    records.push({ name, version, integrity, archive: archiveName });
+  const records = packages.map(([,id,integrity]) => ({ id,integrity }));
+  const excluded = [];
+  const store = execFileSync(join(process.env.LOCALAPPDATA, 'node/corepack/v1/pnpm/12.30.1/pnpm-native.exe'), ['store','path'], {cwd:source,encoding:'utf8'}).trim();
+  assert.ok(existsSync(join(store,'index.db')), 'pnpm content store index missing');
+  for (const name of files(join(store,'files'))) copy(safe(join(store,'files'),name),safe(target,'store/v11/files/'+name));
+  mkdirSync(join(target,'store/v11'), {recursive:true});
+  const index = new DatabaseSync(join(store,'index.db'), {readOnly:true});
+  try { await backup(index,join(target,'store/v11/index.db')); } finally { index.close(); }
+  for (const [,id] of packages) {
+    const name=id.slice(0,id.lastIndexOf('@'));
+    for (const kind of ['metadata','metadata-full']) {
+      const path=join(process.env.LOCALAPPDATA,'pnpm-cache/v12',kind,'https%3A+registry.npmjs.org',name+'.jsonl');
+      if (existsSync(path)) copy(path,safe(target,'cache/v12/'+kind+'/https%3A+registry.npmjs.org/'+name+'.jsonl'));
+    }
   }
-  // Export tracked working files only. Never include environment secrets or node_modules.
-  const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
+  // Export non-ignored working source, including reviewed files awaiting commit.
+  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
   for (const name of tracked) {
     assert.ok(!/(^|\/)\.env(?!\.example$)|(^|\/)node_modules\//.test(name), 'private file in export');
+    if (/(^|\/)\.env(?!\.example$)/.test(name)) continue;
     copy(safe(source, name), safe(target, 'workspace/' + name));
   }
   const pnpm = join(process.env.LOCALAPPDATA, 'node/corepack/v1/pnpm/12.30.1');
@@ -76,12 +83,11 @@ async function createBundle(target) {
   copy(join(pnpm, 'package.json'), join(target, 'runtime/pnpm-package.json'));
   copy(join(pnpm, 'README.md'), join(target, 'runtime/PNPM-README.md'));
   copy(process.execPath, join(target, 'runtime/node.exe'));
-  // Retain the original Node distribution installer and its embedded license.
-  copy(join(process.env.USERPROFILE, 'Downloads/node-v26.5.0-x64.msi'), join(target, 'runtime/node-v26.5.0-x64.msi'));
+  copy(join(dirname(process.execPath), 'LICENSE'), join(target, 'runtime/NODE-LICENSE'));
   copy(fileURLToPath(import.meta.url), join(target, 'restore.mjs'));
   writeFileSync(join(target, 'bundle.json'), JSON.stringify({
-    format: 1, platform: process.platform, arch: process.arch, node: process.version,
-    pnpm: '12.30.1', lockSha256: hash(join(source, 'pnpm-lock.yaml')), packages: records,
+    format: 2, platform: process.platform, arch: process.arch, node: process.version,
+    pnpm: '12.30.1', lockSha256: hash(join(source, 'pnpm-lock.yaml')), packages: records, excluded,
     files: Object.fromEntries(files(target).sort().map(name => [name, hash(join(target, name))])),
   }, null, 2) + '\n');
   verifyBundle(target);
@@ -99,11 +105,11 @@ function restoreBundle(root, target) {
     copy(safe(root, name), safe(target, name.slice('workspace/'.length)));
   }
   const isolated = join(target, '.offline');
-  for (const name of Object.keys(manifest.files).filter(name => name.startsWith('cache/'))) {
+  for (const name of Object.keys(manifest.files).filter(name => name.startsWith('cache/') || name.startsWith('store/'))) {
     copy(safe(root, name), safe(isolated, name));
   }
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(npm_config_|pnpm_|corepack_)/i.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(npm_config_|pnpm_|corepack_)/i.test(key) || /^path$/i.test(key)) delete env[key];
   Object.assign(env, {
     PATH: join(root, 'runtime') + ';' + process.env.PATH,
     COREPACK_ENABLE_NETWORK: '0', PNPM_CONFIG_OFFLINE: 'true', CI: 'true',
@@ -120,7 +126,7 @@ function restoreBundle(root, target) {
     if (result.error) throw result.error;
     assert.equal(result.status, 0, 'offline command failed ' + args.join(' '));
   }
-  run(['store', 'add', join(root, 'archives')]);
+  if (manifest.format === 1) run(['store', 'add', join(root, 'archives')]);
   run(['install', '--offline', '--frozen-lockfile', '--ignore-scripts']);
   run(['-r', 'run', 'build']);
   run(['lint']);
@@ -133,10 +139,34 @@ function restoreBundle(root, target) {
   console.log('Offline restore, builds and smoke tests PASS', target);
 }
 
+function refreshBundle(root) {
+  const manifest = verifyBundle(root);
+  assert.equal(manifest.format, 2, 'refresh requires a content-store bundle');
+  assert.equal(hash(join(source,'pnpm-lock.yaml')),manifest.lockSha256,'dependencies changed; create a new bundle');
+  const names = execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:source}).toString().split('\0').filter(Boolean);
+  const available = new Set(names.map(name=>'workspace/'+name));
+  for (const name of Object.keys(manifest.files).filter(name=>name.startsWith('workspace/'))) {
+    assert.ok(available.has(name),'source removed; create a new bundle');
+  }
+  for (const name of names) {
+    assert.ok(!/(^|\/)\.env(?!\.example$)|(^|\/)node_modules\//.test(name),'private file in export');
+    const target=safe(root,'workspace/'+name);
+    copy(safe(source,name),target);
+    manifest.files['workspace/'+name]=hash(target);
+  }
+  copy(fileURLToPath(import.meta.url),join(root,'restore.mjs'));
+  manifest.files['restore.mjs']=hash(join(root,'restore.mjs'));
+  writeFileSync(join(root,'bundle.json'),JSON.stringify(manifest,null,2)+'\n');
+  console.log('Bundle source refreshed',root);
+  console.log('Manifest SHA256',hash(join(root,'bundle.json')));
+}
+
 if (import.meta.main) {
   const [action, destination] = process.argv.slice(2);
   assert.ok(destination, 'Usage: node offline-bundle.mjs create|restore DESTINATION');
   if (action === 'create') await createBundle(resolve(destination));
+  else if (action === 'refresh') refreshBundle(resolve(destination));
+  else if (action === 'verify') { verifyBundle(resolve(destination)); console.log('PASS bundle hashes'); }
   else if (action === 'restore') restoreBundle(dirname(fileURLToPath(import.meta.url)), resolve(destination));
   else throw new Error('Unknown bundle action');
 }

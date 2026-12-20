@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { processNextUpload } from '../packages/uploads/postgres-worker.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startApi } from '../apps/api/dist/bootstrap.js';
@@ -48,7 +49,8 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
   await call('profile/availability', { city:'Hyderabad', workMode:'ON_SITE', timezone:'Asia/Kolkata', intervals:[{start:'09:00',end:'18:00'}] }, tokA, 200);
   await call('profile/skills', { craftIds:['sound'], languages:['Telugu','English','Telugu'] }, tokA, 200);
   await call('profile/credential', { title:'Synthetic diploma' }, tokA, 201);
-  await call('profile/badge', { tier:'PERSONAL_IDENTITY', issuer:'synthetic-review', scope:'identity', expiresAt:Date.now()+60000 }, tokA, 201);
+  await call('profile/badge', { tier:'PERSONAL_IDENTITY', issuer:'synthetic-review', scope:'identity', expiresAt:Date.now()+60000 }, tokA, 403);
+  await assert.rejects(db.authPool.query('INSERT INTO mf_profile.badge DEFAULT VALUES'), { code: '42501' });
   await call('profile/block', { blockedId:regB.account.accountId }, tokA, 200);
   await call('profile/availability', { city:'Pune', workMode:'REMOTE', timezone:'Asia/Kolkata', intervals:[] }, tokB, 200);
   await call('profile/availability', { accountId:regB.account.accountId, city:'Pune', workMode:'REMOTE', timezone:'Asia/Kolkata', intervals:[] }, tokA, 403);
@@ -109,9 +111,31 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
   assert.equal((await call(publicPath, null, null, 200)).portfolioCount, 0);
   await assert.rejects(db.authPool.query('UPDATE mf_profile.portfolio_item SET preview_allowed=true'), { code: '42501' });
   assert.equal((await db.authPool.query('SELECT * FROM mf_profile.portfolio_item')).rowCount, 0);
+  assert.equal((await processNextUpload(db.workerPool, async () => 'UNAVAILABLE')).status, 'PENDING_SCAN');
+  assert.equal((await call(publicPath, null, null, 200)).portfolioCount, 0);
+  assert.equal((await processNextUpload(db.workerPool)).status, 'CLEARED');
+  assert.equal((await processNextUpload(db.workerPool)).status, 'IDLE');
+  assert.equal((await call(publicPath, null, null, 200)).portfolioCount, 1);
+  const published = await call(publicPath,null,null,200);
+  assert.equal(published.json.portfolio.length,1);
+  assert.match(published.json.portfolio[0].previewDataUrl,/^data:image\/png;base64,/);
+  const processed = (await db.workerPool.query('SELECT derivative_bytes,metadata_stripped FROM mf_uploads.media_object')).rows[0];
+  assert.ok(processed.derivative_bytes.length > 0);
+  assert.equal(processed.metadata_stripped, true);
+  const crossOwner = await db.authPool.connect();
+  try {
+    await crossOwner.query('BEGIN');
+    await crossOwner.query("SELECT set_config('manfund.account_id',$1,true)",[regB.account.accountId]);
+    await assert.rejects(crossOwner.query(`INSERT INTO mf_uploads.media_object(id,owner_id,bucket,object_key,original_sha256,byte_size,portfolio_id)
+      VALUES(gen_random_uuid(),$1,'QUARANTINE','cross-owner',repeat('a',64),1,$2)`,[regB.account.accountId,item.id]),{code:'23503'});
+    await crossOwner.query('ROLLBACK');
+  } finally { crossOwner.release(); }
   db.stop();
-  assert.match(db.sql("SELECT (count(*)=1 AND bool_and(bucket='QUARANTINE' AND scan_status='PENDING_SCAN' AND byte_size=octet_length(private_bytes))) AS ok FROM mf_uploads.media_object;"), /ok = "t"/);
+  assert.match(db.sql("SELECT (count(*)=1 AND bool_and(bucket='QUARANTINE' AND scan_status='CLEARED' AND byte_size=octet_length(private_bytes))) AS ok FROM mf_uploads.media_object;"), /ok = "t"/);
   db.sql(read('migrations/0009_b04_profile_access.sql'));
+  db.sql('GRANT INSERT ON mf_profile.badge TO mf_auth;');
+  db.sql(read('migrations/0014_b04_processing_review.sql'));
+  db.sql(read('migrations/0014_b04_processing_review.sql'));
   db.sql("UPDATE mf_profile.portfolio_item SET scan_status='CLEAN',preview_allowed=true WHERE title='Night Reel 2026'; UPDATE mf_profile.portfolio_item SET scan_status='FLAGGED' WHERE title='held';");
   db.start();
   // Restart NestJS API -> verify persistence in PostgreSQL
@@ -119,6 +143,7 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
   await open();
 
   const pub = await call('profile/public?accountId=' + regA.account.accountId, null, tokA, 200);
+  await assert.rejects(db.authPool.query('INSERT INTO mf_profile.badge DEFAULT VALUES'), { code:'42501' });
   assert.equal(pub.json.stageName, 'Priya DP (ప్రియ)');
   assert.equal(pub.json.bio, 'Director of photography.');
   assert.ok(!JSON.stringify(pub).includes('SECRET LEGAL NAME'));
@@ -133,7 +158,40 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
   assert.equal(meA.availability.city, 'Hyderabad');
   assert.equal(meA.skills.craftIds[0], 'sound');
   assert.equal(meA.credentials.length, 1);
-  assert.equal(meA.badges.length, 1);
+  assert.equal(meA.badges.length, 0);
+  const review = tier => ({ caseId:'badge-review',action:'ISSUE',tier,scope:'identity',expiresAt:Date.now()+600000,verificationSource:'synthetic-proof' });
+  await call('profile/badge/review',review('PERSONAL_IDENTITY'),tokA,403);
+  db.stop();
+  db.sql(`INSERT INTO mf_identity.review_case(id,sensitivity,subject_id,assigned_officer_id,purpose,grant_expires_at,trace_id)
+    VALUES('badge-review','NORMAL','${regA.account.accountId}','${regB.account.accountId}','review',now()+interval '10 minutes','synthetic-badge');
+    INSERT INTO mf_identity.officer_grant(case_id,account_id,purpose,starts_at,expires_at)
+    VALUES('badge-review','${regB.account.accountId}','review',now()-interval '1 minute',now()+interval '10 minutes');`);
+  db.start();
+  await call('profile/badge/review',review('PERSONAL_IDENTITY'),tokB,403);
+  db.stop();
+  db.sql(`INSERT INTO mf_identity.mfa_assertion(id,account_id,session_id,issuer,subject,audience,amr,verified_at,expires_at)
+      SELECT gen_random_uuid(),account_id,id,issuer,subject,audience,ARRAY['totp'],now(),now()+interval '5 minutes'
+      FROM mf_identity.session WHERE account_id='${regB.account.accountId}';`);
+  db.start();
+  const personal = await call('profile/badge/review',review('PERSONAL_IDENTITY'),tokB,200);
+  const org = await call('profile/badge/review',review('ORG_REPRESENTATION'),tokB,200);
+  assert.equal((await call('profile/me',null,tokA,200)).badges.length,2);
+  assert.equal((await call(publicPath,null,null,200)).json.badges.length,2);
+  assert.doesNotMatch(JSON.stringify(await call(publicPath,null,null,200)),/synthetic-proof/);
+  db.stop();
+  db.sql(`UPDATE mf_profile.badge SET expires_at=now()-interval '1 second' WHERE id='${org.badgeId}';`);
+  db.start();
+  assert.deepEqual((await call('profile/me',null,tokA,200)).badges.map(b=>b.tier),['PERSONAL_IDENTITY']);
+  assert.deepEqual((await call(publicPath,null,null,200)).json.badges.map(b=>b.tier),['PERSONAL_IDENTITY']);
+  await call('profile/badge/review',{caseId:'badge-review',action:'REVOKE',badgeId:personal.badgeId},tokA,403);
+  await call('profile/badge/review',{caseId:'badge-review',action:'REVOKE',badgeId:personal.badgeId},tokB,200);
+  assert.equal((await call('profile/me',null,tokA,200)).badges.length,0);
+  await assert.rejects(db.authPool.query('UPDATE mf_profile.badge_review_event SET action=action'), { code:'42501' });
+  db.stop();
+  assert.match(db.sql('SELECT count(*) AS decisions FROM mf_profile.badge_review_event;'), /decisions = "3"/);
+  db.sql("UPDATE mf_identity.officer_grant SET expires_at=now()-interval '1 second' WHERE case_id='badge-review';");
+  db.start();
+  await call('profile/badge/review',review('PERSONAL_IDENTITY'),tokB,403);
   assert.equal(meA.blockedAccounts.length, 1);
   assert.ok(meA.uploadBytes > 0);
   assert.equal(meA.uploadQuotaBytes, 10485760);

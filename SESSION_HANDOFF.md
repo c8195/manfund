@@ -1,4 +1,199 @@
-# Current handoff — Full multi-page B03/B04 product UX, MIT/MPL stack, HttpOnly BFF, and migration `0012` PASS locally
+# B04 local processing verified; full B04 acceptance remains blocked
+
+UTC 2026-12-20T04:55:23.358810+00:00. Active ticket B04. Current Git revision f50a2a05abe145ffd9945ce1b346b6d57fef195b. Working tree remains uncommitted. B05 is closed.
+
+Implemented automatic PostgreSQL quarantine processing and approved public PNG previews, persistent MFA/assignment-authorized claim issuance and withdrawal, organizational expiry, protected review history, and a format 2 offline bundle. Tests passed with 144 unit cases, 12 PostgreSQL cases and browser widths 1280/375 including real offline scanning and decoded public images. Fresh-cache bundle restore passed with 262 reused packages and zero downloads.
+
+Exact observed commands, failures, repairs, environment and source hashes are in docs/evidence/B04-completion.json. The requirement audit is docs/evidence/B01-B04-acceptance.csv. Bundle is C:/manfund-artifacts/B04-offline-20261220 and full restore log is C:/manfund-artifacts/B04-restore-20261220.log. Last completed recovery command was node --test db/b04-api.integration.mjs, exit 0, 1/1 PASS. Existing-role migration replay and the focused persistent test also passed after the compatibility repair. Final tracker/hash checks follow this documentation update.
+
+Known blockers are MF-040 administrative taxonomy UI, unverified video/showreel approval, hosted CI, live providers and a separate clean Windows VM. Hosted CI, live provider, separate VM and admin-UI tests are NOT RUN. Do not convert model-test coverage into full feature acceptance.
+
+Next action is to scope and implement the MF-040 administrative editing interface within B04, followed by showreel acceptance verification. Do not start B05. Smallest recovery command follows.
+
+```powershell
+$env:Path = 'C:\ProgramData\nvm\v26.15.1;' + $env:Path
+$env:PG_BIN = 'C:\Program Files\PostgreSQL\19\bin'
+$env:COREPACK_ENABLE_NETWORK = '0'
+$env:PNPM_CONFIG_OFFLINE = 'true'
+node --test db/b04-api.integration.mjs
+```
+
+Migration risk is additive migration 0014. Do not rewrite earlier migrations or remove audit data. Rollback is application-level disablement of the scheduler and new review route. Generated Docker evidence covers replay through 0014. Final bundle refresh may update documentation and independently tested source changes after the clean-cache proof; dependency lock and content store remain unchanged.
+
+Changed and preserved working files
+
+```text
+ M .env.example
+ M DECISIONS.md
+ M DEVELOPER_NOTES.md
+ M FEATURE_TRACKER.csv
+ M REUSE.csv
+ M SESSION_HANDOFF.md
+ M TESTS.csv
+ M apps/web/app/login/page.tsx
+ M apps/web/app/signup/page.tsx
+ M apps/web/app/studio/studio-client.tsx
+ M apps/web/app/u/[handle]/page.tsx
+ M apps/web/components/app-shell.tsx
+ M apps/web/lib/api.ts
+ M apps/web/lib/auth-context.tsx
+ M db/b03-api.integration.mjs
+ M db/b04-api.integration.mjs
+ M db/docker-parity.mjs
+ M db/local-postgres.mjs
+ M openapi/profile.json
+ M package.json
+ M packages/identity/auth-http.mjs
+ M packages/identity/postgres-auth.mjs
+ M packages/profile/postgres-profile.mjs
+ M pnpm-lock.yaml
+ M tools/local.mjs
+ M tools/offline-bundle.integration.mjs
+ M tools/offline-bundle.mjs
+ M tools/offline-bundle.test.mjs
+ M tools/offline-workspace.integration.mjs
+ M tools/studio-check.py
+ M tools/studio.ps1
+?? CROSSWALK.csv
+?? EARLIER.md
+?? Model.mmd
+?? SOURCES.csv
+?? TEAM.txt
+?? apps/web/app/api/auth/
+?? apps/web/components/social-auth.tsx
+?? apps/web/lib/logout-session.ts
+?? apps/web/lib/oidc-server.ts
+?? db/migrations/0013_local_oidc_lookup.sql
+?? db/migrations/0014_b04_processing_review.sql
+?? docker-compose.local-services.yml
+?? docs/B04-LOCAL-COMPLETION.md
+?? docs/EXTERNAL_SERVICES_SETUP.md
+?? docs/evidence/B01-B04-acceptance.csv
+?? docs/evidence/B01-B04-stabilization.json
+?? docs/evidence/B04-completion.json
+?? docs/evidence/R37-mailpit-trial.json
+?? infra/
+?? packages/identity/sms-transport.mjs
+?? packages/identity/sms-transport.test.mjs
+?? packages/identity/smtp-transport.mjs
+?? packages/identity/smtp-transport.test.mjs
+?? packages/uploads/clamd-client.mjs
+?? packages/uploads/clamd-client.test.mjs
+?? packages/uploads/postgres-worker.mjs
+?? packages/uploads/postgres-worker.test.mjs
+?? packages/uploads/r2-config.mjs
+?? packages/uploads/r2-config.test.mjs
+?? tools/environment-example.test.mjs
+?? tools/health-types-isolation.test.mjs
+?? tools/logout-session.test.mjs
+?? tools/mailpit-trial.mjs
+?? tsconfig.health-client.json
+```
+
+Historical handoff follows
+
+# Active B04 stabilization remains incomplete
+
+UTC 2026-12-20T04:11:37.254866+00:00. Current Git revision f50a2a05abe145ffd9945ce1b346b6d57fef195b. Working tree remains uncommitted. B05 is closed.
+
+Completed repairs and exact observed verification appear in docs/evidence/B01-B04-stabilization.json and DEVELOPER_NOTES.md. Unit tests 139/139 PASS, disposable PostgreSQL 12/12 PASS, offline working-source reproduction PASS, Docker migration replay through 0013 PASS, browser journeys at 1280 and 375 PASS.
+
+Last verification commands were node tools/check-tracker.mjs, node tools/check-handoff.mjs and git diff --check. All returned exit 0. Last command then inspected git status --short and returned exit 0. This documentation save follows those checks.
+
+Current failure is incomplete lifecycle acceptance, not a claimed passing production release. Tests NOT RUN include hosted CI, live providers, fresh export/restore of the current offline bundle, and automatic persistent upload-worker acceptance.
+
+Next action is B04 persistent quarantine worker integration. Smallest recovery command follows with process environment PG_BIN and pinned Node PATH from the evidence file.
+
+```powershell
+$env:Path = 'C:\ProgramData\nvm\v26.15.1;' + $env:Path
+$env:PG_BIN = 'C:\Program Files\PostgreSQL\19\bin'
+node --test db/b04-api.integration.mjs
+```
+
+Migration risk is unchanged source migrations. Generated Docker evidence now covers 0013. Do not export an offline bundle that omits required untracked source.
+
+Blockers and remaining implementation
+
+- Automatic PostgreSQL quarantine scanning and derivative publication are not wired to the worker. The worker currently performs startup only.
+- Privileged badge issuance, revocation and expiry have not been implemented as a complete persistent reviewer workflow. Ordinary account self-issuance is now denied.
+- Offline bundle export includes tracked files only. No new bundle has been exported or verified for the current uncommitted tree.
+- Hosted CI and live provider acceptance remain unverified. Live services are outside authorization.
+- Full 48-requirement end-to-end acceptance remains incomplete. Passing local tests do not establish production readiness.
+
+Changed and preserved working files at verification time
+
+```text
+ M .env.example
+ M DEVELOPER_NOTES.md
+ M REUSE.csv
+ M SESSION_HANDOFF.md
+ M apps/web/app/login/page.tsx
+ M apps/web/app/signup/page.tsx
+ M apps/web/app/studio/studio-client.tsx
+ M apps/web/components/app-shell.tsx
+ M apps/web/lib/api.ts
+ M apps/web/lib/auth-context.tsx
+ M db/b03-api.integration.mjs
+ M db/b04-api.integration.mjs
+ M db/docker-parity.mjs
+ M db/local-postgres.mjs
+ M openapi/profile.json
+ M package.json
+ M packages/identity/auth-http.mjs
+ M packages/identity/postgres-auth.mjs
+ M packages/profile/postgres-profile.mjs
+ M pnpm-lock.yaml
+ M tools/local.mjs
+ M tools/offline-workspace.integration.mjs
+ M tools/studio-check.py
+ M tools/studio.ps1
+?? CROSSWALK.csv
+?? EARLIER.md
+?? Model.mmd
+?? SOURCES.csv
+?? TEAM.txt
+?? apps/web/app/api/auth/
+?? apps/web/components/social-auth.tsx
+?? apps/web/lib/logout-session.ts
+?? apps/web/lib/oidc-server.ts
+?? db/migrations/0013_local_oidc_lookup.sql
+?? docker-compose.local-services.yml
+?? docs/EXTERNAL_SERVICES_SETUP.md
+?? docs/evidence/R37-mailpit-trial.json
+?? infra/
+?? packages/identity/sms-transport.mjs
+?? packages/identity/sms-transport.test.mjs
+?? packages/identity/smtp-transport.mjs
+?? packages/identity/smtp-transport.test.mjs
+?? packages/uploads/clamd-client.mjs
+?? packages/uploads/clamd-client.test.mjs
+?? packages/uploads/r2-config.mjs
+?? packages/uploads/r2-config.test.mjs
+?? tools/environment-example.test.mjs
+?? tools/logout-session.test.mjs
+?? tools/mailpit-trial.mjs
+```
+
+Previous handoff retained below as historical evidence
+
+# Current handoff — `f50a2a0` committed; local external-services pack (Mailpit `R37`, ClamAV `R19`, Keycloak Google broker `R01`, R2 `MF-130`, SMS `MF-003`) PASS
+
+UTC 2026-12-19T11:25:00Z. Branch `main`. Base HEAD **`f50a2a0`** (`B03`/`B04` checkpoint committed cleanly; 5 untracked seed reference files preserved). Current slice is uncommitted over `f50a2a0` (zero `B05` code started, zero credentials, zero live calls).
+- **Completed this slice:**
+  - Committed verified `B03`/`B04` checkpoint as **`f50a2a0`** (`61 files changed, +8596/-150`).
+  - Installed `nodemailer@10.6.7` (MIT, `0` audit advisories, `SBOM components=305`), recorded in `REUSE.csv`.
+  - Added `docker-compose.local-services.yml` (`axllent/mailpit`, `quay.io/keycloak/keycloak:26.8.3`, optional `--profile clamav`), `infra/keycloak/manfund-realm.json` (PKCE `S256` + `${env.GOOGLE_CLIENT_ID}` / `${env.GOOGLE_CLIENT_SECRET}` placeholder with `enabled: false`, `trustEmail: false`), and documented `.env.example`.
+  - Added 4 tested pluggable adapters: `packages/uploads/clamd-client.mjs` (`zINSTREAM\0`, fails closed `PENDING_SCAN`), `packages/uploads/r2-config.mjs` (separate quarantine/derivatives buckets, `region: 'auto'`, TTL `<= 300s`), `packages/identity/smtp-transport.mjs` (`SANDBOX` `@example.invalid` only), `packages/identity/sms-transport.mjs` (`SANDBOX` `+91000000XXXX` only + DLT guard).
+  - Wrote click-by-click setup guide: `docs/EXTERNAL_SERVICES_SETUP.md`.
+- **Verification observed (Node `v26.15.1`, Docker `29.10.2`):**
+  - `node --test` adapters: `4/4 PASS` (after red `ERR_MODULE_NOT_FOUND`) · full `pnpm test`: **`136/136 PASS`**
+  - `docker compose -f docker-compose.local-services.yml --profile clamav config --quiet`: exit `0`
+  - `node tools/mailpit-trial.mjs` (`WRITE_EVIDENCE=1`): **`PASS R37 Mailpit local SMTP trial`** (`docs/evidence/R37-mailpit-trial.json`)
+  - `pnpm lint` PASS · `pnpm audit --audit-level=low` `0` vulns · `pnpm security:scan` `0` findings (`components=305`)
+- **NOT RUN:** optional ClamAV daemon container pull/scan, live Google OAuth/SMTP/DLT SMS/Cloudflare R2 accounts (intentionally unconfigured), hosted CI, and `B05+`.
+- **Next safe action:** Human review & commit of this external-services pack over `f50a2a0`, follow `docs/EXTERNAL_SERVICES_SETUP.md` when ready to connect live providers in `.env.local`, and open **`B05`** (Verified Projects, Role Calls & Multilingual FTS Search).
+
+# Previous handoff — Full multi-page B03/B04 product UX, MIT/MPL stack, HttpOnly BFF, and migration `0012` PASS locally
 
 UTC 2026-12-19T11:05:00Z. Branch `main`. Base HEAD **`e543cb6`** (uncommitted over `B04` taxonomy slice; 5 untracked reference files preserved).
 - **What was built (user-approved full upgrade):**

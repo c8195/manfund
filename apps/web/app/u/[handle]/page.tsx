@@ -1,5 +1,6 @@
 import { ExternalLink, Globe2, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Badge } from '../../../components/ui';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,8 @@ interface PublicCardResponse {
     bio?: string;
     activePersonaLabel?: string;
     activeDepartment?: string;
+    portfolio?: { id: string; title: string; previewDataUrl: string }[];
+    badges?: { tier: string; issuer: string; scope: string; expiresAt: number; disclosure: string }[];
   };
   crafts?: {
     craftId: string;
@@ -122,6 +125,29 @@ export default async function PublicProfilePage({
         </div>
       </div>
 
+      {card.json.badges && card.json.badges.length > 0 && (
+        <section className="mf-card mf-stack" style={{ marginTop: '1.15rem' }}>
+          <h2 className="mf-h2">Reviewed claims</h2>
+          {card.json.badges.map(badge => (
+            <div key={`${badge.tier}-${badge.issuer}-${badge.scope}`}>
+              <strong>{badge.tier === 'ORG_REPRESENTATION' ? 'Organizational representation' : 'Identity check'}</strong>
+              <p>{badge.disclosure}</p>
+              <p>Scope {badge.scope}. Valid until {new Date(badge.expiresAt).toISOString().slice(0,10)}.</p>
+            </div>
+          ))}
+        </section>
+      )}
+      {card.json.portfolio && card.json.portfolio.length > 0 && (
+        <section className="mf-card mf-stack" style={{ marginTop: '1.15rem' }}>
+          <h2 className="mf-h2">Portfolio</h2>
+          {card.json.portfolio.map(item => (
+            <figure key={item.id} style={{ margin: 0 }}>
+              <Image src={item.previewDataUrl} alt={item.title} width={600} height={400} unoptimized style={{ maxWidth: '100%', height: 'auto', objectFit: 'contain' }} />
+              <figcaption>{item.title}</figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
       {card.crafts && card.crafts.length > 0 && (
         <section className="mf-card mf-stack" style={{ marginTop: '1.15rem' }}>
           <h2 className="mf-h2">Public craft details</h2>

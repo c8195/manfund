@@ -1,5 +1,26 @@
 # Implementation journal
 Append a dated section at each checkpoint.
+## 2026-12-19 — Local External-Services Integration Pack (Mailpit R37, ClamAV R19, Keycloak Google Broker R01, R2 MF-130, SMS MF-003)
+- UTC 2026-12-19T11:25:00Z, branch `main`, base HEAD **`f50a2a0`** (committed `B03`/`B04` checkpoint, `61 files, +8596/-150`, 5 seed refs kept untracked).
+- **Zero credentials committed; zero live services contacted; zero `B05` work started.**
+- **Packages added:** `nodemailer@10.6.7` (MIT, 0 audit advisories, `SBOM components=305`), recorded in `REUSE.csv`. Zero GPL code linked (ClamAV runs as an isolated daemon over TCP `zINSTREAM`).
+- **Files added/updated:**
+  - `docker-compose.local-services.yml` (loopback `127.0.0.1` bindings for `axllent/mailpit`, `quay.io/keycloak/keycloak:26.8.3`, and optional `--profile clamav` `clamav/clamav`)
+  - `infra/keycloak/manfund-realm.json` (`S256` PKCE public client `manfund-web`, Google Identity Provider with `enabled: false`, `trustEmail: false`, `${env.GOOGLE_CLIENT_ID}` / `${env.GOOGLE_CLIENT_SECRET}`)
+  - `.env.example` (documented empty env vars only)
+  - `packages/uploads/clamd-client.{mjs,test.mjs}` (zero-dep TCP `zINSTREAM\0`, fails closed to `PENDING_SCAN`)
+  - `packages/uploads/r2-config.{mjs,test.mjs}` (enforces separate quarantine/derivatives buckets, `region: 'auto'`, upload TTL `<= 300s`)
+  - `packages/identity/smtp-transport.{mjs,test.mjs}` (`DISABLED` / loopback `SANDBOX` `@example.invalid` only / `LIVE` config guard)
+  - `packages/identity/sms-transport.{mjs,test.mjs}` (`SANDBOX` `+91000000XXXX` only / DLT credential check for `MSG91`/`TWILIO`/`SNS`, live calls gated off)
+  - `tools/mailpit-trial.mjs` + `docs/evidence/R37-mailpit-trial.json`
+  - `docs/EXTERNAL_SERVICES_SETUP.md` (click-by-click setup guide for all external services)
+- **Verification (Node `v26.15.1` LTS, Docker `29.10.2`):**
+  - Red → green adapter tests: `4/4 PASS` · full `pnpm test`: **`136/136 PASS`**
+  - `docker compose -f docker-compose.local-services.yml --profile clamav config --quiet`: exit `0`
+  - `node tools/mailpit-trial.mjs` (`WRITE_EVIDENCE=1`): **`PASS R37 Mailpit local SMTP trial`** (`axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721`, `total: 1`, `@gmail.com` rejected `SYNTHETIC_ONLY`)
+  - `pnpm lint` PASS · `pnpm audit --audit-level=low` `0` vulnerabilities · `pnpm security:scan` `0` findings (`components=305`)
+- **NOT RUN:** Live `clamav/clamav` daemon pull/scan (optional 3–4 GB RAM profile), live Google OAuth/social credentials, real Resend/SES SMTP, live DLT SMS provider, Cloudflare R2 bucket creation, hosted CI, and `B05+`.
+
 ## 2026-12-19 — B03/B04 Multi-Page Product UX Upgrade, MIT/MPL Packages, HttpOnly Session BFF & Migration 0012
 - UTC 2026-12-19T11:05:00Z, branch `main`, base HEAD `e543cb6` (uncommitted over `B04` taxonomy slice).
 - **Packages installed & audited (`0` vulnerabilities, `SBOM components=304`):** `@radix-ui/react-{dialog,label,slot,switch,tabs}`, `lucide-react@1.94.0`, `react-hook-form@7.93.0`, `zod@4.6.7`, `@uppy/core@6.4.0`, `@uppy/xhr-upload@6.0.1` (`R29`), `axe-core@4.14.1` (`R62`, devDependency). Recorded in `REUSE.csv`. No copyleft (`AGPL`/`GPL`) or Sharetribe code copied.
@@ -1450,3 +1471,43 @@ parity and production deployment remain NOT RUN.
 - Evidence saved to `docs/evidence/B04-craft-taxonomy.json` and `docs/evidence/B02-docker-parity.json`. Updated `FEATURE_TRACKER.csv`, `TESTS.csv`, and `SESSION_HANDOFF.md`.
 - **NOT RUN:** hosted CI, live providers (ClamAV/FFmpeg/S3/R2/OIDC/SMS/email), admin taxonomy edit UI, deferred roles (`MF-026`/`027`/`029`/`031`/`033`), excluded role (`MF-032`, `ADR-012`).
 - **Rollback:** remove `packages/profile/craft-schemas.*`, `db/migrations/0011_b04_craft_taxonomy.sql`, `docs/evidence/B04-craft-taxonomy.json`, revert edits in `db/local-postgres.mjs`, `db/docker-parity.mjs`, `db/b04-api.integration.mjs`, `openapi/profile.json`, `packages/profile/{postgres-profile,profile-http}.mjs`, `apps/web/app/api/proxy/[...path]/route.ts`, `apps/web/app/studio/studio-client.tsx`, and trackers.
+
+
+## B01-B04 stabilization 2026-12-20T04:11:37.254866+00:00
+
+Decision was to preserve existing changes and use the installed pinned runtime via process PATH. B05 remains closed. This pass is incomplete.
+
+Repairs deny profile badge self-issuance, restore RLS guards on discovery tables, unify application session and OIDC cookie logout with failure handling and origin checks, prevent fixed Studio availability overwrites, clear populated bootstrap example fields, extend Docker replay through migration 0013, and reproduce the uncommitted working source offline. The public badge endpoint now returns 403 to ordinary accounts. Existing credential behavior is retained. Studio availability remains available through the profile editor.
+
+No dependencies installed or added during this pass. No migration added or changed. Docker parity uses existing migration 0013. No live providers contacted. Existing uncommitted changes preserved.
+
+Observed checks and exact environment are recorded in [docs/evidence/B01-B04-stabilization.json](docs/evidence/B01-B04-stabilization.json). Latest full unit run passed 139/139 and PostgreSQL integration passed 12/12. Browser journeys passed at 1280 and 375, including denied cross-origin logout and absent cookies afterward. Initial badge test failed 201 versus expected 403. Initial clean-copy build failed on omitted untracked components and passed after copy repair. Initial browser logout failed and passed after session/origin repair.
+
+Rollback requires targeted reversal of this pass only, retaining user changes. Do not reset the working tree. Removing the badge denial would restore a security flaw. No database rollback is needed. Existing generated Docker evidence changed to cover migration 0013. Offline bundles still require regeneration after source review.
+
+Remaining gaps
+
+- Automatic PostgreSQL quarantine scanning and derivative publication are not wired to the worker. The worker currently performs startup only.
+- Privileged badge issuance, revocation and expiry have not been implemented as a complete persistent reviewer workflow. Ordinary account self-issuance is now denied.
+- Offline bundle export includes tracked files only. No new bundle has been exported or verified for the current uncommitted tree.
+- Hosted CI and live provider acceptance remain unverified. Live services are outside authorization.
+- Full 48-requirement end-to-end acceptance remains incomplete. Passing local tests do not establish production readiness.
+
+
+## B04 processing, review and offline restore 2026-12-20T04:55:23.358810+00:00
+
+Base revision f50a2a05abe145ffd9945ce1b346b6d57fef195b; existing working changes preserved. User approved continuing the local stabilization work. No B05 work started.
+
+Decision was to schedule bounded asynchronous work in the disposable local launcher using a separate mf_processor pool. The existing pinned sharp normalizer and offline ClamAV image are reused. No dependency declarations or lock entries were added by this slice. Migration 0014 is additive and replayable. It stores derivatives, enforces upload/portfolio ownership and supplies narrow public views and an MFA/assignment-authorized badge review function with protected history. No credentials or default reviewer authority are added. The existing Compose bootstrap password default was removed.
+
+Source changes are enumerated and hashed in docs/evidence/B04-completion.json. Public profile rendering now uses approved derivative PNG data and current scoped claim disclosures. The existing health-client type command now uses tsconfig.health-client.json to exclude unrelated host ambient types. Offline bundles use a consistent SQLite content-store snapshot and matching Node license. The export includes the shared local content store, which makes the artifact larger than a minimal bundle.
+
+Observed results were 144/144 unit tests, 12/12 PostgreSQL integration tests, Docker replay through 0014, browser journeys at 1280 and 375 including automatic scan-to-image publication, contract/client checks, offline workspace reproduction and clean-cache bundle restoration. Bundle restoration reused 262 packages with zero downloads. The earlier read-only scanner temporary-directory failure and external AbortSignal type pollution were reproduced and repaired. Full restore log is C:/manfund-artifacts/B04-restore-20261220.log.
+
+Bundle is preserved at C:/manfund-artifacts/B04-offline-20261220. Restore was verified on this Windows host using fresh directories and empty caches. A separate clean VM, hosted CI and live provider checks are NOT RUN. No live providers were contacted.
+
+Acceptance audit covers all 48 requirements through B04. MF-040 admin taxonomy edit UI is still pending, and showreel approval remains unverified. B04 remains BLOCKED, while the newly verified upload and badge requirements move to REVIEW. This is not a production-completion claim.
+
+Rollback disables the scheduler and review route and selectively reverses this slice's application changes. Keep migration history, private quarantine and append-only review events. Do not reset the working tree.
+
+Existing-role upgrade verification also passed. Migration 0014 revokes legacy direct badge writes, grants access only to narrow projections and the reviewer function, and replays safely. The initial upgrade assertion used a stale connection immediately after restart; it now runs after the verified recovery request. MF-023 full acceptance is BLOCKED because showreel approval remains unverified, while PNG acceptance passed.

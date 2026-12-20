@@ -6,6 +6,7 @@ export type ApiResult<T = unknown> = {
 };
 
 const FRIENDLY_ERRORS: Record<string, string> = {
+  // Keep friendly error mapping identical for both synthetic and bridged local OIDC accounts.
   SESSION_REQUIRED: 'Your session expired or you are signed out. Sign in to continue.',
   INVALID_CHALLENGE: 'That verification token is invalid, expired, or already used.',
   INVALID_CODE: 'That OTP code does not match. Check the code and try again.',

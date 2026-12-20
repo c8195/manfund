@@ -18,11 +18,11 @@ try {
     $env:PNPM_CONFIG_OFFLINE = 'true'
     $env:NEXT_TELEMETRY_DISABLED = '1'
     $env:API_PORT = '0'
-    $env:WEB_PORT = '0'
+    $env:WEB_PORT = if ($Check) { '0' } else { '3000' }
     pnpm build
     if ($LASTEXITCODE) { throw 'Build failed' }
     if ($Check) { node tools/local.mjs --studio-check }
-    else { node tools/local.mjs }
+    else { node --env-file-if-exists=.env.local tools/local.mjs }
     if ($LASTEXITCODE) { throw 'Studio runner failed' }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }

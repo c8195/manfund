@@ -2,6 +2,7 @@
 import base64
 import pathlib
 import sys
+import time
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
@@ -10,7 +11,7 @@ assert urlsplit(base).hostname == '127.0.0.1'
 root = pathlib.Path(__file__).resolve().parent.parent
 axe_source = (root / 'node_modules' / 'axe-core' / 'axe.min.js').read_text(encoding='utf-8')
 PNG_BYTES = base64.b64decode(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAD0lEQVQImWNgYPgPRsgUADjcBfvDPgM9AAAAAElFTkSuQmCC'
 )
 
 
@@ -31,6 +32,7 @@ with sync_playwright() as pw:
         page = context.new_page()
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base + '/') else r.abort())
         page.set_default_timeout(10000)
+        page.set_default_navigation_timeout(30000)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
 
@@ -136,6 +138,17 @@ with sync_playwright() as pw:
         anon_page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base + '/') else r.abort())
         anon_page.goto(f'{base}/u/{handle}', wait_until='networkidle')
         expect(anon_page.get_by_role('heading', name=f'Priya DP {width}')).to_be_visible()
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            result = anon_ctx.request.get(f'{base}/api/proxy/profile/public?handle={handle}')
+            if result.ok and result.json().get('json', {}).get('portfolio'):
+                break
+            anon_page.wait_for_timeout(500)
+        else:
+            raise AssertionError('Automatic scan did not publish a clean derivative')
+        anon_page.reload(wait_until='networkidle')
+        expect(anon_page.locator('main img').first).to_be_visible()
+        assert anon_page.locator('main img').first.evaluate('(image) => image.complete && image.naturalWidth > 0')
         body_text = anon_page.inner_text('body')
         assert 'SECRET LEGAL NAME' not in body_text, 'Private legal name leaked on /u/[handle]!'
         check_a11y(anon_page, f'/u/{handle} ({width})')
@@ -160,9 +173,14 @@ with sync_playwright() as pw:
         menu_btn = page.get_by_role('button', name='Open menu')
         if menu_btn.is_visible():
             menu_btn.click()
-        page.get_by_role('button', name='Sign out').first.click()
+        denied = context.request.post(base + '/api/auth/oidc/logout', headers={'Origin': 'https://other.example.invalid'})
+        assert denied.status == 403, 'Cross-origin logout must be denied'
+        with page.expect_response(lambda r: '/api/auth/oidc/logout' in r.url) as logout_res:
+            page.get_by_role('button', name='Sign out').first.click()
+        assert logout_res.value.status == 200, 'Same-origin logout must clear both cookies'
         page.wait_for_url(f'{base}/login')
         expect(page.get_by_text('No active local session')).to_be_visible()
+        assert not any(c['name'] in ('mf_session', 'mf_oidc_session') for c in context.cookies()), 'Logout retained session cookies'
 
         assert not errors, f'pageerrors at {width}: {errors}'
         print(f'Studio PASS {width}')

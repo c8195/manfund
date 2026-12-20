@@ -1,9 +1,11 @@
 import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { localPostgres } from '../db/local-postgres.mjs';
 import { startApi } from '../apps/api/dist/bootstrap.js';
+import { processNextUpload } from '../packages/uploads/postgres-worker.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cleanup = [];
@@ -25,6 +27,20 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 try {
   const fixture = await localPostgres({ after(fn) { cleanup.push(fn); } }, { auth: true });
+  // One bounded scan at a time. Scan failure leaves the object private for retry.
+  let scanning = false;
+  let pendingScan = Promise.resolve();
+  const scanTimer = setInterval(() => {
+    if (scanning) return;
+    scanning = true;
+    pendingScan = processNextUpload(fixture.workerPool).catch(() => {}).finally(() => { scanning = false; });
+  }, 5000);
+  cleanup.push(async () => { clearInterval(scanTimer); await pendingScan; });
+  const oidcBridgeSecret = process.env.OIDC_ISSUER ? randomBytes(32).toString('base64url') : '';
+  if (oidcBridgeSecret) {
+    process.env.OIDC_BRIDGE_SECRET = oidcBridgeSecret;
+    console.log('OIDC bridge enabled for', process.env.OIDC_ISSUER);
+  }
   const api = await startApi({ port: Number(process.env.API_PORT || 0), pool: fixture.pool, authPool: fixture.authPool });
   cleanup.push(() => api.close());
   const apiUrl = await api.getUrl();
@@ -36,7 +52,12 @@ try {
   await new Promise(resolve => reservation.close(resolve));
   const web = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(webPort)], {
     cwd: new URL('../apps/web/', import.meta.url),
-    env: { ...process.env, API_PORT: new URL(apiUrl).port, NEXT_TELEMETRY_DISABLED: '1' },
+    env: {
+      ...process.env,
+      API_PORT: new URL(apiUrl).port,
+      NEXT_TELEMETRY_DISABLED: '1',
+      ...(oidcBridgeSecret ? { OIDC_BRIDGE_SECRET: oidcBridgeSecret } : {}),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   cleanup.push(async () => {
@@ -60,7 +81,7 @@ try {
   if (process.argv.includes('--studio-check')) {
     try {
       const check = spawn(process.env.STUDIO_PYTHON || 'python', ['-B', 'tools/studio-check.py', webUrl],
-        { cwd: root, timeout: 90000, stdio: 'inherit', windowsHide: true });
+        { cwd: root, timeout: 180000, stdio: 'inherit', windowsHide: true });
       const [code] = await once(check, 'exit');
       if (code !== 0) throw new Error('Studio check failed');
     } finally { await close(); }

@@ -265,8 +265,9 @@ export default function StudioClient() {
   }
 
   async function onSaveDiscovery() {
-    await callApi('profile/skills', { craftIds: [persona], languages: languages.split(',').map(v => v.trim()).filter(Boolean) });
-    await callApi('profile/availability', { city: 'Hyderabad', workMode: 'ON_SITE', timezone: 'Asia/Kolkata', intervals: [{ start: '09:00', end: '18:00' }] });
+    const skills = await callApi('profile/skills', { craftIds: [selectedCraft?.id ?? persona], languages: languages.split(',').map(v => v.trim()).filter(Boolean) });
+    if (skills.status !== 200) return;
+    await callApi('profile/me', undefined, 'GET');
   }
 
   async function onLoadPreviews() {
@@ -467,7 +468,7 @@ export default function StudioClient() {
             Show bio in public projection
           </label>
           <button className="studio-btn" type="button" disabled={!eligible || !reserved} onClick={onSaveProfile}>Save Profile</button>
-          <button className="studio-btn secondary" type="button" disabled={!saved} onClick={onSaveDiscovery}>Save Skills &amp; Availability</button>
+          <button className="studio-btn secondary" type="button" disabled={!saved} onClick={onSaveDiscovery}>Save Skills</button>
           <label className="studio-check">
             <input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} />
             I own the rights to this portfolio example.
