@@ -6,7 +6,14 @@ import { watermarkWorkSample } from './assessments.mjs';
 import { decodeSearchCursor, encodeSearchCursor, expandMultilingualQuery } from './search.mjs';
 
 const digest = value => createHash('sha256').update(value).digest();
-const CURSOR_SECRET = process.env.SEARCH_CURSOR_SECRET || randomBytes(32).toString('base64url');
+const EPHEMERAL_CURSOR_SECRET = randomBytes(32).toString('base64url');
+function getCursorSecret() {
+  const configured = process.env.SEARCH_CURSOR_SECRET?.trim();
+  const isLive = process.env.MANFUND_MODE === 'live';
+  if (configured && configured.length >= (isLive ? 32 : 16)) return configured;
+  if (isLive) throw new Error('SEARCH_CURSOR_SECRET (>=32 chars) is required in live mode');
+  return EPHEMERAL_CURSOR_SECRET;
+}
 const unavailable = [503, { error: 'OPPORTUNITIES_UNAVAILABLE' }];
 
 const ALLOWED_TRANSITIONS = {
@@ -123,7 +130,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     let cursor = null;
     if (cursorRaw) {
       try {
-        cursor = decodeSearchCursor({ cursor: cursorRaw, expectedScopeKey: scopeKey, expectedFilterKey: filterKey, secret: CURSOR_SECRET });
+        cursor = decodeSearchCursor({ cursor: cursorRaw, expectedScopeKey: scopeKey, expectedFilterKey: filterKey, secret: getCursorSecret() });
       } catch {
         throw new Denied('INVALID_CURSOR', 400);
       }
@@ -182,7 +189,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     const nextCursor = hasMore && last
-      ? encodeSearchCursor({ rank: last.rank, id: last.id, scopeKey, filterKey, secret: CURSOR_SECRET })
+      ? encodeSearchCursor({ rank: last.rank, id: last.id, scopeKey, filterKey, secret: getCursorSecret() })
       : null;
 
     // Also search opted-in PUBLIC creator profiles (MF-156 / MF-158 — zero private/legal/contact fields!)
@@ -461,7 +468,11 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       oppId, id,
     );
     if (!opp) throw new Denied('OPPORTUNITY_NOT_FOUND', 404);
-    if (body.expectedVersion !== undefined && Number(body.expectedVersion) !== opp.version) {
+    // DEF-012: Require positive integer expectedVersion to prevent silent optimistic-locking bypass.
+    if (!Number.isInteger(body.expectedVersion) || body.expectedVersion < 1) {
+      throw new Denied('EXPECTED_VERSION_REQUIRED', 400);
+    }
+    if (body.expectedVersion !== opp.version) {
       throw new Denied('VERSION_CONFLICT', 409);
     }
     if (!ALLOWED_TRANSITIONS[opp.status]?.has(nextStatus)) {

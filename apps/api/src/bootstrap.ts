@@ -1,7 +1,36 @@
 import { NestFactory } from '@nestjs/core';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { PostgresPool } from '../../../tools/postgres-readiness.mjs';
 import { AppModule } from './app.module';
+
+function resolveCorrelationId(req: IncomingMessage): string {
+  const inbound = req.headers['x-correlation-id'];
+  if (typeof inbound === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(inbound.trim())) {
+    return inbound.trim();
+  }
+  return randomUUID();
+}
+
+function writeProblem(res: ServerResponse, status: number, code: string, correlationId: string) {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+  res.writeHead(status, {
+    'content-type': 'application/problem+json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-correlation-id': correlationId,
+  });
+  res.end(JSON.stringify({
+    type: 'about:blank',
+    title: 'Request failed',
+    status,
+    code,
+    correlationId,
+  }));
+}
 
 /** The API owns the health pool. The fixture owns the separate auth pool across restarts. */
 export async function startApi({ port = 3001, pool, authPool }: { port?: number; pool?: PostgresPool; authPool?: PostgresPool } = {}) {
@@ -35,17 +64,22 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   }, { logger: false });
   app.enableShutdownHooks();
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    const correlationId = resolveCorrelationId(req);
+    res.setHeader('x-correlation-id', correlationId);
+    const runSafe = (fn: () => Promise<void>) => {
+      void fn().catch(() => writeProblem(res, 500, 'INTERNAL_ERROR', correlationId));
+    };
     if (req.url?.startsWith('/api/v1/health/')) return health(req, res);
     if (req.url?.startsWith('/api/v1/auth/') || req.url === '/api/v1/docs') {
-      void authHandler(req, res);
+      runSafe(() => authHandler(req, res));
       return;
     }
     if (req.url?.startsWith('/api/v1/profile/')) {
-      void profileHandler(req, res);
+      runSafe(() => profileHandler(req, res));
       return;
     }
     if (req.url?.startsWith('/api/v1/opportunities/')) {
-      void opportunitiesHandler(req, res);
+      runSafe(() => opportunitiesHandler(req, res));
       return;
     }
     next();

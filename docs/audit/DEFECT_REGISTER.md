@@ -18,10 +18,10 @@
 | **DEF-006** | P1 | **VERIFIED** | `apps/web/app/api/proxy/[...path]/route.ts` and `apps/web/app/api/upload/route.ts` reject mismatched `Origin` and cross-site `Sec-Fetch-Site` even when `x-mf-csrf: 1` is sent. Verified `403` on both routes in `./tools/studio.ps1 -Check` (`1280` & `375`). |
 | **DEF-013** | P2 | **VERIFIED** | `0020_audit_hardening.sql` adds `mf_assessments.submit_appeal` (`SECURITY DEFINER`) keeping `reviewer_id = NULL, status = 'OPEN'` until trust-assigned. Verified in `AT-B05-PG`. |
 | **DEF-014** | P3 | **VERIFIED** | Renamed `tools/test-review-flow.mjs` → `tools/review-flow-runner.mjs` (updated `package.json` & `tools/test-reviews.ps1`). `pnpm test` runs `163/163 PASS` with **zero** recursive `node:test` warnings. |
-| **DEF-004** | P2 | **PARTIAL / OPEN** | `LIMIT 200` + `version` added to `b05_admin` `LIST` in `0020`. **Open policy gate:** confirm global-by-capability vs per-case `officer_grant` scoping. |
-| **DEF-007** | P2 | **PARTIAL / OPEN** | OIDC callback now honors server `account.stage` redirect; `authPool` remains intentionally caller-owned per `bootstrap.ts` contract. **Open:** fail-closed signing secrets (`OIDC_COOKIE_SECRET`, `SEARCH_CURSOR_SECRET`), global NestJS exception filter/correlation IDs, move `postgres-worker.mjs` scheduling into `apps/worker`. |
-| **DEF-012** | P2 | **OPEN** | Make `expectedVersion` mandatory (not optional) on `opportunities/transition` after checking all UI callers. |
-| **DEF-015** | P3 | **OPEN** | Remove unused `services.postgres` in `.github/workflows/ci.yml` and add `test:reviews`/Playwright steps when hosted CI is re-enabled. |
+| **DEF-004** | P2 | **POLICY_GATE_OPEN** | `LIMIT 200` + `version` active in `0020_audit_hardening.sql`; policy decision recorded in `DECISIONS.md`. **Human approval gate:** confirm global-by-capability vs per-case `officer_grant` scoping before live intake. |
+| **DEF-007** | P2 | **VERIFIED** | Fail-closed signing secrets (`OIDC_COOKIE_SECRET`, `SEARCH_CURSOR_SECRET` >= 32 chars in `MANFUND_MODE=live`); shared per-launch secrets in `tools/local.mjs`; validated `x-correlation-id` + redacted `application/problem+json` fallback in `apps/api/src/bootstrap.ts`; `apps/worker` `--poll` mode (`mf_processor`); OIDC callback honors server `stage` redirect. Verified via `pnpm verify:b021`, `test-returning-users.ps1`, and `AT-B05-PG`. |
+| **DEF-012** | P2 | **VERIFIED** | `opportunities/transition` requires positive integer `expectedVersion` (`400 EXPECTED_VERSION_REQUIRED` missing, `409 VERSION_CONFLICT` stale). Verified in `AT-B05-PG`. |
+| **DEF-015** | P3 | **VERIFIED** | Removed unused `services.postgres` from `.github/workflows/ci.yml` (hosted CI itself remains `NOT_RUN`, user-deferred). |
 
 ---
 

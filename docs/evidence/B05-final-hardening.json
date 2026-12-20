@@ -1,0 +1,32 @@
+{
+  "wave": "B01-B05-final-hardening",
+  "checkedUtc": "2026-12-20T13:40:30Z",
+  "baseCommit": "c1b7978",
+  "workingRevision": "c1b7978-wt-final-hardening",
+  "completed": [
+    "Committed hardened B01-B05 authz/RLS (0020), CSRF, returning-user persistence, and audit baseline as c1b7978 (5 seed refs preserved untracked)",
+    "DEF-007: fail-closed live signing secrets (OIDC_COOKIE_SECRET, SEARCH_CURSOR_SECRET >=32 chars when MANFUND_MODE=live); shared per-launch secrets in tools/local.mjs; validated x-correlation-id + redacted application/problem+json fallback in apps/api/src/bootstrap.ts; apps/worker --poll quarantine mode with restricted mf_processor role",
+    "DEF-012: mandatory positive integer expectedVersion on POST /api/v1/opportunities/transition (400 missing, 409 stale)",
+    "DEF-015: removed unused services.postgres from .github/workflows/ci.yml",
+    "DEF-004: recorded honest policy decision in DECISIONS.md (timed grant + active non-revoked MFA + non-self + LIMIT 200 active; per-case officer_grant remains human gate before live intake)",
+    "DEF-001 expanded coverage: revoked MFA assertion verified 403 on mf_profile.b04_admin and mf_profile.review_badge in db/b04-api.integration.mjs",
+    "MF-023 & MF-040 verified end-to-end in PG 19 + Chromium (MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs)",
+    "Persistent local DB & returning-user login verified (tools/test-returning-users.ps1: 12/12 + browser 1280/375 PASS)"
+  ],
+  "commands": [
+    { "command": "pnpm verify:b021", "result": "PASS", "observed": "lint, 3 builds (apps/worker --poll + api + 25 web routes), typecheck, 167/167 unit, 13/13 PG 19 RLS, contract 4/4, client 3/3, scaffold 5/5, e2e 2/2, test:local, check-tracker" },
+    { "command": "MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs", "result": "PASS", "observed": "B04 admin/reel browser PASS 1280 & 375; AT-B04-PG 1/1 PASS (58.3s)" },
+    { "command": ".\\tools\\test-returning-users.ps1", "result": "PASS", "observed": "12/12 PASS; Returning/new account browser PASS 1280 & 375" },
+    { "command": "./tools/studio.ps1 -Check", "result": "PASS", "observed": "Studio PASS 1280 & 375 incl. DEF-006 CSRF 403 and full axe-core color-contrast" },
+    { "command": "pnpm security:scan", "result": "PASS", "observed": "0 findings, SBOM components=306 sha256=1b162576f5bf87987b31de8a225bc5bd9e26a6f6d679fb11bda973ce6ab9914c" },
+    { "command": "pnpm check:asvs", "result": "PASS", "observed": "11 controls" },
+    { "command": "pnpm audit --audit-level=low", "result": "PASS", "observed": "No known vulnerabilities found" }
+  ],
+  "notRun": [
+    "Hosted GitHub Actions CI (user-deferred)",
+    "Live external providers (prod Google OAuth, SMTP, DLT SMS, Cloudflare R2, live ClamAV/FFmpeg)",
+    "Separate clean Windows VM and physical phone hardware",
+    "B06-B09 (not authorized)"
+  ],
+  "localDbNotice": "Existing %LOCALAPPDATA%/MAN-FUND/local-db was preserved untouched (launcher.lock active at 18:57). Because c1b7978 added 0020_audit_hardening.sql, restarting against that pre-0020 folder will safely refuse to mutate it; set MANFUND_LOCAL_DATA to a new path or migrate after backup."
+}

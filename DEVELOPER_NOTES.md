@@ -1,5 +1,22 @@
 # Implementation journal
 Append a dated section at each checkpoint.
+## 2026-12-20 — B01–B05 Final Hardening (`c1b7978` committed; `DEF-007/012/015`, `MF-023/040`, persistent DB verified)
+- UTC `2026-12-20T13:40:30Z`, branch `main`, base commit **`c1b7978`** (`Harden B01-B05 authz/RLS (0020), CSRF, returning-user persistence, and audit baseline`; 41 files committed, 5 untracked seed refs preserved; **zero `B06` started**).
+- **Changes verified in `c1b7978-wt-final-hardening`:**
+  - `DEF-007`: fail-closed `OIDC_COOKIE_SECRET`/`SEARCH_CURSOR_SECRET` (`>= 32` chars in `MANFUND_MODE=live`), shared per-launch secrets in `tools/local.mjs`, validated `x-correlation-id` + redacted `application/problem+json` fallback in `apps/api/src/bootstrap.ts`, and `apps/worker/src/main.ts` `--poll` mode using restricted `mf_processor` role (`packages/uploads/postgres-worker.d.mts`, `apps/worker/src/pg.d.ts`).
+  - `DEF-012`: mandatory positive integer `expectedVersion` on `POST /api/v1/opportunities/transition` (`400` missing, `409` stale).
+  - `DEF-015`: removed unused `services.postgres` from `.github/workflows/ci.yml`.
+  - `DEF-004`: recorded policy decision in `DECISIONS.md` (timed grant + active non-revoked MFA + non-self + `LIMIT 200` active; per-case `officer_grant` remains a human gate before live intake).
+  - `DEF-001` extended coverage: revoked MFA `403` added & verified on `mf_profile.b04_admin` and `mf_profile.review_badge` in `db/b04-api.integration.mjs`.
+  - `MF-023` & `MF-040` moved `BLOCKED` → **`REVIEW`** (`PASS` locally in `TESTS.csv`) after real PG 19 + Chromium acceptance (`MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs`).
+- **Verification observed (Node `v26.15.1`, PG `19.0`):**
+  - `pnpm verify:b021` → **`PASS`** (`167/167` unit, `13/13` PG 19 RLS, 3 builds / 25 web routes, `typecheck`, `contract`, `client`, `scaffold`, `e2e`, `test:local`, `check-tracker`).
+  - `MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs` → **`PASS`** (`B04 admin/reel browser PASS 1280` & `375`, `AT-B04-PG 1/1 PASS`, `58.3s`).
+  - `.\tools\test-returning-users.ps1` → **`PASS`** (`12/12`, `Returning/new account browser PASS 1280` & `375`).
+  - `./tools/studio.ps1 -Check` → **`PASS`** (`Studio PASS 1280` & `375`, `DEF-006` CSRF `403`, full `axe-core` `color-contrast`).
+  - `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns).
+- **Local DB note:** Existing `%LOCALAPPDATA%\MAN-FUND\local-db` (active `launcher.lock`) was preserved untouched. Restarting against that pre-`0020` directory will safely refuse mutation due to the new `0020_audit_hardening.sql` fingerprint — use a new `MANFUND_LOCAL_DATA` path or back up & re-init when restarting interactively.
+
 ## 2026-12-20 — B01–B05 Security Remediation & Hardening Cycle 1 (`0020_audit_hardening.sql`)
 - UTC `2026-12-20T12:29:30Z`, branch `main`, base HEAD **`fc953b2`** (uncommitted `fc953b2-wt-hardening`; 5 untracked seed refs preserved; zero `B06` started).
 - **Red phase proven:** `node --test db/b05-opportunities.integration.mjs` exited `1` (`opportunities/admin/review -> 200 !== 400`, reproducing `DEF-002`).

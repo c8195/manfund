@@ -41,6 +41,13 @@ try {
     pendingScan = processNextUpload(fixture.workerPool).catch(() => {}).finally(() => { scanning = false; });
   }, 5000);
   cleanup.push(async () => { clearInterval(scanTimer); await pendingScan; });
+  // Share per-launch secrets across API and Next.js web workers when not supplied via env (DEF-007).
+  if (!process.env.OIDC_COOKIE_SECRET) {
+    process.env.OIDC_COOKIE_SECRET = randomBytes(32).toString('base64url');
+  }
+  if (!process.env.SEARCH_CURSOR_SECRET) {
+    process.env.SEARCH_CURSOR_SECRET = randomBytes(32).toString('base64url');
+  }
   const oidcBridgeSecret = process.env.OIDC_ISSUER ? randomBytes(32).toString('base64url') : '';
   if (oidcBridgeSecret) {
     process.env.OIDC_BRIDGE_SECRET = oidcBridgeSecret;

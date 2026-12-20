@@ -302,7 +302,19 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
     const {checkB04Browser}=await import('./b04-browser.mjs');
     await checkB04Browser(await app.getUrl(),tokA,tokB);
   }
-  db.stop();db.sql("UPDATE mf_profile.admin_capability SET expires_at=now()-interval '1 second';");db.start();
+  db.stop();
+  db.sql(`UPDATE mf_identity.mfa_assertion SET revoked_at=now() WHERE account_id='${regB.account.accountId}';`);
+  db.start();
+  await app.close();
+  await open();
+  await call('profile/taxonomy/admin',{action:'LIST'},tokB,403);
+  await call('profile/badge/review',review('PERSONAL_IDENTITY'),tokB,403);
+  db.stop();
+  db.sql(`UPDATE mf_identity.mfa_assertion SET revoked_at=NULL WHERE account_id='${regB.account.accountId}';`);
+  db.sql("UPDATE mf_profile.admin_capability SET expires_at=now()-interval '1 second';");
+  db.start();
+  await app.close();
+  await open();
   await call('profile/taxonomy/admin',{action:'LIST'},tokB,403);
   db.stop();
   db.sql('ALTER TABLE mf_profile.portfolio_item DISABLE ROW LEVEL SECURITY;');

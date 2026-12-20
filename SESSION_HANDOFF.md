@@ -1,3 +1,21 @@
+# B05 final hardening complete — REVIEW (c1b7978 committed; DEF-007/012/015, MF-023/040 & persistent DB verified)
+
+UTC `2026-12-20T13:40:30Z`. Active ticket **`B05`**. Branch `main`. Base commit **`c1b7978`** (uncommitted `c1b7978-wt-final-hardening`; 5 untracked seed refs preserved). **No `B06` started.**
+- **Checkpoint committed:** `c1b7978` (`41 files changed, +1475/-146`, preserving all 5 untracked seed refs).
+- **All `B01`–`B05` technical defects resolved & verified locally (`14/15` verified; `DEF-004` policy gate documented in `DECISIONS.md`):**
+  - `DEF-007`: fail-closed `OIDC_COOKIE_SECRET`/`SEARCH_CURSOR_SECRET` in `MANFUND_MODE=live`, shared per-launch secrets in `tools/local.mjs`, `x-correlation-id` + redacted `application/problem+json` fallback in `apps/api/src/bootstrap.ts`, `apps/worker` `--poll` mode (`mf_processor`).
+  - `DEF-012`: mandatory positive integer `expectedVersion` on `opportunities/transition` (`400`/`409`).
+  - `DEF-015`: removed unused `services.postgres` from `.github/workflows/ci.yml`.
+  - `DEF-001` extended: revoked MFA `403` verified on `b04_admin` and `review_badge` as well as `b05_admin`.
+  - `MF-023` & `MF-040` moved `BLOCKED` → **`REVIEW`** (`PASS` locally in `TESTS.csv`, PG 19 + Chromium `1280/375`).
+- **Verification observed (Node `v26.15.1`, PG `19.0`):** `pnpm verify:b021` (`PASS`, `167/167` unit, `13/13` PG 19), `MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs` (`PASS 1280/375`), `.\tools\test-returning-users.ps1` (`12/12 PASS 1280/375`), `./tools/studio.ps1 -Check` (`Studio PASS 1280/375`), `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns).
+- **Evidence:** `docs/evidence/B05-final-hardening.json`, `docs/evidence/B05-hardening.json`, `docs/evidence/B02-docker-parity.json`, `docs/audit/DEFECT_REGISTER.md`.
+- **Important local DB notice:** Existing `%LOCALAPPDATA%\MAN-FUND\local-db` (with `launcher.lock`) was preserved untouched. Restarting against that pre-`0020` folder will safely refuse to mutate it — back up/export or start a fresh persistent directory via `MANFUND_LOCAL_DATA`.
+- **NOT RUN / Human Gates before `B06` or Live:** `DEF-004` policy decision (global-by-capability vs per-case `officer_grant`), sign-off on `0020_audit_hardening.sql`, hosted CI (user-deferred), live external providers, clean Windows VM, physical phones.
+- **Next safe action:** Human review & commit of `c1b7978-wt-final-hardening`, confirm `DEF-004` + `0020` sign-off, then explicitly authorize **`B06`**.
+
+Historical handoff follows.
+
 # B05 returning-user login and persistence repair verified locally
 
 UTC 2026-12-20T13:24:36.004251+00:00. Active ticket B05. Current Git revision fc953b27e145f24033ec70d0b93d3f82770bf3d9; uncommitted working tree with pre-existing user hardening changes and staged runner rename preserved. No new commit or staging performed. No B06 started.
@@ -13,6 +31,24 @@ Tests NOT RUN / blockers: live Google/Keycloak realm account switching BLOCKED u
 Next action: inspect this repair alongside the preserved user diff; rerun .\tools\test-returning-users.ps1 if necessary. No new ticket. Exact recovery command: .\tools\test-returning-users.ps1. No new dependency, lockfile, migration or generated-client change in this slice. Rollback only these auth/launcher edits while retaining saved data and user hardening.
 
 Final documentation validation: node tools/check-tracker.mjs and node tools/check-handoff.mjs printed PASS, pnpm security:scan printed PASS with zero findings and 306 components, and git diff --check exited 0. Generated health client and lockfile have no diff. The existing staged runner rename remains the only staged change. Last command before this handoff receipt was git diff --cached --name-status, exit 0, showing only that preserved rename.
+
+Historical handoff follows.
+
+# B05 final hardening complete — REVIEW (c1b7978 committed; DEF-007/012/015, MF-023/040 & persistent DB verified)
+
+UTC `2026-12-20T13:40:30Z`. Active ticket **`B05`**. Branch `main`. Base commit **`c1b7978`** (uncommitted `c1b7978-wt-final-hardening`; 5 untracked seed refs preserved). **No `B06` started.**
+- **Checkpoint committed:** `c1b7978` (`41 files changed, +1475/-146`, preserving all 5 untracked seed refs).
+- **All `B01`–`B05` technical defects resolved & verified locally (`14/15` verified; `DEF-004` policy gate documented in `DECISIONS.md`):**
+  - `DEF-007`: fail-closed `OIDC_COOKIE_SECRET`/`SEARCH_CURSOR_SECRET` in `MANFUND_MODE=live`, shared per-launch secrets in `tools/local.mjs`, `x-correlation-id` + redacted `application/problem+json` fallback in `apps/api/src/bootstrap.ts`, `apps/worker` `--poll` mode (`mf_processor`).
+  - `DEF-012`: mandatory positive integer `expectedVersion` on `opportunities/transition` (`400`/`409`).
+  - `DEF-015`: removed unused `services.postgres` from `.github/workflows/ci.yml`.
+  - `DEF-001` extended: revoked MFA `403` verified on `b04_admin` and `review_badge` as well as `b05_admin`.
+  - `MF-023` & `MF-040` moved `BLOCKED` → **`REVIEW`** (`PASS` locally in `TESTS.csv`, PG 19 + Chromium `1280/375`).
+- **Verification observed (Node `v26.15.1`, PG `19.0`):** `pnpm verify:b021` (`PASS`, `167/167` unit, `13/13` PG 19), `MANFUND_B04_BROWSER=1 node --test db/b04-api.integration.mjs` (`PASS 1280/375`), `.\tools\test-returning-users.ps1` (`12/12 PASS 1280/375`), `./tools/studio.ps1 -Check` (`Studio PASS 1280/375`), `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns).
+- **Evidence:** `docs/evidence/B05-final-hardening.json`, `docs/evidence/B05-hardening.json`, `docs/evidence/B02-docker-parity.json`, `docs/audit/DEFECT_REGISTER.md`.
+- **Important local DB notice:** Existing `%LOCALAPPDATA%\MAN-FUND\local-db` (with `launcher.lock`) was preserved untouched. Restarting against that pre-`0020` folder will safely refuse to mutate it — back up/export or start a fresh persistent directory via `MANFUND_LOCAL_DATA`.
+- **NOT RUN / Human Gates before `B06` or Live:** `DEF-004` policy decision (global-by-capability vs per-case `officer_grant`), sign-off on `0020_audit_hardening.sql`, hosted CI (user-deferred), live external providers, clean Windows VM, physical phones.
+- **Next safe action:** Human review & commit of `c1b7978-wt-final-hardening`, confirm `DEF-004` + `0020` sign-off, then explicitly authorize **`B06`**.
 
 Historical handoff follows.
 

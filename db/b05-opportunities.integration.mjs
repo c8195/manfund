@@ -15,6 +15,7 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
       headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
       body: body !== null ? JSON.stringify(body) : undefined,
     });
+    assert.match(res.headers.get('x-correlation-id') || '', /^[A-Za-z0-9._-]{1,64}$/, 'Missing x-correlation-id header');
     const json = await res.json();
     assert.equal(res.status, expected, `${path} -> ${json.error || res.status}`);
     return json;
@@ -87,7 +88,8 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
     duties: 'Edit pilot assembly.', engagementType: 'VOLUNTEER', payStatus: 'UNPAID', expensesNote: 'Meals covered.',
   }, a.tok, 201);
 
-  // Unverified publisher cannot publish (403)
+  // Unverified publisher cannot publish (403); DEF-012 missing expectedVersion fails closed (400)
+  await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'REVIEW' }, a.tok, 400);
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'REVIEW', expectedVersion: 1 }, a.tok, 200);
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PUBLISHED', expectedVersion: 2 }, a.tok, 403);
 

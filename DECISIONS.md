@@ -44,3 +44,9 @@ B04 local claim review uses narrowly scoped identity and organizational claims w
 
 
 2026-12-20T10:59:59.573109+00:00 B05: review access is a scoped user permission with current MFA, not a global administrator role. Use /reviews and /reviews/profile. Preserve independent verification, self-review prohibition and legacy API compatibility. Studio Vault is not a precondition. No implicit permission grants.
+
+2026-12-20T13:35:00Z DEF-004 (B05 reviewer queue scoping): Working local default enforces timed `'opportunities'` capability grant + active non-revoked MFA (`m.revoked_at IS NULL`) + non-self prohibition + `LIMIT 200` on `mf_opportunities.b05_admin` `LIST`. Moving project/task review queues to per-case `officer_grant` assignment (matching `mf_profile.review_badge`) remains a required human approval gate before live intake.
+
+2026-12-20T13:35:00Z 0020_audit_hardening.sql: Additive local hardening migration verified on disposable PG 19 and Docker `postgres:19` (`DEF-001` revoked MFA check, `DEF-002` required `expectedVersion`, `DEF-003` scoped `attempt` RLS + immutable trigger, `DEF-013` `submit_appeal`). Human sign-off required before applying to any shared or production database.
+
+2026-12-20T13:45:00Z Human Sign-Off & B06 Authorization (Founder / User request): Approved and committed `c1b7978-wt-final-hardening` (incl. `0020_audit_hardening.sql` and `DEF-004` working policy: timed `'opportunities'` capability grant + active non-revoked MFA + non-self + `LIMIT 200` on `b05_admin` `LIST`; per-case `officer_grant` assignment deferred until live intake review). Explicitly authorized **`B06`** local implementation (applications, interview plans, review, owner-only Vault creation, step-up & notification settings; live services and `B07`–`B09` remain closed).

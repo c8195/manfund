@@ -7,8 +7,12 @@ const FALLBACK_KEY = randomBytes(32);
 
 function signingKey(): Buffer {
   const configured = process.env.OIDC_COOKIE_SECRET?.trim();
-  if (configured && configured.length >= 16) {
+  const isLive = process.env.MANFUND_MODE === 'live';
+  if (configured && configured.length >= (isLive ? 32 : 16)) {
     return Buffer.from(configured, 'utf8');
+  }
+  if (isLive) {
+    throw new Error('OIDC_COOKIE_SECRET (>=32 chars) is required in live mode');
   }
   return FALLBACK_KEY;
 }
