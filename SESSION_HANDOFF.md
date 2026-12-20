@@ -1,5 +1,7 @@
 # B05 permission-based review workflow
 
+Implementation checkpoint committed locally as 588251b311fbd796af7e83d6c2b6ac342cea0262. Last checkpoint command git commit -m 'Use permission-based review workspaces and test ordinary reviewers' exited 0. Tracked working tree is clean at that checkpoint; the five unrelated untracked references remain preserved. This receipt changes continuity metadata only.
+
 UTC 2026-12-20T10:59:59.573109+00:00. Active ticket B05. Base Git revision 46e5964fe3f1720d44f5548551c1116d6284ad54. Current change implemented in the working tree; final review rerun recorded in docs/evidence/B05-permission-review.json. No B06 started. Preserve five unrelated untracked reference files CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
 
 Changed files: apps/web/app/admin/profile/page.tsx, apps/web/app/admin/review/page.tsx, apps/web/app/portfolio/page.tsx, apps/web/app/projects/page.tsx, apps/web/lib/api.ts, apps/web/lib/onboarding-machine.test.mjs, apps/web/lib/onboarding-machine.ts, apps/web/proxy.ts, db/b04-browser.mjs, db/b05-opportunities.integration.mjs, package.json, tools/b04-admin-browser.py, tools/studio-check.py, apps/web/app/reviews/page.tsx, apps/web/app/reviews/profile/page.tsx, tools/review-user-browser.py, tools/test-review-flow.mjs, tools/test-reviews.ps1, FEATURE_TRACKER.csv, TESTS.csv, DEVELOPER_NOTES.md, DECISIONS.md, SESSION_HANDOFF.md and docs/evidence/B05-permission-review.json.
