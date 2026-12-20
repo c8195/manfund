@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-20T09:33:41.231535+00:00",
+  "base_revision": "5fe0d5b101ed883f95554bb0bbeab9ffce4bae80",
+  "scope": "Progressive onboarding through existing B05 workspace",
+  "results": [
+    {
+      "command": "pnpm verify:b021",
+      "result": "PASS",
+      "observed": "Builds, lint, types, unit, 13 PostgreSQL, contract, client, scaffold, E2E and local startup checks"
+    },
+    {
+      "command": "node tools/local.mjs --studio-check",
+      "result": "PASS",
+      "observed": "Studio PASS 1280 and Studio PASS 375; explicit craft, optional skips, refresh recovery, automatic handle advancement and completed-step URL denial"
+    }
+  ],
+  "red_evidence": "NEEDS_PROFILE on /onboarding returned null before repair; the regression now expects /profile/edit.",
+  "research": {
+    "repository": "https://github.com/statelyai/xstate",
+    "commit": "0ed06b2dd3dfeb268892ce16b0066a81cab587ee",
+    "license": "MIT",
+    "inspected": [
+      "examples/mongodb-persisted-state/main.ts",
+      "examples/mongodb-persisted-state/TaskQueue.ts"
+    ],
+    "adoption": "Existing XState v5 and PostgreSQL retained. No MongoDB or upstream development API introduced.",
+    "auth_guide": "https://nextjs.org/docs/app/guides/authentication"
+  },
+  "not_run": [
+    "Hosted CI and GitHub publication deferred by user",
+    "Live providers",
+    "Completed separate Windows Sandbox run; prior run interrupted without final PASS"
+  ],
+  "code_sha256": {
+    "apps/web/app/onboarding/page.tsx": "4fb5650efdb969e50b0c1bb40026d14aea3d7ae70b705564ee07b3420958fa47",
+    "apps/web/lib/onboarding-machine.ts": "d379696bd71c80180cd36c701a3320bada6018f37460c07fa11e50b236ae90e4",
+    "apps/web/lib/onboarding-machine.test.mjs": "eb955e36867a6a27e00efca58c72d7027e7aeb1bf3bce19e0d15a259568537a1",
+    "packages/profile/onboarding.mjs": "566ee851b7125031ad021c364d6f33cbcc9101fa6b508abee46a7f4f613ba4ab",
+    "packages/profile/onboarding.test.mjs": "506a3e98b50f1307969bb3aa770df7546f7cdd928eac6471eda1c137fd530ead",
+    "packages/profile/postgres-profile.mjs": "1fcd95e459aa1b63ec8358597be8d1b7966fde70d6ed6ed41bdc668eb5d3b2a6",
+    "db/b04-api.integration.mjs": "b1ddac9d6bd740649706ca4f000f1e37bf5bce3bd4359346145f96a4b97ca85c",
+    "tools/studio-check.py": "9102e6fcf05ad24b77b8a52920a379e7bab9e227fbf0a7f2fba27e37ae3b6461"
+  },
+  "final_unit_result": {
+    "command": "pnpm test",
+    "result": "PASS",
+    "passed": 163,
+    "failed": 0
+  }
+}

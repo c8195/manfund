@@ -28,7 +28,8 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
     for (const migration of ['0002_b02_platform', '0003_b03_identity', '0004_b03_auth_controls',
       '0005_b03_governance', '0006_b03_auth_api', '0007_b04_handles', '0008_b04_profile_uploads',
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
-      '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review']) {
+      '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
+      '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -57,6 +58,9 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       GRANT SELECT, INSERT, UPDATE, DELETE ON mf_profile.availability, mf_profile.safety_block,
         mf_profile.account_skill, mf_profile.credential,
         mf_profile.coordinator, mf_profile.profile_craft_detail TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_profile.b04_admin(bytea,text,jsonb) TO mf_auth;
+      GRANT SELECT ON mf_profile.public_reel,mf_profile.taxonomy_history TO mf_auth;
+      GRANT INSERT(reel_url) ON mf_profile.portfolio_item TO mf_auth;
       GRANT SELECT ON mf_profile.badge,mf_profile.public_profile_badge,mf_profile.public_portfolio_derivative TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_profile.review_badge(bytea,text,text,uuid,text,text,timestamptz,text) TO mf_auth;
       GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details TO mf_auth;
@@ -64,6 +68,17 @@ export async function localPostgres(lifecycle, { auth = false } = {}) {
       GRANT UPDATE(upload_bytes) ON mf_identity.account TO mf_auth;
       GRANT INSERT(id,owner_id,bucket,object_key,original_sha256,byte_size,private_bytes,portfolio_id)
         ON mf_uploads.media_object TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_opportunities, mf_assessments TO mf_auth;
+      GRANT SELECT ON mf_opportunities.project, mf_opportunities.episode, mf_opportunities.opportunity,
+        mf_opportunities.opportunity_version, mf_opportunities.application_draft,
+        mf_opportunities.published_role_calls, mf_opportunities.public_search_opportunities TO mf_auth;
+      GRANT INSERT(id,owner_id,title,format,region,primary_language,summary) ON mf_opportunities.project TO mf_auth;
+      GRANT UPDATE(title,region,primary_language,summary,version,updated_at) ON mf_opportunities.project TO mf_auth;
+      GRANT INSERT, UPDATE ON mf_opportunities.episode, mf_opportunities.opportunity, mf_opportunities.opportunity_version, mf_opportunities.application_draft TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON mf_assessments.assessment_task, mf_assessments.room_invite,
+        mf_assessments.attempt, mf_assessments.evaluation_appeal, mf_assessments.watermarked_sample TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_opportunities.b05_admin(bytea, jsonb) TO mf_auth;
+      GRANT SELECT ON mf_profile.public_search_profiles TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;

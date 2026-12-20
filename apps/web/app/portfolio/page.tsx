@@ -15,6 +15,8 @@ interface PortfolioItem {
   rightsDeclared: boolean;
   scanStatus: string;
   previewAllowed: boolean;
+  reelUrl?: string;
+  referenceStatus?: string;
 }
 
 interface MePortfolio {
@@ -27,6 +29,7 @@ const MAX_PNG_BYTES = 40960;
 
 export default function PortfolioPage() {
   const { account, loading } = useAuth();
+  const [reelUrl,setReelUrl]=useState('');
   const [title, setTitle] = useState('Night Shoot Still 2026');
   const [rightsDeclared, setRightsDeclared] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -63,6 +66,15 @@ export default function PortfolioPage() {
     }
     setSelectedFile(file);
     setNotice(null);
+  }
+
+  async function submitReel() {
+    setBusy(true);
+    try {
+      const result=await apiFetch('profile/portfolio/reel',{method:'POST',body:{title,url:reelUrl,rightsDeclared}});
+      if(result.ok){await loadPortfolio();setNotice({tone:'success',text:'Reel submitted for review. It remains private until approved.'});}
+      else setNotice({tone:'danger',text:formatApiError(result.error,result.status)});
+    } finally {setBusy(false);}
   }
 
   async function handleUpload() {
@@ -223,6 +235,10 @@ export default function PortfolioPage() {
             />
           </div>
 
+          <label>Showreel URL<input className="mf-input" aria-label="Showreel URL" value={reelUrl} onChange={e=>setReelUrl(e.target.value)} placeholder="https://vimeo.com/…" /></label>
+          <p className="mf-hint">YouTube and Vimeo references require a rights declaration and independent review. No video is uploaded.</p>
+          <button type="button" className="mf-btn mf-btn-secondary" disabled={busy||!rightsDeclared||!reelUrl||!title.trim()} onClick={submitReel}>Submit reel for review</button>
+          <Link href="/admin/profile">Authorized profile administration</Link>
           <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !rightsDeclared || !title.trim()} onClick={handleUpload}>
             {busy ? 'Uploading…' : selectedFile ? 'Upload to private quarantine' : 'Submit metadata item'}
           </button>
@@ -258,7 +274,7 @@ export default function PortfolioPage() {
                     </div>
                   </div>
                   <Badge tone={item.scanStatus === 'CLEAN' ? 'success' : item.scanStatus === 'FLAGGED' ? 'danger' : 'warning'}>
-                    {item.scanStatus}
+                    {item.reelUrl ? item.referenceStatus : item.scanStatus}
                   </Badge>
                 </div>
               ))

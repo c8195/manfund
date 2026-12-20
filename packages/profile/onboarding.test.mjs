@@ -21,3 +21,15 @@ test('AT-MF-011 sound trainee skips credits, resumes on phone with craft persist
     /PRIVILEGE_ESCALATION_DENIED/,
   );
 });
+
+test('optional language and goal skips survive resume without granting authority',()=>{
+ const wizard=createOnboardingWizard();
+ wizard.saveStep({accountId:'optional-fixture',step:'craft',data:{craftId:'sound'}});
+ wizard.skipStep({accountId:'optional-fixture',step:'languages'});
+ wizard.skipStep({accountId:'optional-fixture',step:'goals'});
+ const resumed=wizard.resume({accountId:'optional-fixture'});
+ assert.deepEqual(resumed.skippedSteps,['languages','goals']);
+ assert.deepEqual(resumed.languages,[]);
+ assert.deepEqual(resumed.capabilities,[]);
+ assert.throws(()=>wizard.skipStep({accountId:'optional-fixture',step:'craft'}),/STEP_NOT_SKIPPABLE/);
+});

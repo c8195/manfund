@@ -1,0 +1,29 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND B05 Projects, Role Calls, Assessments & Search API",
+    "version": "0.1.0",
+    "description": "Verified projects (no Vault required), structured role calls with explicit pay/unpaid labels, anti-free-labor assessment caps, sharp per-evaluator watermarks, separate assessment room invites, and permission-filtered multilingual PostgreSQL FTS search."
+  },
+  "servers": [{ "url": "http://127.0.0.1:3001", "description": "Local loopback API" }],
+  "paths": {
+    "/api/v1/opportunities/openapi.json": { "get": { "summary": "Download B05 OpenAPI 3.1 JSON", "responses": { "200": { "description": "OpenAPI JSON" } } } },
+    "/api/v1/opportunities/projects": {
+      "get": { "summary": "List owner projects and series episodes (MF-079/120)", "responses": { "200": { "description": "Projects" } } },
+      "post": { "summary": "Create project across film, music, short, reels, series (MF-079/120)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/api/v1/opportunities/projects/episodes": {
+      "post": { "summary": "Add episode strictly to series projects (MF-120)", "responses": { "201": { "description": "Created" }, "400": { "description": "EPISODES_SERIES_ONLY" } } }
+    },
+    "/api/v1/opportunities/list": { "get": { "summary": "List owner role calls (MF-080)", "responses": { "200": { "description": "Role calls" } } } },
+    "/api/v1/opportunities/create": { "post": { "summary": "Create draft role call with structured pay/unpaid bounds (MF-081/082)", "responses": { "201": { "description": "Draft created" } } } },
+    "/api/v1/opportunities/transition": { "post": { "summary": "Transition DRAFT/REVIEW/PUBLISHED/PAUSED/CLOSED with version guard (MF-079/080)", "responses": { "200": { "description": "Updated" }, "403": { "description": "Verification/evidence required" }, "409": { "description": "VERSION_CONFLICT" } } } },
+    "/api/v1/opportunities/search": { "get": { "summary": "Permission-filtered multilingual FTS search with HMAC keyset cursor (MF-156/157/158)", "responses": { "200": { "description": "Search results" }, "400": { "description": "INVALID_CURSOR" } } } },
+    "/api/v1/opportunities/assessments/tasks": {
+      "get": { "summary": "List owner assessment tasks & room invites (MF-089/150)", "responses": { "200": { "description": "Tasks" } } },
+      "post": { "summary": "Create opt-in skill task with anti-free-labor cap check (MF-089)", "responses": { "201": { "description": "Created" } } }
+    },
+    "/api/v1/opportunities/assessments/room-invite": { "post": { "summary": "Issue time-bound separate assessment room invite (MF-150)", "responses": { "201": { "description": "Issued" } } } },
+    "/api/v1/opportunities/assessments/watermark": { "post": { "summary": "Render distinct sharp PNG watermark preview per evaluator (MF-090)", "responses": { "200": { "description": "Marked PNG" } } } }
+  }
+}

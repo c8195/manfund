@@ -36,24 +36,49 @@ with sync_playwright() as pw:
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
 
-        # 1. Landing page (en + status ready)
+        # 1. Unauthenticated / shows clean public sign-in entry (ZERO leaked workspace nav links, NO wrapped auth buttons!)
         page.goto(base + '/', wait_until='networkidle')
         expect(page.locator('[data-ready="true"]').first).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on / ({width})'
+        # Verify internal workspace nav links are NOT visible while logged out
+        for leaked in ('Projects', 'Role Calls', 'Assessments', 'Onboarding', 'Portfolio', 'Developer walkthrough hub', 'PG 19 RLS'):
+            assert page.get_by_role('link', name=leaked, exact=True).count() == 0, f'Logged-out / leaked link: {leaked}'
+        if width == 1280:
+            # Verify header Sign in / Create account buttons stay on ONE single line (no wrapping)
+            for btn_name in ('Sign in', 'Create account'):
+                h = page.locator('header').get_by_role('link', name=btn_name, exact=True).bounding_box()['height']
+                assert h <= 46, f'Header button "{btn_name}" wrapped to height {h}px'
         check_a11y(page, f'/ ({width})')
 
-        # 2. Signup -> verify email -> OTP -> 18+ consent
+        # 1b. Server-side middleware redirect: unauthenticated hits to protected URLs redirect straight to /login?next=...
+        for protected in ('/projects', '/opportunities', '/onboarding', '/profile/edit', '/portfolio', '/assessments', '/search'):
+            page.goto(base + protected, wait_until='networkidle')
+            assert '/login' in page.url and 'next=' in page.url, f'Expected redirect to /login?next= from {protected}, got {page.url}'
+
+        # 2. Signup -> progressive step-by-step gates (URL redirect enforcement at EVERY stage!)
         page.goto(base + '/signup', wait_until='networkidle')
         page.get_by_label('Synthetic OIDC subject').fill(f'ux-e2e-{width}')
         page.get_by_label('Synthetic email').fill(f'ux{width}@example.invalid')
         with page.expect_response(lambda r: '/api/proxy/auth/register' in r.url) as reg_res:
             page.get_by_role('button', name='Create account & issue email token').click()
         assert reg_res.value.status == 201
+        page.wait_for_url(f'{base}/signup?step=email')
+        # Gate 1: Email unverified -> trying /projects or /profile/edit bounces back to /signup?step=email
+        page.goto(base + '/projects', wait_until='networkidle')
+        page.wait_for_url(f'{base}/signup?step=email')
         check_a11y(page, f'/signup step2 ({width})')
 
+        # After redirect/reload, token state is cleared in memory -> Resend token issues a fresh single-use token!
+        with page.expect_response(lambda r: '/api/proxy/auth/email/change' in r.url) as re_res:
+            page.get_by_role('button', name='Resend token').click()
+        assert re_res.value.status == 200
         with page.expect_response(lambda r: '/api/proxy/auth/email/verify' in r.url) as ev_res:
             page.get_by_role('button', name='Verify email').click()
         assert ev_res.value.status == 200
+        page.wait_for_url(f'{base}/signup?step=otp')
+        # Gate 2: Phone unverified -> trying /onboarding bounces back to /signup?step=otp
+        page.goto(base + '/onboarding', wait_until='networkidle')
+        page.wait_for_url(f'{base}/signup?step=otp')
 
         with page.expect_response(lambda r: '/api/proxy/auth/otp/issue' in r.url) as oi_res:
             page.get_by_role('button', name='Send OTP').click()
@@ -62,32 +87,50 @@ with sync_playwright() as pw:
         with page.expect_response(lambda r: '/api/proxy/auth/otp/verify' in r.url) as ov_res:
             page.get_by_role('button', name='Verify OTP').click()
         assert ov_res.value.status == 200
+        page.wait_for_url(f'{base}/signup?step=consent')
+        # Gate 3: 18+ consent missing -> trying /portfolio bounces back to /signup?step=consent
+        page.goto(base + '/portfolio', wait_until='networkidle')
+        page.wait_for_url(f'{base}/signup?step=consent')
 
         with page.expect_response(lambda r: '/api/proxy/auth/consent' in r.url) as co_res:
             page.get_by_role('button', name='Save eligibility & consent').click()
         assert co_res.value.status == 200
-        expect(page.get_by_text('Account verified & ready')).to_be_visible()
-
-        # 3. Reload proves HttpOnly cookie session persists!
-        page.reload(wait_until='networkidle')
-        expect(page.get_by_text('Account verified & ready')).to_be_visible()
+        # Gate 4: Verified but no handle yet -> auto-advances to /onboarding AND trying /projects bounces to /onboarding!
+        page.wait_for_url(f'{base}/onboarding')
+        page.reload(wait_until='domcontentloaded')
+        page.wait_for_url(f'{base}/onboarding')
+        page.goto(base + '/projects', wait_until='networkidle')
+        page.wait_for_url(f'{base}/onboarding')
 
         # 4. Onboarding wizard -> reserve handle
-        page.goto(base + '/onboarding', wait_until='networkidle')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /onboarding ({width})'
+        expect(page.get_by_role('button', name='Save & continue')).to_be_disabled()
+        page.locator('[data-craft-id="cinematographer"]').click()
         page.get_by_role('button', name='Save & continue').click()
-        page.get_by_role('button', name='Save & continue').click()
-        page.get_by_role('button', name='Save & continue').click()
+        page.reload(wait_until='domcontentloaded')
+        expect(page.get_by_role('heading', name='Working languages', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Skip for now', exact=True).click()
+        page.reload(wait_until='domcontentloaded')
+        expect(page.get_by_role('heading', name='Creative goals', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Skip for now', exact=True).click()
         page.get_by_role('button', name='Save & continue').click()
         handle = f'crew{width}'
         page.get_by_label('Canonical handle').fill(handle)
         with page.expect_response(lambda r: '/api/proxy/profile/handles/reserve' in r.url) as hr_res:
             page.get_by_role('button', name='Reserve handle').click()
         assert hr_res.value.status == 201
-        expect(page.get_by_text(f'@{handle}').first).to_be_visible()
+        page.wait_for_url(f'{base}/profile/edit')
+        # Reloading or revisiting the completed step must never offer reservation again.
+        page.goto(base + '/onboarding?step=handle', wait_until='networkidle')
+        page.wait_for_url(f'{base}/profile/edit')
+        page.reload(wait_until='domcontentloaded')
+        expect(page.get_by_role('button', name='Reserve handle')).to_have_count(0)
+
+        # Gate 5: Handle reserved, NO profile yet -> trying /portfolio or /projects bounces to /profile/edit!
+        page.goto(base + '/portfolio', wait_until='networkidle')
+        page.wait_for_url(f'{base}/profile/edit')
 
         # 5. Profile editor (identity + real availability + dynamic DP craft details + credential + public preview)
-        page.goto(base + '/profile/edit', wait_until='networkidle')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /profile/edit ({width})'
         page.get_by_label('Stage name', exact=True).fill(f'Priya DP {width}')
         page.get_by_label('Legal name', exact=True).fill('SECRET LEGAL NAME')
@@ -96,6 +139,9 @@ with sync_playwright() as pw:
         with page.expect_response(lambda r: '/api/proxy/profile/create' in r.url) as pc_res:
             page.get_by_role('button', name='Save identity').click()
         assert pc_res.value.status == 201
+        # Profile complete -> full AppShell nav unlocks immediately!
+        if width == 1280:
+            expect(page.get_by_role('link', name='Projects', exact=True)).to_be_visible()
         check_a11y(page, f'/profile/edit ({width})')
 
         # Availability tab (real city/mode/intervals, NOT hardcoded!)
@@ -115,7 +161,7 @@ with sync_playwright() as pw:
         expect(page.get_by_text('SELF_REPORTED').first).to_be_visible()
 
         # Reload profile/edit and confirm Visakhapatnam + diploma persisted from PostgreSQL!
-        page.reload(wait_until='networkidle')
+        page.reload(wait_until='domcontentloaded')
         page.get_by_role('tab', name='Skills & Availability').click()
         expect(page.get_by_label('City / base location')).to_have_value('Visakhapatnam')
 
@@ -146,7 +192,7 @@ with sync_playwright() as pw:
             anon_page.wait_for_timeout(500)
         else:
             raise AssertionError('Automatic scan did not publish a clean derivative')
-        anon_page.reload(wait_until='networkidle')
+        anon_page.reload(wait_until='domcontentloaded')
         expect(anon_page.locator('main img').first).to_be_visible()
         assert anon_page.locator('main img').first.evaluate('(image) => image.complete && image.naturalWidth > 0')
         body_text = anon_page.inner_text('body')
@@ -168,6 +214,47 @@ with sync_playwright() as pw:
 
         page.goto(base + '/safety', wait_until='networkidle')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /safety ({width})'
+
+        # 8b. B05 end-to-end: /projects (series + episode) -> /opportunities -> /search -> /assessments (sharp watermarks)
+        page.goto(base + '/projects', wait_until='networkidle')
+        page.get_by_label('Project title').fill(f'Studio Series {width}')
+        page.get_by_label('Production format').select_option('series')
+        with page.expect_response(lambda r: '/api/proxy/opportunities/projects' in r.url and r.request.method == 'POST') as pr_res:
+            page.get_by_role('button', name='Create project').click()
+        assert pr_res.value.status == 201
+        check_a11y(page, f'/projects ({width})')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /projects ({width})'
+
+        page.goto(base + '/opportunities', wait_until='networkidle')
+        page.get_by_label('Call title').fill(f'DP Night Shoot {width}')
+        with page.expect_response(lambda r: '/api/proxy/opportunities/create' in r.url) as op_res:
+            page.get_by_role('button', name='Save draft role call').click()
+        assert op_res.value.status == 201
+        check_a11y(page, f'/opportunities ({width})')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /opportunities ({width})'
+
+        page.goto(base + '/search', wait_until='networkidle')
+        page.get_by_role('tab', name='Creators').click()
+        check_a11y(page, f'/search ({width})')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /search ({width})'
+
+        # Ordinary user denied on /admin/review (403)
+        page.goto(base + '/admin/review', wait_until='networkidle')
+        expect(page.get_by_text('Reviewer grant & MFA required')).to_be_visible()
+        check_a11y(page, f'/admin/review ({width})')
+
+        # Authenticated / shows Guided Workspace readiness progress bar
+        page.goto(base + '/', wait_until='networkidle')
+        expect(page.get_by_text('Account readiness:')).to_be_visible()
+        check_a11y(page, f'/ dashboard ({width})')
+
+        page.goto(base + '/assessments', wait_until='networkidle')
+        with page.expect_response(lambda r: '/api/proxy/opportunities/assessments/watermark' in r.url) as wm_res:
+            page.get_by_role('button', name='Render watermarked previews').click()
+        assert wm_res.value.status == 200
+        expect(page.locator('main img')).to_have_count(2)
+        check_a11y(page, f'/assessments ({width})')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /assessments ({width})'
 
         # 9. Sign out clears HttpOnly cookie (open mobile drawer on 375px)
         menu_btn = page.get_by_role('button', name='Open menu')

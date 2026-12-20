@@ -91,7 +91,7 @@ interface PublicPreview {
 }
 
 export default function ProfileEditPage() {
-  const { account, loading } = useAuth();
+  const { account, loading, refresh } = useAuth();
   const { locale } = useI18n();
 
   const [departments, setDepartments] = useState<DepartmentDef[]>([]);
@@ -248,7 +248,8 @@ export default function ProfileEditPage() {
     }
     setProfileExists(true);
     await loadAll();
-    setNotice({ tone: 'success', text: 'Profile identity saved. Legal name stays strictly private.' });
+    await refresh();
+    setNotice({ tone: 'success', text: 'Profile identity saved. Legal name stays strictly private and your full workspace is now unlocked.' });
   }
 
   async function handleReserveOrRename() {

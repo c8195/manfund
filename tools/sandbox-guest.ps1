@@ -19,8 +19,22 @@ try {
     if ($actualHash -ne $ExpectedHash) { throw 'Manifest hash mismatch' }
     $result.manifestSha256 = $actualHash
     $command = '"C:\Bundle\restore.mjs" restore "C:\manfund-offline"'
-    $process = Start-Process -FilePath 'C:\Bundle\runtime\node.exe' -ArgumentList $command -Wait -PassThru `
+    $process = Start-Process -FilePath 'C:\Bundle\runtime\node.exe' -ArgumentList $command -PassThru `
         -RedirectStandardOutput 'C:\Results\restore.log' -RedirectStandardError 'C:\Results\restore-error.log' -WindowStyle Hidden
+    $result.stage = 'RESTORING'
+    $result.processId = $process.Id
+    $deadline = [DateTime]::UtcNow.AddMinutes(30)
+    while (!$process.HasExited) {
+        $result.heartbeatUtc = [DateTime]::UtcNow.ToString('o')
+        $result | ConvertTo-Json | Set-Content -LiteralPath $resultPath
+        if ([DateTime]::UtcNow -gt $deadline) {
+            $process.Kill()
+            throw 'Guest restore exceeded 30 minutes'
+        }
+        Start-Sleep -Seconds 10
+        $process.Refresh()
+    }
+    $process.WaitForExit()
     $result.exitCode = $process.ExitCode
     # Native subprocess exit status is authoritative, independent of LASTEXITCODE.
     if ($process.ExitCode -ne 0) { throw ('Restore failed with exit code ' + $process.ExitCode) }

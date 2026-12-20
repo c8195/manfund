@@ -1,8 +1,13 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createActor } from 'xstate';
 import { apiFetch } from './api';
 import { logoutSessions } from './logout-session';
+import {
+  onboardingMachine,
+  type AccountStage,
+} from './onboarding-machine';
 
 export interface ActiveSession {
   sessionId: string;
@@ -19,6 +24,10 @@ export interface AuthAccount {
   emailVerifiedAt: number | null;
   phoneVerifiedAt: number | null;
   ageEligible: boolean;
+  handle?: string | null;
+  hasHandle?: boolean;
+  hasProfile?: boolean;
+  stage?: Exclude<AccountStage, 'CHECKING' | 'UNAUTHENTICATED'>;
   currentSessionId: string;
   sessions: ActiveSession[];
   externalIdentity?: {
@@ -43,6 +52,10 @@ export interface OidcUser {
 interface AuthContextValue {
   account: AuthAccount | null;
   oidcUser: OidcUser | null;
+  stage: AccountStage;
+  handle: string | null;
+  hasHandle: boolean;
+  hasProfile: boolean;
   loading: boolean;
   refresh: () => Promise<AuthAccount | null>;
   clearLocal: () => void;
@@ -53,6 +66,10 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   account: null,
   oidcUser: null,
+  stage: 'CHECKING',
+  handle: null,
+  hasHandle: false,
+  hasProfile: false,
   loading: true,
   refresh: async () => null,
   clearLocal: () => {},
@@ -61,9 +78,33 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const actorRef = useRef<ReturnType<typeof createActor<typeof onboardingMachine>> | null>(null);
+  if (!actorRef.current) {
+    actorRef.current = createActor(onboardingMachine);
+  }
+
   const [account, setAccount] = useState<AuthAccount | null>(null);
   const [oidcUser, setOidcUser] = useState<OidcUser | null>(null);
+  const [stage, setStage] = useState<AccountStage>('CHECKING');
+  const [handle, setHandle] = useState<string | null>(null);
+  const [hasHandle, setHasHandle] = useState(false);
+  const [hasProfile, setHasProfile] = useState(false);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const actor = actorRef.current!;
+    actor.start();
+    const sub = actor.subscribe((snapshot) => {
+      setStage(snapshot.value as AccountStage);
+      setHandle(snapshot.context.handle);
+      setHasHandle(snapshot.context.hasHandle);
+      setHasProfile(snapshot.context.hasProfile);
+    });
+    return () => {
+      sub.unsubscribe();
+      actor.stop();
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
     const [res, oidcRes] = await Promise.all([
@@ -74,11 +115,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ]);
     setOidcUser(oidcRes?.authenticated && oidcRes.user ? (oidcRes.user as OidcUser) : null);
     if (res.ok && res.data?.accountId) {
-      setAccount(res.data);
+      let enriched: AuthAccount = res.data;
+      // Fallback compatibility if connected to an older API revision lacking stage metadata.
+      if (
+        enriched.stage === undefined &&
+        enriched.status === 'CONTACTS_VERIFIED' &&
+        enriched.ageEligible
+      ) {
+        const me = await apiFetch<{ handle?: string | null }>('profile/me', { method: 'GET' });
+        if (me.ok) {
+          enriched = {
+            ...enriched,
+            handle: me.data.handle ?? null,
+            hasHandle: Boolean(me.data.handle),
+            hasProfile: true,
+            stage: me.data.handle ? 'READY' : 'NEEDS_ONBOARDING',
+          };
+        }
+      }
+      setAccount(enriched);
+      actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: enriched });
       setLoading(false);
-      return res.data;
+      return enriched;
     }
     setAccount(null);
+    actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: null });
     setLoading(false);
     return null;
   }, []);
@@ -89,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearLocal = useCallback(() => {
     setAccount(null);
+    actorRef.current?.send({ type: 'SIGN_OUT' });
   }, []);
 
   const signOut = useCallback(async () => {
@@ -103,15 +165,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await fetch('/api/auth/oidc/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => null);
       return res?.ok === true;
     });
-    if (ok) { setAccount(null); setOidcUser(null); }
+    if (ok) {
+      setAccount(null);
+      setOidcUser(null);
+      actorRef.current?.send({ type: 'SIGN_OUT' });
+    }
     return ok;
   }, [account]);
 
   const signOutOidc = useCallback(async () => {
     if (await signOut() && typeof window !== 'undefined') window.location.href = '/login';
   }, [signOut]);
+
   return (
-    <AuthContext.Provider value={{ account, oidcUser, loading, refresh, clearLocal, signOut, signOutOidc }}>
+    <AuthContext.Provider
+      value={{
+        account,
+        oidcUser,
+        stage,
+        handle,
+        hasHandle,
+        hasProfile,
+        loading,
+        refresh,
+        clearLocal,
+        signOut,
+        signOutOidc,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

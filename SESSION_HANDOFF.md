@@ -1,3 +1,78 @@
+# B05 onboarding recovery verified locally
+
+Working tree remains uncommitted until the authorized local checkpoint. Unrelated reference files are preserved.
+Next safe action is to inspect that checkpoint and resume only the recorded ticket. No B06 work is authorized in this continuation.
+
+UTC 2026-12-20T09:33:41.231535+00:00. Active ticket B05. Base Git revision 5fe0d5b101ed883f95554bb0bbeab9ffce4bae80. Existing user B05 working changes are preserved. No B06 work started. Local commit authorized; GitHub publication and hosted CI deferred by user.
+
+The reported handle dead-end is repaired. Wizard substeps recover from stored completion/skip records. Optional fields have explicit skips, and craft must be selected from the active catalogue. Reserved handles advance to profile creation and cannot reopen reservation by URL or refresh.
+
+Last completed command was node tools/local.mjs --studio-check. Exact result was Studio PASS 1280 and Studio PASS 375, exit 0. pnpm verify:b021 also passed. Evidence and source hashes are in docs/evidence/B05-onboarding-recovery.json. Final tracker and unit checks precede the local checkpoint.
+
+NOT RUN are hosted CI (user-deferred), live providers and completed clean Windows Sandbox verification. The prior interrupted Sandbox run has no final PASS marker. No credentials or live application integrations were added.
+
+Next recovery command is node --test apps/web/lib/onboarding-machine.test.mjs packages/profile/onboarding.test.mjs using the pinned Node runtime. No new ticket starts in this continuation. Preserve existing migrations, dependency changes and unrelated reference files. No generated client change or new migration was required by this repair.
+
+Historical handoff follows
+
+# B05 progressive XState v5 auth gates, proxy.ts redirects, clean logged-out entry — REVIEW (160/160 unit, 13/13 PG 19, Studio 1280/375 PASS)
+
+UTC 2026-12-20T08:56:00Z. Active ticket B05. Branch `main`. Base HEAD **`5fe0d5b`** (uncommitted `5fe0d5b-wt-b05-gates`; 5 untracked seed refs preserved). No `B06` work started.
+- **Installed & recorded (`REUSE.csv` `R40`, MIT, `0` vulns):** `xstate@5.33.5` in `@manfund/web`.
+- **Progressive gatekeeping & UX fixes (Instagram/LinkedIn-style screen-by-screen unlocking):**
+  - `packages/identity/postgres-auth.mjs`: `GET /api/v1/auth/me` returns server-authoritative `handle`, `hasHandle`, `hasProfile`, and `stage` (inside a `SAVEPOINT` for backward compatibility with pre-`0007` DBs).
+  - `apps/web/lib/onboarding-machine.ts` (+ `onboarding-machine.test.mjs`, `3/3 PASS`): XState v5 state machine (`CHECKING` → `UNAUTHENTICATED` → `NEEDS_EMAIL_VERIFY` → `NEEDS_PHONE_OTP` → `NEEDS_CONSENT` → `NEEDS_ONBOARDING` → `NEEDS_PROFILE` → `READY`) with safe `sanitizeNextPath()`.
+  - `apps/web/proxy.ts`: Next.js 16 edge guard (`R26`, MIT; replaces deprecated `middleware.ts` with zero warnings) returning `307` redirects to `/login?next=<path>` before rendering protected page HTML when unauthenticated.
+  - `apps/web/lib/auth-context.tsx`: wired directly to XState v5 actor synced to server-authoritative `auth/me`.
+  - `apps/web/components/app-shell.tsx`: hides all workspace nav links while logged out or mid-onboarding; shows centered `Step X of 5 · <Label>` pill during onboarding; unlocks full nav only at `READY`; wraps `<RouteGuardSync>` in `<Suspense>` using `useSearchParams()` so soft `?step=` syncs never stall; hard-navigates `window.location.replace('/login')` on logout to clear client memory and avoid stale `?next=`.
+  - `apps/web/components/home-entry.tsx` & `apps/web/app/page.tsx`: clean split Sign-in/Welcome entry screen while logged out (preserving `data-ready` + `en`/`te`/`hi` SSR status strings for `tools/local.mjs` and `db/b021.integration.mjs`); shows full `HomeDashboard` only when `READY`.
+  - `apps/web/app/design-system.css`: fixed header button wrapping (`white-space: nowrap; flex-shrink: 0`), added `.mf-step-pill` & responsive `.mf-auth-split` layout.
+  - `apps/web/app/signup/page.tsx`, `login/page.tsx`, `onboarding/page.tsx`, `profile/edit/page.tsx`, `social-auth.tsx`, `home-dashboard.tsx`: removed dev jargon, added **Resend token** recovery button on Step 2 (`/signup?step=email`), auto-advanced URL params and called `refresh()` on handle reserve & profile save so nav unlocks instantaneously.
+  - Cleaned stale notes in `FEATURE_TRACKER.csv` (`0016-0019`, `/admin/review` & `/admin/profile` accurate status; all 200 MF rows + `B09` preserved for `check-tracker.mjs`).
+- **Verification observed (Node `v26.15.1`, PG `19.0`):**
+  - `pnpm verify:b021` → **PASS exit `0`** (`lint`, `3` builds incl. `23` Next.js routes & `ƒ Proxy (Middleware)`, strict `typecheck`, **`160/160` unit**, **`13/13` PG 19 RLS**, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, `test:local`, `check-tracker`).
+  - `./tools/studio.ps1 -Check` → **`Studio PASS 1280` & `Studio PASS 375`** (proves clean logged-out `/`, zero leaked nav links, 1-line header buttons, all 7 `proxy.ts` unauthenticated redirects, Gates 1–5 bounce redirects, resend email token recovery, instant nav unlock at profile save, hard logout redirect, `B03`–`B05` E2E, and full `axe-core` incl. `color-contrast`).
+  - `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns), `node tools/check-tracker.mjs` (`PASS`), `git diff --check` (`PASS`).
+  - `node db/docker-parity.mjs`: unchanged SQL (`0001`–`0019` + RLS PASS from prior run; no SQL edits this slice).
+- **Evidence:** `docs/evidence/B05-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **NOT RUN:** `B06` Vault/applications review/interviews/offers, hosted CI, live external providers, physical phones, and separate clean Windows VM.
+- **Next safe action:** Human review & commit of this complete `B05` checkpoint over `5fe0d5b`, then open **`B06`**.
+
+# B05 connected end-to-end workflow complete — REVIEW (0001-0019 RLS, b05_admin MFA console, dual-entity search, Studio 1280/375 PASS)
+
+UTC 2026-12-20T08:23:08Z. Active ticket B05. Branch `main`. Base HEAD **`5fe0d5b`** (uncommitted `5fe0d5b-wt-b05`; 5 untracked seed refs preserved). No `B06` work started.
+- **All 12 `B05` MF cards + parent `B05` → `REVIEW` (`AT-MF-*` → `PASS` locally):** `MF-079`, `MF-080`, `MF-081`, `MF-082`, `MF-089`, `MF-090`, `MF-091`, `MF-120`, `MF-150`, `MF-156`, `MF-157`, `MF-158`.
+- **Connected workflow upgrade (`0016`–`0019`):**
+  - `db/migrations/0019_b05_review_and_profile_search.sql`: `mf_opportunities.b05_admin` (`SECURITY DEFINER`, MFA + timed `'opportunities'` grant + self-approval denied), `mf_profile.public_search_profiles`, and `task_visible` RLS policy for invited confidential-room applicants.
+  - Wired full APIs: `detail`, `drafts`, `drafts/submit`, `admin/review`, `assessments/{attempt,evaluate,appeal,room-open}`, plus dual-entity `search` (`items` + `profiles`).
+  - Upgraded UI (`23` Next.js routes): `/` Guided Workspace readiness hub (with `role="progressbar"`), `/projects` → `+ Draft role call` deep link, `/opportunities` → `₹2,000–3,000 per day` + links, `/opportunities/[id]` detail + `MF-080` draft preservation, `/search` (`Role Calls` & `Creators` tabs), `/assessments` (sharp watermark lab), `/admin/review` (MFA reviewer console).
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `29.10.2`):**
+  - `pnpm test` (`157/157 PASS`), `node --test db/b05-opportunities.integration.mjs` (`1/1 PASS`, full `b05_admin` MFA lifecycle + evidence withdrawal + draft preservation + attempt→evaluate→appeal→room-open).
+  - `node db/docker-parity.mjs` (`WRITE_EVIDENCE=1`) → **PASS** (`0001`–`0019` + RLS on `postgres:19`).
+  - `./tools/studio.ps1 -Check` → **`Studio PASS 1280` & `Studio PASS 375`** (full `B03`–`B05` E2E incl. `/` dashboard, `/search` Creators tab, `/admin/review` `403` gate, dual `sharp` watermarks + full `axe-core` incl. `color-contrast`).
+  - `pnpm security:scan` (`0` findings, `components=305`), `pnpm check:asvs` (`11` controls), `node tools/check-tracker.mjs` (`PASS`).
+- **Evidence:** `docs/evidence/B05-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **NOT RUN:** `B06` Vault/applications review/interviews/offers, hosted CI, live external providers, physical phones, and separate clean Windows VM.
+- **Next safe action:** Human review & commit of this complete `B05` slice over `5fe0d5b`, then open **`B06`**.
+
+# B05 local slices 1-4 complete — REVIEW (157/157 unit, 13/13 PG 19 RLS, Docker 0001-0018, Studio 1280/375 PASS)
+
+UTC 2026-12-20T07:56:15Z. Active ticket B05. Branch `main`. Base HEAD **`5fe0d5b`** (uncommitted `5fe0d5b-wt-b05`; 5 untracked seed refs preserved). No `B06` work started.
+- **All 12 `B05` MF cards + parent `B05` → `REVIEW` (`AT-MF-*` → `PASS` locally):** `MF-079`, `MF-080`, `MF-081`, `MF-082`, `MF-089`, `MF-090`, `MF-091`, `MF-120`, `MF-150`, `MF-156`, `MF-157`, `MF-158`.
+- **Built & tested:**
+  - Migrations `0016_b05_opportunities.sql`, `0017_b05_assessments.sql`, `0018_b05_search.sql` (`mf_opportunities`, `mf_assessments`, forced RLS, column-level least privilege, `tsvector` + GIN, security-barrier search view).
+  - Domain & PostgreSQL adapters: `packages/opportunities/{opportunities,assessments,search}.{mjs,test.mjs}`, `postgres-opportunities.mjs`, `opportunities-http.{mjs,d.mts}`, `openapi/opportunities.json`, `db/b05-opportunities.integration.mjs`.
+  - Real `sharp@0.35.6` (`R18`) per-evaluator SVG PNG watermark compositing (`originalUrl: null`).
+  - Next.js routes: `/projects`, `/opportunities`, `/search`, `/assessments` (added to `AppShell` nav + `en`/`te`/`hi` labels).
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `29.10.2`):**
+  - `pnpm verify:b021` → **PASS exit `0`** (`157/157` unit, `13/13` PG 19 RLS, `21` Next.js routes, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, `test:local`, `check-tracker`).
+  - `node db/docker-parity.mjs` (`WRITE_EVIDENCE=1`) → **PASS** (`0001`–`0018` + RLS on `postgres:19`).
+  - `./tools/studio.ps1 -Check` → **`Studio PASS 1280` & `Studio PASS 375`** (incl. `/projects`, `/opportunities`, `/search`, `/assessments` dual `sharp` watermarks + full `axe-core` incl. `color-contrast`).
+  - `pnpm security:scan` → **`0` findings** (`components=305`) · `pnpm check:asvs` → **`11` controls PASS**.
+- **Evidence:** `docs/evidence/B05-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **NOT RUN:** trusted reviewer approval UI for `project.publisher_verified`/`evidence_status`, `B06` Vault/applications/interviews/offers, hosted CI, live external providers, physical phones, and separate clean Windows VM.
+- **Next safe action:** Human review & commit of this `B05` slice over `5fe0d5b`, then open **`B06`** (applications, interview plans, review, owner-only Vault creation).
+
 # B04 local processing verified; full B04 acceptance remains blocked
 
 UTC 2026-12-20T04:55:23.358810+00:00. Active ticket B04. Current Git revision f50a2a05abe145ffd9945ce1b346b6d57fef195b. Working tree remains uncommitted. B05 is closed.

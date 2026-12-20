@@ -1,3 +1,4 @@
+import { approvedReelUrl } from './reel-url.mjs';
 import { sanitizeLinks } from './profiles.mjs';
 import { createOnboardingWizard } from './onboarding.mjs';
 import { createContextualHelp } from './contextual-help.mjs';
@@ -63,8 +64,9 @@ export async function postgresProfile(pool, request) {
       try { await client.query('ROLLBACK'); } catch { discard = true; }
     }
     if (error instanceof Denied) return [error.status, { error: error.message }];
-    if (request.route === 'badge/review' && error?.code === '42501') return [403, { error: 'REVIEW_FORBIDDEN' }];
-    if (request.route === 'badge/review' && error?.code === '22023') return [400, { error: 'INVALID_REVIEW' }];
+    if (['badge/review','taxonomy/admin','portfolio/review'].includes(request.route) && error?.code === '42501') return [403, { error: 'REVIEW_FORBIDDEN' }];
+    if (['badge/review','taxonomy/admin','portfolio/review'].includes(request.route) && ['22023','22P02'].includes(error?.code)) return [400, { error: 'INVALID_REVIEW' }];
+    if (error?.code === '40001') return [409,{error:'REVISION_CONFLICT'}];
     if (error?.code === '23505') return [409, { error: 'HANDLE_TAKEN' }];
     return unavailable;
   } finally {
@@ -118,8 +120,10 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     }
     const craftRows = await run('SELECT craft_id, department, label, public_attributes FROM mf_profile.public_craft_details ORDER BY department, label');
     const portfolio = await run('SELECT id,title,png FROM mf_profile.public_portfolio_derivative ORDER BY id');
+    const reels = await run('SELECT id,title,reel_url FROM mf_profile.public_reel ORDER BY id');
     const badges = await run('SELECT tier,issuer,scope,expires_at,disclosure FROM mf_profile.public_profile_badge ORDER BY id');
     const json = {
+      reels: reels.map(r=>({id:r.id,title:r.title,url:r.reel_url})),
       badges: badges.map(b => ({ tier:b.tier,issuer:b.issuer,scope:b.scope,expiresAt:b.expires_at.getTime(),disclosure:b.disclosure })),
       portfolio: portfolio.map(item => ({ id:item.id,title:item.title,previewDataUrl: `data:image/png;base64,${item.png.replace(/\s/g,'')}` })),
       accountId: row.account_id, stageName: row.stage_name, pronouns: row.pronouns,
@@ -128,7 +132,7 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
       ...(row.bio !== null ? { bio: row.bio } : {}),
     };
     return [200, { json, html: `<article><h1>${escapeHtml(json.stageName)}</h1>${json.bio ? `<p>${escapeHtml(json.bio)}</p>` : ''}</article>`,
-      handle: row.handle_canonical, portfolioCount: row.eligible,
+      handle: row.handle_canonical, portfolioCount: row.eligible + reels.length,
       crafts: craftRows.map(c => ({ craftId: c.craft_id, department: c.department, label: c.label, attributes: c.public_attributes })) }];
   }
   if (route === 'public' && !token) return publicCard(target, handle);
@@ -149,6 +153,18 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
 
   if (route === 'public') return publicCard(handle ? null : (target || id), handle);
   if ((target && target !== id) || (body.accountId !== undefined && body.accountId !== id)) throw new Denied('FORBIDDEN', 403);
+  if (route === 'taxonomy/admin' || route === 'portfolio/review') {
+    const cap = route === 'taxonomy/admin' ? 'taxonomy' : 'reels';
+    const row = await one('SELECT mf_profile.b04_admin($1,$2,$3) AS result',digest(token),cap,JSON.stringify(body));
+    return [200,row.result];
+  }
+  if (route === 'portfolio/reel') {
+    if (!account.age_eligible || !account.email_verified_at || !account.phone_verified_at) throw new Denied('REGISTRATION_INCOMPLETE',403);
+    let url; try { url=approvedReelUrl(body.url); } catch { throw new Denied('INVALID_REEL_URL'); }
+    if (body.rightsDeclared !== true || !String(body.title ?? '').trim()) throw new Denied('RIGHTS_AND_TITLE_REQUIRED');
+    const row=await one('INSERT INTO mf_profile.portfolio_item(id,account_id,title,rights_declared,reel_url) VALUES($1,$2,$3,true,$4) RETURNING id,title,reference_status',randomUUID(),id,String(body.title).trim(),url);
+    return [201,{...row,scanStatus:'NOT_APPLICABLE',previewAllowed:false}];
+  }
   if (route === 'availability') {
     if (!body.city || !body.workMode || !body.timezone || !Array.isArray(body.intervals)) throw new Denied('INVALID_AVAILABILITY');
     await query(`INSERT INTO mf_profile.availability(account_id,city,work_mode,timezone,intervals) VALUES($1,$2,$3,$4,$5)
@@ -219,6 +235,9 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
           throw new Denied('INVALID_STEP');
         }
         const key = step === 'craft' ? 'craftId' : step;
+        if (step === 'craft' && !await one('SELECT id FROM mf_profile.taxonomy_node WHERE id=$1 AND NOT retired',state.craftId)) {
+          throw new Denied('INVALID_PERSONA');
+        }
         await query(`INSERT INTO mf_profile.onboarding_step(account_id,step,data,skipped) VALUES ($1,$2,$3,$4)
           ON CONFLICT (account_id,step) DO UPDATE SET data=excluded.data,skipped=excluded.skipped`,
         id,step,skipped ? {} : { [key]: state[key] },skipped);
@@ -273,14 +292,15 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     }
     case 'crafts/details': {
       if (method === 'GET') {
-        const rows = await run(`SELECT d.craft_id, t.department, t.label, d.attributes, d.public_fields, d.updated_at
+        const rows = await run(`SELECT d.craft_id, t.department, t.label, d.attributes, d.public_fields, d.updated_at,d.catalogue_revision,h.snapshot->>'label' AS historical_label
           FROM mf_profile.profile_craft_detail d JOIN mf_profile.taxonomy_node t ON t.id = d.craft_id
+          LEFT JOIN mf_profile.taxonomy_history h ON h.node_id=d.craft_id AND h.revision=d.catalogue_revision
           WHERE d.account_id=$1 ORDER BY t.department, t.label`, id);
         return [200, {
           crafts: rows.map(r => ({
             craftId: r.craft_id,
             department: r.department,
-            label: r.label,
+            label: r.label, historicalLabel:r.historical_label,catalogueRevision:r.catalogue_revision,
             attributes: r.attributes,
             publicFields: r.public_fields,
             publicAttributes: projectPublicCraftAttributes(r.attributes, r.public_fields),
@@ -397,7 +417,7 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
         [id],
       )).rows[0];
       const portfolio = (await client.query(
-        'SELECT id, title, rights_declared, scan_status, preview_allowed FROM mf_profile.portfolio_item WHERE account_id=$1 ORDER BY created_at',
+        'SELECT id, title, rights_declared, scan_status, preview_allowed,reel_url,reference_status FROM mf_profile.portfolio_item WHERE account_id=$1 ORDER BY created_at',
         [id],
       )).rows;
       const craftDetails = (await client.query(
@@ -459,7 +479,7 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
         blockedAccounts: blockedRows.map(b => ({ blockedId: b.blocked_id, createdAt: b.created_at.getTime() })),
         portfolio: portfolio.map(p => ({
           id: p.id, title: p.title, rightsDeclared: p.rights_declared,
-          scanStatus: p.scan_status, previewAllowed: p.preview_allowed,
+          scanStatus: p.reel_url ? 'NOT_APPLICABLE' : p.scan_status, previewAllowed: p.preview_allowed, reelUrl:p.reel_url,referenceStatus:p.reference_status,
         })),
         crafts: craftDetails.map(c => ({
           craftId: c.craft_id, department: c.department, label: c.label,

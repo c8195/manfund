@@ -2,6 +2,7 @@
 
 import { ArrowRight, CheckCircle2, Mail, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SocialAuthButtons } from '../../components/social-auth';
 import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../components/ui';
@@ -9,6 +10,7 @@ import { apiFetch, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 
 export default function SignupPage() {
+  const router = useRouter();
   const { account, loading, refresh } = useAuth();
   const [subject, setSubject] = useState('creator-demo-1');
   const [email, setEmail] = useState('creator@example.invalid');
@@ -76,7 +78,8 @@ export default function SignupPage() {
     }
     setEmailToken(res.data.challenge?.token ?? '');
     await refresh();
-    setNotice({ tone: 'success', text: 'Account created and HttpOnly session started. Verify your email token below (refreshing the page keeps your session).' });
+    router.replace('/signup?step=email');
+    setNotice({ tone: 'success', text: 'Account created! Verify your email token below.' });
   }
 
   async function handleVerifyEmail() {
@@ -93,7 +96,8 @@ export default function SignupPage() {
     }
     setEmailToken('');
     await refresh();
-    setNotice({ tone: 'success', text: 'Email verified. Request a simulated mobile OTP code next.' });
+    router.replace('/signup?step=otp');
+    setNotice({ tone: 'success', text: 'Email verified. Request a mobile OTP code next.' });
   }
 
   async function handleChangeEmail() {
@@ -116,6 +120,24 @@ export default function SignupPage() {
     setShowChangeEmail(false);
     await refresh();
     setNotice({ tone: 'info', text: 'Email updated and old challenges revoked. Verify the new challenge token.' });
+  }
+
+  async function handleResendEmailToken() {
+    if (!account?.email) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await apiFetch<{ challenge?: { token?: string } }>('auth/email/change', {
+      method: 'POST',
+      body: { newEmail: account.email },
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setEmailToken(res.data.challenge?.token ?? '');
+    await refresh();
+    setNotice({ tone: 'info', text: 'Fresh single-use verification token issued. Select Verify email to continue.' });
   }
 
   async function handleIssueOtp() {
@@ -153,6 +175,7 @@ export default function SignupPage() {
     }
     setOtpCode('');
     await refresh();
+    router.replace('/signup?step=consent');
     setNotice({ tone: 'success', text: 'Mobile OTP verified. Complete the 18+ age gate and consent choices below.' });
   }
 
@@ -178,7 +201,8 @@ export default function SignupPage() {
     }
     await refresh();
     if (res.data.ageEligible) {
-      setNotice({ tone: 'success', text: 'Verification complete! You are ready for onboarding and handle reservation.' });
+      setNotice({ tone: 'success', text: 'Verification complete! Taking you to onboarding…' });
+      router.replace('/onboarding');
     } else {
       setNotice({ tone: 'warning', text: 'This pilot is strictly for adults aged 18 and over. Profile creation remains blocked.' });
     }
@@ -192,11 +216,11 @@ export default function SignupPage() {
     <div style={{ maxWidth: 820, margin: '0 auto' }}>
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B03 · Identity &amp; Consent</p>
+          <p className="mf-eyebrow">Step-by-step setup</p>
           <h1 className="mf-h1">Create &amp; verify your account</h1>
-          <p className="mf-lead">Your session is stored in an HttpOnly cookie so refreshing this page preserves your progress.</p>
+          <p className="mf-lead">Complete each step in order to unlock onboarding and your film crew profile.</p>
         </div>
-        <Link href="/login" className="mf-btn mf-btn-secondary mf-btn-sm">Already have a session?</Link>
+        {!account && <Link href="/login" className="mf-btn mf-btn-secondary mf-btn-sm">Already have an account?</Link>}
       </div>
 
       <Stepper steps={['Account', 'Email', 'Mobile OTP', '18+ Consent', 'Ready']} currentIndex={currentStep} />
@@ -267,12 +291,15 @@ export default function SignupPage() {
             </div>
           )}
 
-          <Field htmlFor="email-token" label="Single-use email challenge token" hint="Auto-filled locally after registration or email change.">
+          <Field htmlFor="email-token" label="Single-use email challenge token" hint="Auto-filled after signup. If you reloaded the page, select Resend token.">
             <input id="email-token" type="password" className="mf-input mf-mono" value={emailToken} onChange={(e) => setEmailToken(e.target.value)} />
           </Field>
           <div className="mf-row">
             <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !emailToken.trim()} onClick={handleVerifyEmail}>
               Verify email
+            </button>
+            <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={handleResendEmailToken}>
+              <RefreshCw size={14} /> Resend token
             </button>
           </div>
         </div>

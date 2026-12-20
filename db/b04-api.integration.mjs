@@ -75,6 +75,8 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
     await call('auth/consent', { isAdultConfirmed: true, ageYears: 25, consents }, token, 200);
   }
   await call('profile/onboarding/step', { step: 'craft', data: { isStaff: true } }, tokA, 403);
+  await call('profile/onboarding/step', { step: 'craft', data: { craftId: 'unknown-craft' } }, tokA, 400);
+  await call('profile/onboarding/step', { step: 'craft', data: { craftId: '' } }, tokA, 400);
   await call('profile/onboarding/step', { step: 'craft', data: { craftId: 'sound' } }, tokA, 200);
   await call('profile/onboarding/step', { step: 'credits', skip: true }, tokA, 200);
   await call('profile/create', { stageName: 'x', links: ['javascript:alert(1)'] }, tokA, 400);
@@ -260,6 +262,48 @@ test('AT-B04-PG profile API persists handles, profiles, and portfolio items in P
     assert.doesNotMatch(JSON.stringify(preview), /PRIVATE BIO|SECRET LEGAL|held/);
     assert.equal(preview.portfolioCount, 1);
   }
+  db.stop();
+  db.sql(`INSERT INTO mf_profile.admin_capability VALUES('${regB.account.accountId}','taxonomy',now()-interval '1 minute',now()+interval '10 minutes'),('${regB.account.accountId}','reels',now()-interval '1 minute',now()+interval '10 minutes');`);
+  db.start();
+  await call('profile/taxonomy/admin',{action:'LIST'},tokA,403);
+  await call('profile/portfolio/reel',{title:'unsafe',url:'https://127.0.0.1/private',rightsDeclared:true},tokA,400);
+  const reel=await call('profile/portfolio/reel',{title:'Synthetic showreel',url:'https://youtu.be/AAAAAAAAAAA?tracking=removed',rightsDeclared:true},tokA,201);
+  assert.equal((await call(publicPath,null,null,200)).json.reels.length,0);
+  await call('profile/portfolio/review',{action:'APPROVE',id:reel.id},tokA,403);
+  const catalogue=await call('profile/taxonomy/admin',{action:'LIST'},tokB,200);
+  const source=catalogue.nodes.find(n=>n.id==='boom_operator');
+  assert.ok(source);
+  await call('profile/crafts/details',{craftId:source.id,attributes:{},publicFields:[]},tokA,200);
+  await call('profile/taxonomy/admin',{action:'EDIT',id:source.id,expectedRevision:source.revision,label:'Boom specialist',localizedLabels:{te:'బూమ్'},aliases:['boom craft']},tokB,200);
+  await call('profile/taxonomy/admin',{action:'EDIT',id:source.id,expectedRevision:source.revision,label:'stale',localizedLabels:{},aliases:[]},tokB,409);
+  await call('profile/taxonomy/admin',{action:'MERGE',id:source.id,expectedRevision:source.revision+1,successorId:'sound'},tokB,200);
+  const historical=(await call('profile/crafts/details',null,tokA,200)).crafts.find(c=>c.craftId===source.id);
+  assert.equal(historical.historicalLabel,source.label);
+  assert.ok((await call('profile/taxonomy?q=boom_operator',null,null,200)).crafts.some(c=>c.id==='sound'));
+  await call('profile/portfolio/review',{action:'APPROVE',id:reel.id},tokB,200);
+  const rejected=await call('profile/portfolio/reel',{title:'Rejected reference',url:'https://vimeo.com/123456',rightsDeclared:true},tokA,201);
+  await call('profile/portfolio/review',{action:'REJECT',id:rejected.id},tokB,200);
+  const publicReels=(await call(publicPath,null,null,200)).json.reels;
+  assert.equal(publicReels.length,1);
+  assert.equal(publicReels[0].url,'https://www.youtube.com/watch?v=AAAAAAAAAAA');
+  const privateRejected=(await call('profile/me',null,tokA,200)).portfolio.find(p=>p.id===rejected.id);
+  assert.equal(privateRejected.referenceStatus,'REJECTED');
+  assert.equal(privateRejected.scanStatus,'NOT_APPLICABLE');
+  assert.equal(privateRejected.previewAllowed,false);
+  await assert.rejects(db.authPool.query('UPDATE mf_profile.taxonomy_history SET revision=revision'),{code:'42501'});
+  await assert.rejects(db.authPool.query('UPDATE mf_profile.admin_event SET action=action'),{code:'42501'});
+  await call('profile/portfolio/review',{action:'WITHDRAW',id:reel.id},tokB,200);
+  assert.equal((await call(publicPath,null,null,200)).json.reels.length,0);
+  await assert.rejects(db.authPool.query('UPDATE mf_profile.portfolio_item SET reference_status=\'APPROVED\''),{code:'42501'});
+  if(process.env.MANFUND_B04_BROWSER==='1') {
+    // Staff also follows the current application's ordinary onboarding gates.
+    await call('profile/handles/reserve',{handle:'SyntheticReviewerB'},tokB,201);
+    await call('profile/create',{stageName:'Synthetic reviewer'},tokB,201);
+    const {checkB04Browser}=await import('./b04-browser.mjs');
+    await checkB04Browser(await app.getUrl(),tokA,tokB);
+  }
+  db.stop();db.sql("UPDATE mf_profile.admin_capability SET expires_at=now()-interval '1 second';");db.start();
+  await call('profile/taxonomy/admin',{action:'LIST'},tokB,403);
   db.stop();
   db.sql('ALTER TABLE mf_profile.portfolio_item DISABLE ROW LEVEL SECURITY;');
   db.start();

@@ -16,6 +16,7 @@ interface PublicCardResponse {
     bio?: string;
     activePersonaLabel?: string;
     activeDepartment?: string;
+    reels?: {id:string;title:string;url:string}[];
     portfolio?: { id: string; title: string; previewDataUrl: string }[];
     badges?: { tier: string; issuer: string; scope: string; expiresAt: number; disclosure: string }[];
   };
@@ -137,6 +138,7 @@ export default async function PublicProfilePage({
           ))}
         </section>
       )}
+      {card.json.reels && card.json.reels.length>0 && <section className="mf-card mf-stack" style={{marginTop:'1.15rem'}}><h2 className="mf-h2">Approved showreels</h2>{card.json.reels.map(reel=><a key={reel.id} href={reel.url} rel="noopener noreferrer" target="_blank">{reel.title}</a>)}</section>}
       {card.json.portfolio && card.json.portfolio.length > 0 && (
         <section className="mf-card mf-stack" style={{ marginTop: '1.15rem' }}>
           <h2 className="mf-h2">Portfolio</h2>

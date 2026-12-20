@@ -1,5 +1,46 @@
 # Implementation journal
 Append a dated section at each checkpoint.
+## 2026-12-20 — XState v5 Progressive Auth Gates, Next.js 16 proxy.ts & Clean Logged-Out UX (B05)
+- UTC 2026-12-20T08:56:00Z, branch `main`, base HEAD **`5fe0d5b`** (uncommitted `5fe0d5b-wt-b05-gates`; 5 untracked seed refs preserved).
+- **Reused approved component (`REUSE.csv` `R40`, MIT):** installed `xstate@5.33.5` in `@manfund/web` (`0` audit vulns, `SBOM components=306`).
+- **Key changes:**
+  - `packages/identity/postgres-auth.mjs`: `GET /api/v1/auth/me` returns server-authoritative `handle`, `hasHandle`, `hasProfile`, and `stage` inside a `SAVEPOINT` (safe on pre-`0007` DBs).
+  - `apps/web/lib/onboarding-machine.ts` + `onboarding-machine.test.mjs` (`3/3 PASS`): XState v5 state machine + `resolveRouteRedirect()` + open-redirect-safe `sanitizeNextPath()`.
+  - `apps/web/proxy.ts` (Next.js 16 convention, replacing deprecated `middleware.ts`): returns immediate `307` redirect to `/login?next=<path>` for unauthenticated protected URL hits before rendering page HTML.
+  - `apps/web/components/app-shell.tsx`: hides all nav links while logged out or mid-onboarding, renders centered `Step X of 5 · <Label>` pill during onboarding, unlocks full workspace nav only at `READY`, wraps `<RouteGuardSync>` (`useSearchParams()`) in `<Suspense>` so soft `?step=` syncs never stall, hard-navigates to `/login` on sign-out.
+  - `apps/web/components/home-entry.tsx` + `apps/web/app/page.tsx`: clean split Sign-in/Welcome entry screen while logged out (preserving `data-ready` + `en`/`te`/`hi` SSR status strings for `tools/local.mjs` and `db/b021.integration.mjs`).
+  - `apps/web/app/design-system.css`: `white-space: nowrap; flex-shrink: 0` on `.mf-btn`/`.mf-header-actions`, `.mf-step-pill`, `.mf-auth-split`.
+  - `apps/web/app/signup/page.tsx`: added server-side **Resend token** button (revokes old challenges, issues fresh single-use token) so bouncing away and back works cleanly after reload; auto-advances URL params and redirects straight to `/onboarding` after 18+ consent.
+  - Cleaned stale notes in `FEATURE_TRACKER.csv` (`B04`/`B05`/`MF-079..158` now reflect `0015`–`0019`, `/admin/profile`, `/admin/review`, and XState gates; all 200 MF rows + `B09` retained).
+- **Bugs caught & fixed by Playwright E2E:**
+  1. Reload/bounce back to `/signup?step=email` cleared in-memory `emailToken`, leaving `Verify email` disabled → added **Resend token** button.
+  2. Stale `window.location.search` in `AppShell` briefly stalled `/signup?step=otp` on `"Redirecting…"` → extracted `<Suspense>`-wrapped `<RouteGuardSync>` with `useSearchParams()` and checked cross-route pathname difference only.
+  3. Logout raced with `RouteGuardSync` onto `/login?next=%2Fassessments` → hard `window.location.replace('/login')` clears client state cleanly across accounts.
+- **Verification observed (Node `v26.15.1`, PG `19.0`):** `pnpm verify:b021` (`PASS`, `160/160` unit, `13/13` PG 19 RLS, `0` warnings), `./tools/studio.ps1 -Check` (`Studio PASS 1280` & `Studio PASS 375`, full `axe-core` incl. `color-contrast`), `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns), `node tools/check-tracker.mjs` (`PASS`), `git diff --check` (`PASS`).
+
+## 2026-12-20 — B05 Complete Local Slices 1–4 (Verified Projects, Role Calls, Assessments, Sharp Watermarks & Multilingual FTS Search)
+- UTC 2026-12-20T07:56:15Z, branch `main`, base HEAD **`5fe0d5b`** (`B04` + OIDC + external-services pack committed cleanly; 5 seed refs preserved).
+- **12 `B05` MF cards + parent `B05` → `REVIEW` (`AT-MF-*` → `PASS` locally):** `MF-079`, `MF-080`, `MF-081`, `MF-082`, `MF-089`, `MF-090`, `MF-091`, `MF-120`, `MF-150`, `MF-156`, `MF-157`, `MF-158`.
+- **License-safe reuse:** `postgres/postgres` `19.0` (`R60`, generated `tsvector` + GIN + forced RLS security-barrier view), `lovell/sharp` `0.35.6` (`R18`, Apache-2.0, real per-evaluator SVG PNG watermark compositing). Zero `AGPL`/`GPL`/Sharetribe code copied.
+- **Additive migrations (renumbered cleanly after `0015_b04_taxonomy_reels.sql`):** `0016_b05_opportunities.sql`, `0017_b05_assessments.sql`, `0018_b05_search.sql` (`mf_opportunities` & `mf_assessments` schemas, forced RLS, column-level least privilege blocking `mf_auth` from self-verifying `project.publisher_verified`/`evidence_status`).
+- **Modules & API:** `packages/opportunities/{opportunities,assessments,search}.{mjs,test.mjs}`, `postgres-opportunities.mjs`, `opportunities-http.{mjs,d.mts}`, `openapi/opportunities.json`, mounted at `/api/v1/opportunities/*` in `apps/api/src/bootstrap.ts`, proxied in `apps/web/app/api/proxy/[...path]/route.ts`.
+- **Next.js UI routes:** `/projects` (5 formats, series-only episodes), `/opportunities` (explicit `PAID`/`UNPAID`/`INTERNSHIP`/`VOLUNTEER`, lifecycle version checks), `/search` (multilingual FTS + facets + HMAC keyset cursor), `/assessments` (anti-free-labor caps + separate room contract + live dual `sharp` watermarked PNG lab).
+- **Verification (Node `v26.15.1`, PG `19.0`, Docker `29.10.2`):**
+  - `pnpm verify:b021`: **PASS exit `0`** (`lint`, `3` builds incl. `21` Next.js routes, strict `typecheck`, **`157/157` unit**, **`13/13` PG 19 RLS integration**, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, `test:local`, `check-tracker`).
+  - `node db/docker-parity.mjs` (`WRITE_EVIDENCE=1`): **PASS** (`0001`–`0018` + RLS on `postgres:19`).
+  - `./tools/studio.ps1 -Check`: **`Studio PASS 1280` & `Studio PASS 375`** (full `B03`–`B05` E2E + full `axe-core` incl. `color-contrast`).
+  - `pnpm security:scan`: **`0` findings** (`SBOM components=305`) · `pnpm check:asvs`: **`11` controls PASS**.
+- **Connected end-to-end UX & workflow upgrade (`0019_b05_review_and_profile_search.sql`, 2026-12-20):**
+  - Added `opportunities` capability to `mf_profile.admin_capability` + `mf_opportunities.b05_admin` (`SECURITY DEFINER`, MFA + timed grant + self-approval denied) and **`/admin/review`** UI (approves/withdraws project publisher & evidence; releases/closes held assessment tasks).
+  - Added `mf_profile.public_search_profiles` security-barrier view; upgraded `/search` to dual-entity **`Role Calls` & `Creators`** tabs with clickable cards to **`/opportunities/[id]`** and **`/u/[handle]`**.
+  - Added **`/opportunities/[id]`** role-call detail page with explicit `PAID`/`UNPAID` banner, formatted `₹2,000–3,000 per day`, and real **`MF-080` application draft save/reload/submit** (denies `409 OPPORTUNITY_NOT_OPEN` on pause while keeping draft intact).
+  - Added **`HomeDashboard`** (`apps/web/components/home-dashboard.tsx`) on authenticated `/` showing live 8-step Creator Readiness Checklist (`role="progressbar"` fixed after `axe-core` caught missing role), quick search bar, and deep links across `/projects`, `/opportunities?projectId=`, and `/assessments?opportunityId=`.
+  - Fixed RLS `SELECT` policy (`task_visible`) on `mf_assessments.assessment_task` so invited applicants can open & submit attempts on confidential rooms while keeping uninvited reads hidden.
+  - Added `detail`, `drafts`, `drafts/submit`, `admin/review`, `assessments/attempt`, `assessments/evaluate`, `assessments/appeal`, `assessments/room-open` routes.
+  - Verified: `AT-B05-PG` (`1/1 PASS`, full `b05_admin` MFA lifecycle + evidence withdrawal removing calls from search + draft preservation + attempt→evaluate→appeal→room-open), `node db/docker-parity.mjs` (`0001`–`0019` + RLS `PASS`), `./tools/studio.ps1 -Check` (`Studio PASS 1280` & `375`, full `axe-core` incl. `color-contrast`), `pnpm security:scan` (`0` findings), `pnpm check:asvs` (`11` controls).
+- **Evidence:** `docs/evidence/B05-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **NOT RUN / honest limits:** Trusted reviewer UI for approving `project.publisher_verified`/`evidence_status` (DB column-locked today), `B06` Vault/applications/interviews/offers, hosted CI, live external providers, physical phones, and separate clean Windows VM.
+
 ## 2026-12-19 — Local External-Services Integration Pack (Mailpit R37, ClamAV R19, Keycloak Google Broker R01, R2 MF-130, SMS MF-003)
 - UTC 2026-12-19T11:25:00Z, branch `main`, base HEAD **`f50a2a0`** (committed `B03`/`B04` checkpoint, `61 files, +8596/-150`, 5 seed refs kept untracked).
 - **Zero credentials committed; zero live services contacted; zero `B05` work started.**
@@ -1511,3 +1552,8 @@ Acceptance audit covers all 48 requirements through B04. MF-040 admin taxonomy e
 Rollback disables the scheduler and review route and selectively reverses this slice's application changes. Keep migration history, private quarantine and append-only review events. Do not reset the working tree.
 
 Existing-role upgrade verification also passed. Migration 0014 revokes legacy direct badge writes, grants access only to narrow projections and the reviewer function, and replays safely. The initial upgrade assertion used a stale connection immediately after restart; it now runs after the verified recovery request. MF-023 full acceptance is BLOCKED because showreel approval remains unverified, while PNG acceptance passed.
+
+
+## Progressive workflow recovery 2026-12-20T09:33:41.231535+00:00
+
+Base 5fe0d5b101ed883f95554bb0bbeab9ffce4bae80. The handle dead-end, persisted wizard resume, optional skips, fabricated defaults and active-craft validation were repaired. Research and the state matrix are in docs/ONBOARDING_WORKFLOW_REVIEW.md. Exact commands and source hashes are in docs/evidence/B05-onboarding-recovery.json. Full verify:b021 and browser journeys at 1280/375 passed. No new dependency upgrade or migration was introduced by this repair. Existing user B05 changes and migrations remain intact and were regression-tested. No B06 work started. Hosted CI and publication are deferred by user instruction. The old Sandbox attempt has no final success marker and remains unverified. Rollback must selectively reverse this repair while preserving user changes.

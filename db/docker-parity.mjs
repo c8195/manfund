@@ -81,6 +81,11 @@ const m11 = readDb('migrations/0011_b04_craft_taxonomy.sql');
 const m12 = readDb('migrations/0012_b04_public_handle_view.sql');
 const m13 = readDb('migrations/0013_local_oidc_lookup.sql');
 const m14 = readDb('migrations/0014_b04_processing_review.sql');
+const m15 = readDb('migrations/0015_b04_taxonomy_reels.sql');
+const m16 = readDb('migrations/0016_b05_opportunities.sql');
+const m17 = readDb('migrations/0017_b05_assessments.sql');
+const m18 = readDb('migrations/0018_b05_search.sql');
+const m19 = readDb('migrations/0019_b05_review_and_profile_search.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -204,12 +209,12 @@ try {
   // Scoped to granted officer B: sees review_case during active window
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_identity.review_case;").split('\n').pop(), '1');
 
-  // 6. B04 migrations 0007-0014 idempotent replay + full 11-department taxonomy + public handle view + RLS parity
-  for (const mig of [m7, m8, m9, m10, m11, m12, m13, m14]) {
+  // 6. B04 migrations 0007-0015 idempotent replay + full 11-department taxonomy + public handle view + RLS parity
+  for (const mig of [m7, m8, m9, m10, m11, m12, m13, m14, m15]) {
     psql(mig);
     psql(mig);
   }
-  assert.equal(psql('SELECT count(*) = 14 AND max(version) = 14 FROM mf_meta.schema_version;'), 't');
+  assert.equal(psql('SELECT count(*) = 15 AND max(version) = 15 FROM mf_meta.schema_version;'), 't');
   psql(`
     GRANT USAGE ON SCHEMA mf_profile TO mf_auth;
     GRANT SELECT ON mf_profile.taxonomy_node, mf_profile.public_craft_details, mf_profile.public_card_by_handle TO mf_auth;
@@ -230,6 +235,21 @@ try {
   assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_profile.profile_craft_detail;').split('\n').pop(), '0');
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '1');
   assert.equal(psql("SET ROLE mf_auth; SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000002',false); SELECT count(*) FROM mf_profile.profile_craft_detail;").split('\n').pop(), '0');
+
+  // 7. B05 migrations 0016-0019 idempotent replay + FTS GIN + RLS + b05_admin + public_search_profiles
+  for (const mig of [m16, m17, m18, m19]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 19 AND max(version) = 19 FROM mf_meta.schema_version;'), 't');
+  psql(`
+    GRANT USAGE ON SCHEMA mf_opportunities, mf_assessments TO mf_auth;
+    GRANT SELECT ON mf_opportunities.project, mf_opportunities.opportunity, mf_opportunities.public_search_opportunities, mf_profile.public_search_profiles TO mf_auth;
+    GRANT INSERT(id,owner_id,title,format,region,primary_language,summary) ON mf_opportunities.project TO mf_auth;
+    GRANT EXECUTE ON FUNCTION mf_opportunities.b05_admin(bytea, jsonb) TO mf_auth;
+  `);
+  psql("SET ROLE mf_auth; UPDATE mf_opportunities.project SET publisher_verified=true;", { expectError: 'permission denied' });
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_opportunities.public_search_opportunities;').split('\n').pop(), '0');
 
   const evidence = {
     check: 'B02/B03/B04 Docker postgres:19 container parity with RLS (R23/R60)',
@@ -253,10 +273,12 @@ try {
       'unscoped mf_auth sees 0 accounts and 0 review_cases',
       'subject A sees only self and 0 review_cases; cross-account insert denied by RLS',
       'officer B sees HIGH review_case only with active high_review officer_grant',
-      '0007-0014 idempotent replay (schema_version count=14, max=14)',
+      '0007-0015 idempotent replay (schema_version count=15, max=15)',
       'taxonomy_node RLS SELECT policy returns 55 roles across 11 departments; writes denied to mf_auth',
       'profile_craft_detail RLS isolates account A from B and unscoped queries',
       'public_card_by_handle security-barrier view deployed for /u/[handle]',
+      '0016-0019 B05 idempotent replay (schema_version count=19, max=19)',
+      'mf_auth denied UPDATE on project.publisher_verified; b05_admin + public_search_opportunities + public_search_profiles active',
     ],
   };
 

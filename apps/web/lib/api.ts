@@ -6,6 +6,10 @@ export type ApiResult<T = unknown> = {
 };
 
 const FRIENDLY_ERRORS: Record<string, string> = {
+  INVALID_REEL_URL: 'Use an HTTPS YouTube or Vimeo reel URL without embedded credentials.',
+  RIGHTS_AND_TITLE_REQUIRED: 'Enter a title and confirm your rights to this reel.',
+  REVISION_CONFLICT: 'This role changed. Reload the catalogue before saving.',
+  REVIEW_FORBIDDEN: 'An active administrative grant and current MFA are required.',
   // Keep friendly error mapping identical for both synthetic and bridged local OIDC accounts.
   SESSION_REQUIRED: 'Your session expired or you are signed out. Sign in to continue.',
   INVALID_CHALLENGE: 'That verification token is invalid, expired, or already used.',
@@ -31,6 +35,19 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   FORBIDDEN: 'You do not have permission for this action.',
   FORBIDDEN_SECURITY_HISTORY: 'You can only view your own security history.',
   PROFILE_NOT_FOUND: 'No public profile matches that handle or account yet.',
+  PUBLISHER_VERIFICATION_REQUIRED: 'Publishing requires verified publisher authority + photo ID live match. An independent reviewer must approve your project in /admin/review.',
+  PROJECT_EVIDENCE_REQUIRED: 'Project evidence must be APPROVED (and not withdrawn) before publishing.',
+  VERSION_CONFLICT: 'This role call was updated in another tab. Refresh before applying changes.',
+  INVALID_TRANSITION: 'That status transition is not allowed from the current lifecycle state.',
+  OPPORTUNITY_NOT_OPEN: 'This role call is paused or closed. Your application draft is safely saved.',
+  EPISODES_SERIES_ONLY: 'Episodes are only supported on series projects.',
+  INVERTED_COMPENSATION_RANGE: 'Minimum compensation cannot be greater than maximum compensation.',
+  COMPENSATION_PERIOD_REQUIRED: 'Paid internships require an explicit duration/period (e.g. 3 months).',
+  INVALID_CURSOR: 'Search filters or permissions changed. Running a fresh search resets pagination.',
+  APPEAL_REQUIRES_DIFFERENT_REVIEWER: 'Appeals must be assigned to a different reviewer than the original evaluator.',
+  VAULT_ACCESS_DENIED: 'Assessment rooms are strictly isolated from Vault membership.',
+  ROOM_EXPIRED: 'This confidential assessment room invite has expired.',
+  ASSET_NOT_ASSIGNED: 'That asset is not assigned to this assessment room invite.',
 };
 
 export function formatApiError(code?: string, status?: number): string {

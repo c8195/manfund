@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,6 +35,11 @@ jobs:
       # Pinned immutable SHA for actions/checkout v6.1.0 (R66)
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
 
+      - name: Select the repository Node runtime
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: package.json
+
       # Pinned immutable SHA for pnpm/action-setup v5.0.0
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
 
@@ -61,3 +67,6 @@ jobs:
           pnpm contract:check
           pnpm client:check
           pnpm test:scaffold
+
+      - name: Isolated PostgreSQL migration and permission parity
+        run: node db/docker-parity.mjs

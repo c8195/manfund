@@ -1,4 +1,4 @@
-const SKIPPABLE = new Set(['credits', 'showreel', 'bio']);
+const SKIPPABLE = new Set(['languages', 'goals', 'credits', 'showreel', 'bio']);
 const FORBIDDEN_FIELDS = new Set(['isStaff', 'role', 'capabilities', 'permissions', 'admin']);
 
 /**

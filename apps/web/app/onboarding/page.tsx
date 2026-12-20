@@ -2,11 +2,13 @@
 
 import { ArrowLeft, ArrowRight, CheckCircle2, Search } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../components/ui';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { useI18n } from '../../lib/i18n';
+import { getOnboardingStep } from '../../lib/onboarding-machine';
 
 interface CraftNode {
   id: string;
@@ -26,12 +28,14 @@ interface ResumePayload {
   languages?: string[];
   goals?: string[];
   skippedSteps?: string[];
+  completedSteps?: string[];
 }
 
 const STEPS = ['Primary Craft', 'Languages', 'Creative Goals', 'Credits', 'Reserve Handle'];
 
 export default function OnboardingPage() {
-  const { account, loading } = useAuth();
+  const { account, loading, refresh, handle: accountHandle } = useAuth();
+  const router = useRouter();
   const { locale } = useI18n();
 
   const [departments, setDepartments] = useState<DepartmentDef[]>([]);
@@ -40,10 +44,10 @@ export default function OnboardingPage() {
   const [craftQuery, setCraftQuery] = useState('');
 
   const [step, setStep] = useState(0);
-  const [craftId, setCraftId] = useState('cinematographer');
-  const [languages, setLanguages] = useState('Telugu, English');
-  const [goals, setGoals] = useState('Feature films, short reels');
-  const [skipCredits, setSkipCredits] = useState(false);
+  const [craftId, setCraftId] = useState('');
+  const [languages, setLanguages] = useState('');
+  const [goals, setGoals] = useState('');
+  const [skipCredits, setSkipCredits] = useState(true);
   const [handle, setHandle] = useState('');
   const [reservedHandle, setReservedHandle] = useState<string | null>(null);
 
@@ -63,15 +67,20 @@ export default function OnboardingPage() {
     if (!account || account.status !== 'CONTACTS_VERIFIED' || !account.ageEligible) return;
     void apiFetch<ResumePayload>('profile/onboarding/resume').then((res) => {
       if (!res.ok) return;
+      setStep(getOnboardingStep(res.data));
       if (res.data.craftId) setCraftId(res.data.craftId);
       if (res.data.languages?.length) setLanguages(res.data.languages.join(', '));
       if (res.data.goals?.length) setGoals(res.data.goals.join(', '));
       if (res.data.skippedSteps?.includes('credits')) setSkipCredits(true);
     });
-    void apiFetch<{ handle?: string | null }>('profile/me').then((res) => {
-      if (res.ok && res.data.handle) setReservedHandle(res.data.handle);
-    });
   }, [account]);
+
+  useEffect(() => {
+    if (accountHandle) {
+      setReservedHandle(accountHandle);
+      router.replace('/profile/edit');
+    }
+  }, [accountHandle, router]);
 
   const filteredCrafts = crafts.filter((c) => {
     if (deptFilter && c.department !== deptFilter) return false;
@@ -108,11 +117,17 @@ export default function OnboardingPage() {
     setBusy(false);
     if (!res.ok) {
       const code = res.data?.status ?? res.error;
+      if (code === 'ACCOUNT_ALREADY_HAS_HANDLE') {
+        const current = await refresh();
+        if (current?.hasHandle || current?.handle) { router.replace('/profile/edit'); return; }
+      }
       setNotice({ tone: 'danger', text: formatApiError(code, res.status) });
       return;
     }
     setReservedHandle(res.data.handle ?? handle.trim().toLowerCase());
-    setNotice({ tone: 'success', text: `Handle @${res.data.handle} reserved! Finish creating your creator profile next.` });
+    await refresh();
+    router.replace('/profile/edit');
+    setNotice({ tone: 'success', text: `Handle @${res.data.handle} reserved! Continue to build your creator profile.` });
   }
 
   if (loading) return <div className="mf-card">Loading onboarding…</div>;
@@ -135,7 +150,7 @@ export default function OnboardingPage() {
     <div style={{ maxWidth: 880, margin: '0 auto' }}>
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B04 · Save-and-Resume Wizard</p>
+          <p className="mf-eyebrow">Guided Setup</p>
           <h1 className="mf-h1">Onboarding</h1>
           <p className="mf-lead">Pick your primary film craft from 11 departments (55 roles), languages, goals, and your unique public handle.</p>
         </div>
@@ -186,6 +201,7 @@ export default function OnboardingPage() {
                 type="button"
                 className="mf-chip-btn"
                 data-selected={craftId === c.id}
+                data-craft-id={c.id}
                 onClick={() => setCraftId(c.id)}
               >
                 {c.localizedLabels[locale] ?? c.label}
@@ -213,6 +229,7 @@ export default function OnboardingPage() {
             <button type="button" className="mf-btn mf-btn-secondary" onClick={() => setStep(0)}>
               <ArrowLeft size={15} /> Back
             </button>
+            <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={() => saveStep({step:'languages',skip:true}, 2)}>Skip for now</button>
             <button
               type="button"
               className="mf-btn mf-btn-primary"
@@ -235,6 +252,7 @@ export default function OnboardingPage() {
             <button type="button" className="mf-btn mf-btn-secondary" onClick={() => setStep(1)}>
               <ArrowLeft size={15} /> Back
             </button>
+            <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={() => saveStep({step:'goals',skip:true}, 3)}>Skip for now</button>
             <button
               type="button"
               className="mf-btn mf-btn-primary"
@@ -316,7 +334,9 @@ export default function OnboardingPage() {
             <button type="button" className="mf-btn mf-btn-secondary" onClick={() => setStep(3)}>
               <ArrowLeft size={15} /> Back
             </button>
-            <Link href="/profile/edit" className="mf-btn mf-btn-ghost">Open Profile Editor</Link>
+            {reservedHandle && (
+              <Link href="/profile/edit" className="mf-btn mf-btn-ghost">Open Profile Editor</Link>
+            )}
           </div>
         </div>
       )}

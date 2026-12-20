@@ -39,7 +39,7 @@ export function SocialAuthButtons({ mode = 'signin' }: { mode?: 'signin' | 'sign
         <span>{keycloakLabel}</span>
       </a>
       <p className="mf-hint" style={{ margin: '0.15rem 0 0', textAlign: 'center' }}>
-        Uses OIDC Authorization Code + PKCE (S256) with RS256 JWKS signature verification via local Keycloak (`manfund` realm).
+        Secured with OAuth 2.0 + PKCE (S256). Private details are never shared without your consent.
       </p>
     </div>
   );

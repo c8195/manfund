@@ -189,9 +189,42 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       const sessions = await query(`SELECT id, device_id, created_at, expires_at
         FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
         ORDER BY created_at DESC LIMIT 20`, id);
+      const acctStatus = status(account);
+      const ageEligible = Boolean(account.age_eligible);
+      let handle = null;
+      let hasProfile = false;
+      await query('SAVEPOINT mf_profile_stage');
+      try {
+        const reg = await one(`SELECT to_regclass('mf_profile.handle_reservation') AS h, to_regclass('mf_profile.person_profile') AS p`);
+        if (reg?.h && reg?.p) {
+          const hRow = await one('SELECT handle_canonical FROM mf_profile.handle_reservation WHERE account_id=$1', id);
+          handle = hRow?.handle_canonical ?? null;
+          const pRow = await one('SELECT 1 AS ok FROM mf_profile.person_profile WHERE account_id=$1', id);
+          hasProfile = Boolean(pRow?.ok);
+        }
+        await query('RELEASE SAVEPOINT mf_profile_stage');
+      } catch {
+        await query('ROLLBACK TO SAVEPOINT mf_profile_stage');
+        await query('RELEASE SAVEPOINT mf_profile_stage');
+      }
+      const stage = acctStatus === 'INCOMPLETE_EMAIL_REQUIRED'
+        ? 'NEEDS_EMAIL_VERIFY'
+        : acctStatus === 'INCOMPLETE_PHONE_REQUIRED'
+          ? 'NEEDS_PHONE_OTP'
+          : !ageEligible
+            ? 'NEEDS_CONSENT'
+            : !handle
+              ? 'NEEDS_ONBOARDING'
+              : !hasProfile
+                ? 'NEEDS_PROFILE'
+                : 'READY';
       return [200, {
         ...snapshot(account, binding),
-        ageEligible: Boolean(account.age_eligible),
+        ageEligible,
+        handle,
+        hasHandle: Boolean(handle),
+        hasProfile,
+        stage,
         currentSessionId: binding.id,
         sessions: sessions.rows.map(s => ({
           sessionId: s.id,

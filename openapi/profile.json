@@ -50,6 +50,9 @@
     "/api/v1/profile/skills": { "post": { "summary": "Save stable craft IDs and normalized languages (MF-022)", "responses": { "200": { "description": "Saved" } } } },
     "/api/v1/profile/block": { "post": { "summary": "Block discovery and contact reveals (MF-038)", "responses": { "200": { "description": "Blocked" } } } },
     "/api/v1/profile/credential": { "post": { "summary": "Record a self-reported credential (MF-025)", "responses": { "201": { "description": "Recorded" } } } },
+    "/api/v1/profile/taxonomy/admin": { "post": { "summary": "B04 taxonomy/admin", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
+    "/api/v1/profile/portfolio/reel": { "post": { "summary": "B04 portfolio/reel", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
+    "/api/v1/profile/portfolio/review": { "post": { "summary": "B04 portfolio/review", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
     "/api/v1/profile/badge/review": { "post": { "summary": "Assigned reviewer issues or withdraws a scoped claim", "responses": { "200": { "description": "Decision persisted" }, "403": { "description": "Active assignment required" } } } },
     "/api/v1/profile/badge": { "post": { "summary": "Badge issuance requires privileged review (MF-028)", "responses": { "403": { "description": "Ordinary accounts cannot issue trust badges" } } } },
     "/api/v1/profile/openapi.json": {

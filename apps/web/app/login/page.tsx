@@ -53,9 +53,9 @@ export default function LoginPage() {
     <div style={{ maxWidth: 640, margin: '0 auto' }} className="mf-stack">
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B03 · Google OAuth, Keycloak OIDC &amp; MFA</p>
+          <p className="mf-eyebrow">Account Access</p>
           <h1 className="mf-h1">Sign in</h1>
-          <p className="mf-lead">Continue with Google or Keycloak (with TOTP MFA &amp; any social provider configured in your realm).</p>
+          <p className="mf-lead">Continue with Google or single sign-on to pick up right where you left off.</p>
         </div>
       </div>
 
@@ -163,7 +163,6 @@ export default function LoginPage() {
               Create synthetic account
               <ArrowRight size={16} />
             </Link>
-            <Link href="/studio" className="mf-btn mf-btn-ghost">Open Developer Hub</Link>
           </div>
         </div>
       )}

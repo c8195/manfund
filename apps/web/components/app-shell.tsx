@@ -3,36 +3,69 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Clapperboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '../lib/auth-context';
 import { useI18n, type Locale } from '../lib/i18n';
+import { getStageStepMeta, resolveRouteRedirect } from '../lib/onboarding-machine';
 import { Badge } from './ui';
+
+function RouteGuardSync() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { stage } = useAuth();
+  const search = searchParams.toString();
+  const redirectTarget = resolveRouteRedirect(stage, pathname, search ? `?${search}` : '');
+
+  useEffect(() => {
+    if (redirectTarget) {
+      router.replace(redirectTarget);
+    }
+  }, [redirectTarget, router]);
+
+  return null;
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { locale, setLocale, t } = useI18n();
-  const { account, oidcUser, signOut, signOutOidc } = useAuth();
+  const { account, oidcUser, stage, handle, signOut, signOutOidc } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const navItems = [
-    { href: '/', label: t('navHome') },
-    { href: '/onboarding', label: t('navOnboarding') },
-    { href: '/profile/edit', label: t('navProfile') },
-    { href: '/portfolio', label: t('navPortfolio') },
-    { href: '/settings/security', label: t('navSecurity') },
-    { href: '/help', label: t('navHelp') },
-    { href: '/safety', label: t('navSafety') },
-  ];
+  const isReady = stage === 'READY';
+  const stepMeta = getStageStepMeta(stage);
+  const baseRedirect = resolveRouteRedirect(stage, pathname, '');
+  // Only hide page children when redirecting to a DIFFERENT route pathname
+  // (never block /signup just because ?step= is syncing via router.replace).
+  const isCrossRouteRedirect =
+    baseRedirect !== null && baseRedirect.split('?')[0] !== pathname;
+
+  // Progressive navigation: only show workspace links once the full onboarding state machine reaches READY.
+  const navItems = isReady
+    ? [
+        { href: '/', label: t('navHome') },
+        { href: '/search', label: t('navSearch') },
+        { href: '/projects', label: t('navProjects') },
+        { href: '/opportunities', label: t('navOpportunities') },
+        { href: '/assessments', label: t('navAssessments') },
+        { href: '/portfolio', label: t('navPortfolio') },
+        { href: '/profile/edit', label: t('navProfile') },
+        { href: '/settings/security', label: t('navSecurity') },
+      ]
+    : [];
 
   async function handleSignOut() {
-    if (!await signOut()) return;
+    if (!(await signOut())) return;
     setDrawerOpen(false);
-    router.push('/login');
+    // Hard-navigate to /login to clear in-memory React state and avoid stale ?next= redirects across accounts.
+    if (typeof window !== 'undefined') {
+      window.location.replace('/login');
+    } else {
+      router.push('/login');
+    }
   }
-
-  const verified = account?.status === 'CONTACTS_VERIFIED' && account.ageEligible;
 
   return (
     <div className="mf-shell" lang={locale}>
@@ -47,18 +80,24 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>{t('brand')}</span>
           </Link>
 
-          <nav className="mf-nav" aria-label="Primary navigation">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="mf-nav-link"
-                aria-current={pathname === item.href ? 'page' : undefined}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          {isReady ? (
+            <nav className="mf-nav" aria-label="Primary navigation">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="mf-nav-link"
+                  aria-current={pathname === item.href ? 'page' : undefined}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          ) : stepMeta ? (
+            <span className="mf-step-pill mf-hide-sm" role="status">
+              Step {stepMeta.stepNumber} of {stepMeta.totalSteps} · {stepMeta.label}
+            </span>
+          ) : null}
 
           <div className="mf-header-actions">
             <label htmlFor="mf-lang" className="mf-hint" style={{ position: 'absolute', left: -9999 }}>
@@ -78,12 +117,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {account ? (
               <>
-                <span className="mf-hide-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <Badge tone={verified ? 'success' : 'warning'}>
-                    <ShieldCheck size={12} />
-                    {verified ? t('sessionActive') : t('sessionPending')}
-                  </Badge>
-                </span>
+                {isReady && handle && (
+                  <Link href={`/u/${encodeURIComponent(handle)}`} className="mf-hide-sm" style={{ textDecoration: 'none' }}>
+                    <Badge tone="success">
+                      <ShieldCheck size={12} />
+                      @{handle}
+                    </Badge>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -158,10 +199,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {item.label}
                       </Link>
                     ))}
-                    <Link href="/studio" className="mf-nav-link" onClick={() => setDrawerOpen(false)}>
-                      {t('navStudio')}
-                    </Link>
-                    {account ? (
+                    {stepMeta && (
+                      <div className="mf-step-pill" style={{ justifyContent: 'center', marginBottom: '0.25rem' }}>
+                        Step {stepMeta.stepNumber} of {stepMeta.totalSteps} · {stepMeta.label}
+                      </div>
+                    )}
+                    {account || oidcUser ? (
                       <button
                         type="button"
                         onClick={handleSignOut}
@@ -189,16 +232,28 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main-content" className="mf-main">{children}</main>
+      <Suspense fallback={null}>
+        <RouteGuardSync />
+      </Suspense>
+
+      <main id="main-content" className="mf-main">
+        {isCrossRouteRedirect ? (
+          <div className="mf-card" style={{ maxWidth: 460, margin: '2rem auto', textAlign: 'center' }}>
+            Redirecting to your current step…
+          </div>
+        ) : (
+          children
+        )}
+      </main>
 
       <footer className="mf-footer">
         <div className="mf-footer-inner">
-          <div>MAN-FUND Pilot · B01–B04 Local Foundation · Fictional data only</div>
+          <div>MAN-FUND Pilot · Local synthetic sandbox · Fictional data only</div>
           <div className="mf-footer-links">
-            <Link href="/studio">{t('navStudio')}</Link>
             <Link href="/help">{t('navHelp')}</Link>
             <Link href="/safety">{t('navSafety')}</Link>
-            <Link href="/settings/security">{t('navSecurity')}</Link>
+            {isReady && <Link href="/settings/security">{t('navSecurity')}</Link>}
+            <Link href="/studio">{t('navStudio')}</Link>
           </div>
         </div>
       </footer>

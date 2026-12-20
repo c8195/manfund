@@ -1,0 +1,56 @@
+{
+  "wave": "B05",
+  "checkedUtc": "2026-12-20T08:56:00Z",
+  "baseHead": "5fe0d5b",
+  "result": "PASS_LOCAL",
+  "cards": [
+    "MF-079",
+    "MF-080",
+    "MF-081",
+    "MF-082",
+    "MF-089",
+    "MF-090",
+    "MF-091",
+    "MF-120",
+    "MF-150",
+    "MF-156",
+    "MF-157",
+    "MF-158"
+  ],
+  "migrations": [
+    "db/migrations/0016_b05_opportunities.sql",
+    "db/migrations/0017_b05_assessments.sql",
+    "db/migrations/0018_b05_search.sql",
+    "db/migrations/0019_b05_review_and_profile_search.sql"
+  ],
+  "routes": [
+    "/",
+    "/projects",
+    "/opportunities",
+    "/opportunities/[id]",
+    "/search",
+    "/assessments",
+    "/admin/review",
+    "/api/v1/opportunities/*"
+  ],
+  "reuse": [
+    "postgres/postgres 19.0 (R60, FTS tsvector + GIN + forced RLS + SECURITY DEFINER b05_admin)",
+    "lovell/sharp 0.35.6 (R18, Apache-2.0, real per-evaluator SVG PNG watermark compositing)",
+    "statelyai/xstate 5.33.5 (R40, MIT, progressive authentication & onboarding state machine)",
+    "vercel/next.js 16.5.3 (R26, MIT, proxy.ts edge redirect guard)"
+  ],
+  "verification": {
+    "verifyB021": "PASS (lint, 3 builds incl. 23 Next.js routes & proxy.ts, strict typecheck, 160/160 unit incl. 3 XState tests, 13/13 PG 19.0 RLS, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 E2E, test:local, check-tracker)",
+    "dockerParity": "PASS (0001-0019 + RLS on postgres:19 19.0 Debian 19.0-2.pgdg13+1; zero SQL changes since)",
+    "studioPlaywrightAxe": "PASS (Studio PASS 1280 and Studio PASS 375 incl. clean logged-out /, 1-line header buttons, proxy.ts 307 redirects, Gates 1-5 bounce enforcement, resend email token recovery, immediate profile nav unlock, hard logout redirect, B03-B05 end-to-end, full axe-core incl. color-contrast)",
+    "securityScan": "PASS (0 findings, SBOM components=306 sha256=1b162576f5bf87987b31de8a225bc5bd9e26a6f6d679fb11bda973ce6ab9914c)",
+    "asvs": "PASS (11 controls)",
+    "audit": "PASS (0 vulnerabilities at audit-level=low)"
+  },
+  "notRun": [
+    "Full B06 Vault, applications review pipeline, interview plans, and offers",
+    "Hosted GitHub Actions CI",
+    "Live providers (ClamAV/FFmpeg/S3/R2/SMTP/DLT SMS/Google prod OAuth)",
+    "Separate clean Windows VM and physical phone hardware"
+  ]
+}
