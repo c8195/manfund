@@ -203,6 +203,16 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   assert.match(wm1.dataUrl, /^data:image\/png;base64,/);
 
   // Fail closed (503) if RLS is disabled
+  if(process.env.MANFUND_REVIEW_BROWSER==='1') {
+    for(const [account,handle] of [[a,'reviewowner'],[c,'reviewuser']]) {
+      await call('profile/handles/reserve',{handle},account.tok,201);
+      await call('profile/create',{stageName:handle},account.tok,201);
+    }
+    const ownReviewProject=await call('opportunities/projects',{title:'Reviewer own project',format:'short',region:'Hyderabad',primaryLanguage:'telugu'},c.tok,201);
+    await call('opportunities/admin/review',{action:'APPROVE_PROJECT',projectId:ownReviewProject.id,evidenceRef:'ev_synthetic_self'},c.tok,403);
+    const {checkB04Browser}=await import('./b04-browser.mjs');
+    await checkB04Browser(await app.getUrl(),a.tok,c.tok,{script:'tools/review-user-browser.py'});
+  }
   db.stop();
   db.sql('ALTER TABLE mf_opportunities.opportunity DISABLE ROW LEVEL SECURITY;');
   db.start();

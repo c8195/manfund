@@ -238,7 +238,7 @@ export default function PortfolioPage() {
           <label>Showreel URL<input className="mf-input" aria-label="Showreel URL" value={reelUrl} onChange={e=>setReelUrl(e.target.value)} placeholder="https://vimeo.com/…" /></label>
           <p className="mf-hint">YouTube and Vimeo references require a rights declaration and independent review. No video is uploaded.</p>
           <button type="button" className="mf-btn mf-btn-secondary" disabled={busy||!rightsDeclared||!reelUrl||!title.trim()} onClick={submitReel}>Submit reel for review</button>
-          <Link href="/admin/profile">Authorized profile administration</Link>
+          <Link href="/reviews/profile">Craft and reel reviews</Link>
           <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !rightsDeclared || !title.trim()} onClick={handleUpload}>
             {busy ? 'Uploading…' : selectedFile ? 'Upload to private quarantine' : 'Submit metadata item'}
           </button>

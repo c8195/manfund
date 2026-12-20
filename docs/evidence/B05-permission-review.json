@@ -1,0 +1,54 @@
+{
+  "ticket": "B05",
+  "utc": "2026-12-20T10:59:59.573109+00:00",
+  "baseRevision": "46e5964fe3f1720d44f5548551c1116d6284ad54",
+  "changedFiles": [
+    "apps/web/app/admin/profile/page.tsx",
+    "apps/web/app/admin/review/page.tsx",
+    "apps/web/app/portfolio/page.tsx",
+    "apps/web/app/projects/page.tsx",
+    "apps/web/lib/api.ts",
+    "apps/web/lib/onboarding-machine.test.mjs",
+    "apps/web/lib/onboarding-machine.ts",
+    "apps/web/proxy.ts",
+    "db/b04-browser.mjs",
+    "db/b05-opportunities.integration.mjs",
+    "package.json",
+    "tools/b04-admin-browser.py",
+    "tools/studio-check.py",
+    "apps/web/app/reviews/page.tsx",
+    "apps/web/app/reviews/profile/page.tsx",
+    "tools/review-user-browser.py",
+    "tools/test-review-flow.mjs",
+    "tools/test-reviews.ps1"
+  ],
+  "scope": "permission-based review UX; independent authority and MFA preserved",
+  "results": {
+    "unit": "164/164 PASS",
+    "integration": "13/13 PASS",
+    "lint": "PASS exit 0",
+    "typecheck": "PASS exit 0",
+    "studio": "PASS 1280, PASS 375 exit 0",
+    "review": "PASS exit 0: three application builds; unauthenticated 307 redirect; Permission-based reviewer browser PASS 1280 and PASS 375; PostgreSQL integration 1/1"
+  },
+  "notRun": [
+    "headed browser option",
+    "hosted CI user-deferred",
+    "live providers",
+    "completed separate clean Windows verification"
+  ],
+  "commands": [
+    {"command": "pnpm lint", "exitCode": 0},
+    {"command": "pnpm typecheck", "exitCode": 0},
+    {"command": "pnpm test", "exitCode": 0, "passed": 164},
+    {"command": "pnpm test:integration", "exitCode": 0, "passed": 13},
+    {"command": "node tools/local.mjs --studio-check", "exitCode": 0, "output": "Studio PASS 1280; Studio PASS 375"},
+    {"command": "pnpm test:reviews", "stage": "red before proxy matcher repair", "exitCode": 1, "output": "Unauthenticated review route returned 200"},
+    {"command": ".\\tools\\test-reviews.ps1", "stage": "green after repair", "exitCode": 0, "output": "Permission-based reviewer browser PASS 1280; PASS 375; tests 1 pass 1 fail 0"},
+    {"command": "node tools/check-tracker.mjs", "exitCode": 0},
+    {"command": "node tools/check-handoff.mjs", "exitCode": 0},
+    {"command": "git diff --check", "exitCode": 0}
+  ],
+  "dependencyChanges": false,
+  "migrationChanges": false
+}

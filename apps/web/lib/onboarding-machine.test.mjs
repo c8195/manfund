@@ -121,6 +121,7 @@ test('resolveRouteRedirect enforces every progressive gate and blocks skipping a
 });
 
 test('reserved handle advances to profile and cannot reopen handle reservation', () => {
+  assert.equal(resolveRouteRedirect('UNAUTHENTICATED','/reviews'),'/login?next=%2Freviews');
   assert.equal(resolveRouteRedirect('NEEDS_PROFILE','/onboarding'),'/profile/edit');
   assert.equal(resolveRouteRedirect('NEEDS_PROFILE','/onboarding','?step=handle'),'/profile/edit');
 });

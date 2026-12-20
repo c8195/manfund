@@ -1,3 +1,17 @@
+# B05 permission-based review workflow
+
+UTC 2026-12-20T10:59:59.573109+00:00. Active ticket B05. Base Git revision 46e5964fe3f1720d44f5548551c1116d6284ad54. Current change implemented in the working tree; final review rerun recorded in docs/evidence/B05-permission-review.json. No B06 started. Preserve five unrelated untracked reference files CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv and TEAM.txt.
+
+Changed files: apps/web/app/admin/profile/page.tsx, apps/web/app/admin/review/page.tsx, apps/web/app/portfolio/page.tsx, apps/web/app/projects/page.tsx, apps/web/lib/api.ts, apps/web/lib/onboarding-machine.test.mjs, apps/web/lib/onboarding-machine.ts, apps/web/proxy.ts, db/b04-browser.mjs, db/b05-opportunities.integration.mjs, package.json, tools/b04-admin-browser.py, tools/studio-check.py, apps/web/app/reviews/page.tsx, apps/web/app/reviews/profile/page.tsx, tools/review-user-browser.py, tools/test-review-flow.mjs, tools/test-reviews.ps1, FEATURE_TRACKER.csv, TESTS.csv, DEVELOPER_NOTES.md, DECISIONS.md, SESSION_HANDOFF.md and docs/evidence/B05-permission-review.json.
+
+Last successful recovery command .\tools\test-reviews.ps1 exited 0: three application builds passed, Permission-based reviewer browser PASS 1280 and PASS 375, PostgreSQL integration tests 1 pass 1 fail 0. The unauthenticated canonical review route now returns 307 to login. Earlier failure was HTTP 200 instead of 307, repaired in proxy matcher. Other observed regression results: node tools/local.mjs --studio-check exit 0, Studio PASS 1280 and Studio PASS 375; pnpm lint and pnpm typecheck exit 0; pnpm test 164/164; pnpm test:integration 13/13. Last documentation checks node tools/check-tracker.mjs, node tools/check-handoff.mjs and git diff --check exited 0.
+
+Next action: inspect checkpoint and test locally with .\tools\test-reviews.ps1 (optional -ShowBrowser). Review workspace is /reviews; craft/reel workspace is /reviews/profile. Legacy /admin URLs work. Ordinary permitted users with active MFA review others; current user is not implicitly granted access. Self-review stays prohibited. No global admin or Studio Vault required.
+
+Known blockers and NOT RUN: hosted CI deferred by user; live providers, completed separate Windows environment verification and headed browser mode NOT RUN. No new dependencies, migrations, generated clients or credentials. No current known functional failure after green review rerun. Rollback this slice only; existing schema and API remain compatible. No further ticket authorized.
+
+Historical handoff follows.
+
 # B05 onboarding recovery verified locally
 
 Implementation committed locally as 6e704b32dffd2f9d3cfebff214c676f7a5d0cff9. This receipt update changes metadata only. Five unrelated reference files remain untracked and preserved.

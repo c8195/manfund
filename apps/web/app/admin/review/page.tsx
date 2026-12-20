@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Field } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
+import { useAuth } from '../../../lib/auth-context';
 
 interface AdminProject {
   id: string; ownerId: string; title: string; format: string; region: string;
@@ -18,6 +19,7 @@ interface HeldTask {
 }
 
 export default function OpportunityAdminReviewPage() {
+  const {account}=useAuth();
   const [projects, setProjects] = useState<AdminProject[]>([]);
   const [heldTasks, setHeldTasks] = useState<HeldTask[]>([]);
   const [evidenceRefs, setEvidenceRefs] = useState<Record<string, string>>({});
@@ -31,11 +33,12 @@ export default function OpportunityAdminReviewPage() {
       body: { action: 'LIST' },
     });
     if (!res.ok) {
-      setAllowed(false);
-      setNotice({ tone: 'warning', text: 'Access denied (403). Requires an active timed "opportunities" reviewer grant and session-bound TOTP/MFA assertion. Self-approval is always blocked.' });
+      setAllowed(res.status===403 ? false : null);
+      setNotice({ tone: 'warning', text: res.status === 403 ? 'Your account does not currently have active project-review access with MFA. A user with that permission can review other users’ submissions.' : formatApiError(res.error,res.status) });
       return;
     }
     setAllowed(true);
+    setNotice(null);
     setProjects(res.data.projects ?? []);
     setHeldTasks(res.data.heldTasks ?? []);
   }, []);
@@ -45,11 +48,16 @@ export default function OpportunityAdminReviewPage() {
   }, [load]);
 
   async function actProject(projectId: string, action: 'APPROVE_PROJECT' | 'WITHDRAW_PROJECT' | 'REJECT_PROJECT') {
+    const evidenceRef=(evidenceRefs[projectId] ?? projects.find(p=>p.id===projectId)?.evidenceRef ?? '').trim();
+    if(action==='APPROVE_PROJECT' && !evidenceRef) {
+      setNotice({tone:'warning',text:'Enter the evidence reference you reviewed before approving.'});
+      return;
+    }
     setBusy(true);
     setNotice(null);
     const res = await apiFetch('opportunities/admin/review', {
       method: 'POST',
-      body: { action, projectId, evidenceRef: (evidenceRefs[projectId] ?? '').trim() || 'rev_evidence_ok' },
+      body: { action, projectId, evidenceRef },
     });
     setBusy(false);
     if (!res.ok) {
@@ -57,7 +65,7 @@ export default function OpportunityAdminReviewPage() {
       return;
     }
     await load();
-    setNotice({ tone: 'success', text: `Recorded ${action} in immutable admin_event log.` });
+    setNotice({ tone: 'success', text: 'Review decision saved.' });
   }
 
   async function actTask(taskId: string, action: 'RELEASE_TASK' | 'CLOSE_TASK') {
@@ -80,12 +88,13 @@ export default function OpportunityAdminReviewPage() {
     <div className="mf-stack">
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B05 · Trusted Reviewer Console (MF-079 / MF-089)</p>
+          <p className="mf-eyebrow">Review workspace</p>
           <h1 className="mf-h1">Project &amp; assessment review</h1>
-          <p className="mf-lead">Independent reviewers approve publisher identity + project evidence and resolve anti-free-labor holds. Zero default admins are provisioned.</p>
+          <p className="mf-lead">Users with project-review permission review publisher identity, project evidence and assessment holds. A global administrator role or Studio Vault is not required.</p>
         </div>
         <div className="mf-row">
-          <Link href="/admin/profile" className="mf-btn mf-btn-secondary mf-btn-sm">Taxonomy &amp; Reel Admin</Link>
+          <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={()=>void load()}>Refresh reviews</button>
+          <Link href="/reviews/profile" className="mf-btn mf-btn-secondary mf-btn-sm">Craft &amp; reel reviews</Link>
           <Link href="/projects" className="mf-btn mf-btn-ghost mf-btn-sm">Back to Projects</Link>
         </div>
       </div>
@@ -94,9 +103,9 @@ export default function OpportunityAdminReviewPage() {
 
       {allowed === false && (
         <div className="mf-card mf-stack">
-          <div className="mf-row"><ShieldAlert size={22} color="#a6540d" /><h2 className="mf-h2" style={{ margin: 0 }}>Reviewer grant &amp; MFA required</h2></div>
+          <div className="mf-row"><ShieldAlert size={22} color="#a6540d" /><h2 className="mf-h2" style={{ margin: 0 }}>Review permission required</h2></div>
           <p className="mf-muted" style={{ margin: 0 }}>
-            Ordinary creator sessions cannot verify their own projects (`publisher_verified` and `evidence_status` are column-locked in PostgreSQL). A trusted operator grants timed `opportunities` capability plus session-bound MFA in `mf_profile.admin_capability`.
+            Review access is a permission assigned to a user, separate from their creator profile. It must be active, with current MFA. You can create and submit projects without this permission. Project owners cannot approve their own verification, and no Vault is needed for this review.
           </p>
         </div>
       )}
@@ -110,6 +119,7 @@ export default function OpportunityAdminReviewPage() {
             </div>
             {projects.length === 0 ? <p className="mf-muted">No projects in queue.</p> : projects.map(p => (
               <div key={p.id} className="mf-card-subtle mf-stack-sm">
+                {p.ownerId===account?.accountId && <p className="mf-hint">Another reviewer must review your project.</p>}
                 <div className="mf-row-between">
                   <strong>{p.title} ({p.format})</strong>
                   <Badge tone={p.evidenceStatus === 'APPROVED' && p.publisherVerified ? 'success' : 'warning'}>{p.evidenceStatus}</Badge>
@@ -125,13 +135,13 @@ export default function OpportunityAdminReviewPage() {
                   />
                 </Field>
                 <div className="mf-row">
-                  <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy} onClick={() => actProject(p.id, 'APPROVE_PROJECT')}>
+                  <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || !account || p.ownerId===account.accountId} onClick={() => actProject(p.id, 'APPROVE_PROJECT')}>
                     <CheckCircle2 size={14} /> Approve Publisher &amp; Evidence
                   </button>
-                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => actProject(p.id, 'WITHDRAW_PROJECT')}>
+                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !account || p.ownerId===account.accountId} onClick={() => actProject(p.id, 'WITHDRAW_PROJECT')}>
                     Withdraw Evidence
                   </button>
-                  <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy} onClick={() => actProject(p.id, 'REJECT_PROJECT')}>
+                  <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !account || p.ownerId===account.accountId} onClick={() => actProject(p.id, 'REJECT_PROJECT')}>
                     <XCircle size={14} /> Reject
                   </button>
                 </div>

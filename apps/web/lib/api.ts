@@ -35,7 +35,7 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   FORBIDDEN: 'You do not have permission for this action.',
   FORBIDDEN_SECURITY_HISTORY: 'You can only view your own security history.',
   PROFILE_NOT_FOUND: 'No public profile matches that handle or account yet.',
-  PUBLISHER_VERIFICATION_REQUIRED: 'Publishing requires verified publisher authority + photo ID live match. An independent reviewer must approve your project in /admin/review.',
+  PUBLISHER_VERIFICATION_REQUIRED: 'Publishing requires verified publisher authority + photo ID live match. An independent reviewer must approve your project in /reviews.',
   PROJECT_EVIDENCE_REQUIRED: 'Project evidence must be APPROVED (and not withdrawn) before publishing.',
   VERSION_CONFLICT: 'This role call was updated in another tab. Refresh before applying changes.',
   INVALID_TRANSITION: 'That status transition is not allowed from the current lifecycle state.',

@@ -177,7 +177,7 @@ export default function ProjectsPage() {
               </div>
               {p.evidenceStatus !== 'APPROVED' && (
                 <div className="mf-hint">
-                  Awaiting independent reviewer approval before role calls can publish (<Link href="/admin/review">Reviewer Console</Link>).
+                  Awaiting independent reviewer approval before role calls can publish (<Link href="/reviews">Review workspace</Link>).
                 </div>
               )}
               {p.summary && <p style={{ margin: 0, fontSize: '0.9rem' }}>{p.summary}</p>}

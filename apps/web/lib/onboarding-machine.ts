@@ -184,6 +184,7 @@ const PROTECTED_WORKSPACE_PREFIXES = [
   '/assessments',
   '/portfolio',
   '/admin',
+  '/reviews',
 ];
 
 const ALL_AUTH_REQUIRED_PREFIXES = [

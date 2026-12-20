@@ -43,5 +43,6 @@ export const config = {
     '/search/:path*',
     '/settings/:path*',
     '/admin/:path*',
+    '/reviews/:path*',
   ],
 };

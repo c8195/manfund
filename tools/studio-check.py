@@ -238,10 +238,10 @@ with sync_playwright() as pw:
         check_a11y(page, f'/search ({width})')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /search ({width})'
 
-        # Ordinary user denied on /admin/review (403)
-        page.goto(base + '/admin/review', wait_until='networkidle')
-        expect(page.get_by_text('Reviewer grant & MFA required')).to_be_visible()
-        check_a11y(page, f'/admin/review ({width})')
+        # Ordinary user denied on /reviews (403)
+        page.goto(base + '/reviews', wait_until='networkidle')
+        expect(page.get_by_text('Review permission required')).to_be_visible()
+        check_a11y(page, f'/reviews ({width})')
 
         # Authenticated / shows Guided Workspace readiness progress bar
         page.goto(base + '/', wait_until='networkidle')

@@ -15,12 +15,12 @@ export default function ProfileAdministration() {
   const [aliases,setAliases]=useState('');
   const [translations,setTranslations]=useState<Record<string,string>>({});
   const [successor,setSuccessor]=useState('');
-  const [notice,setNotice]=useState('Checking administrative authority…');
+  const [notice,setNotice]=useState('Checking review permission…');
   const [busy,setBusy]=useState(false);
   async function load() {
     const [tax,review]=await Promise.all([apiFetch<{nodes:Node[];history:typeof history}>('profile/taxonomy/admin',{method:'POST',body:{action:'LIST'}}),apiFetch<{items:Reel[]}>('profile/portfolio/review',{method:'POST',body:{action:'LIST'}})]);
     setNodes(tax.ok ? tax.data.nodes : []);setHistory(tax.ok ? tax.data.history : []);setReels(review.ok ? review.data.items : []);
-    setNotice(tax.ok || review.ok ? 'Administrative access verified.' : 'An active administrative grant and current MFA are required.');
+    setNotice(tax.ok || review.ok ? 'Review access verified.' : 'Active review permission and current MFA are required.');
   }
   useEffect(()=>{ void load(); },[]);
   function choose(id:string) {const node=nodes.find(n=>n.id===id);setSelected(id);setLabel(node?.label ?? '');setDepartment(node?.department ?? '');setAliases(node?.aliases.join(', ') ?? '');setTranslations(node?.localized_labels ?? {});}
@@ -38,7 +38,7 @@ export default function ProfileAdministration() {
     try {const result=await apiFetch('profile/portfolio/review',{method:'POST',body:{id,action}});if(result.ok){await load();setNotice('Reel decision saved.');}else setNotice(formatApiError(result.error,result.status));}finally{setBusy(false);}
   }
   return <div className="mf-container mf-stack" style={{padding:'1rem 0',minWidth:0,maxWidth:'100%'}}>
-    <h1 className="mf-h1">Profile administration</h1><p role="status">{notice}</p><Link href="/portfolio">Back to portfolio</Link>
+    <h1 className="mf-h1">Craft and reel reviews</h1><p role="status">{notice}</p><Link href="/portfolio">Back to portfolio</Link>
     {nodes.length>0 && <section className="mf-card mf-stack"><h2 className="mf-h2">Craft taxonomy</h2>
       <label className="mf-field">Role<select style={{minWidth:0}} className="mf-select" aria-label="Taxonomy role" value={selected} onChange={e=>choose(e.target.value)}><option value="">Select a role</option>{nodes.map(n=><option key={n.id} value={n.id}>{n.label} ({n.id}){n.retired?' — retired':''}</option>)}</select></label>
       <label className="mf-field">Role label<input className="mf-input" aria-label="Role label" value={label} onChange={e=>setLabel(e.target.value)}/></label>
