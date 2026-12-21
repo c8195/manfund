@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../components/ui';
+import { VaultB07Workspace } from '../../components/vault-b07-workspace';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { resolveVaultStep } from '../../lib/workflow-machine';
 
@@ -278,6 +279,9 @@ function VaultContent() {
                           </div>
                         ))}
                       </div>
+                    )}
+                    {v.status === 'READY' && (
+                      <VaultB07Workspace vaultId={v.id} projectId={v.projectId} isOwner={v.isOwner} />
                     )}
                   </div>
                 ))}

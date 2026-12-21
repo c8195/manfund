@@ -57,6 +57,214 @@ erDiagram
     text derivative_sha256
     timestamptz created_at
   }
+  mf_engagements_deadline_decision {
+    uuid id PK
+    uuid engagement_id FK
+    text decision
+    timestamptz previous_deadline_utc
+    text new_deadline_local
+    text new_deadline_timezone
+    timestamptz new_deadline_utc
+    text reason
+    uuid decided_by FK
+    timestamptz created_at
+  }
+  mf_engagements_document_version {
+    uuid id PK
+    uuid document_id FK
+    uuid project_id FK
+    int4 version_number
+    text revision_label
+    text sha256_digest
+    int4 page_count
+    text mime_type
+    jsonb synthetic_pages
+    uuid created_by FK
+    timestamptz created_at
+  }
+  mf_engagements_engagement {
+    uuid id PK
+    uuid offer_acceptance_id FK, UK
+    uuid offer_id FK
+    uuid application_id FK
+    uuid opportunity_id FK
+    uuid project_id FK
+    uuid vault_id FK
+    uuid owner_id FK
+    uuid candidate_id FK
+    text department
+    text role_title
+    text state
+    int4 current_step
+    bool confidential_required
+    text confidential_capability
+    text deadline_local
+    text deadline_timezone
+    timestamptz deadline_utc
+    timestamptz owner_approved_step6_at
+    timestamptz owner_approved_ready_at
+    timestamptz member_ready_at
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_engagements_offer {
+    uuid id PK
+    uuid application_id FK
+    uuid opportunity_id FK
+    uuid project_id FK
+    uuid owner_id FK
+    uuid candidate_id FK
+    text department
+    text role_title
+    text advertised_pay_status
+    text advertised_currency
+    numeric advertised_min
+    numeric advertised_max
+    text advertised_pay_basis
+    text status
+    uuid active_version_id
+    int4 version
+    timestamptz issued_at
+    timestamptz accepted_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_engagements_offer_acceptance {
+    uuid id PK
+    uuid offer_id FK
+    uuid offer_version_id FK, UK
+    uuid candidate_id FK
+    text terms_hash
+    int4 accepted_offer_version
+    text idempotency_key
+    text auth_method
+    text signature_provider
+    timestamptz accepted_at
+  }
+  mf_engagements_offer_version {
+    uuid id PK
+    uuid offer_id FK
+    int4 version_number
+    text engagement_type
+    text negotiated_pay_status
+    text negotiated_currency
+    numeric negotiated_amount
+    text negotiated_pay_basis
+    text compensation_period
+    text duties_summary
+    text terms_text
+    text terms_hash
+    text local_deadline
+    text deadline_timezone
+    timestamptz deadline_utc
+    uuid created_by FK
+    timestamptz created_at
+  }
+  mf_engagements_onboarding_step_event {
+    uuid id PK
+    uuid engagement_id FK
+    int4 step
+    text outcome
+    uuid actor_id FK
+    text note
+    timestamptz created_at
+  }
+  mf_engagements_onboarding_step_receipt {
+    uuid id PK
+    uuid engagement_id FK
+    int4 step
+    text outcome
+    uuid actor_id FK
+    text evidence_digest
+    jsonb detail
+    timestamptz created_at
+  }
+  mf_engagements_preview_token {
+    bytea token_sha256 PK
+    uuid document_version_id FK
+    uuid project_id FK
+    uuid viewer_id FK
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_engagements_project_member_role {
+    uuid id PK
+    uuid engagement_id FK, UK
+    uuid project_id FK
+    uuid vault_id FK
+    uuid owner_id FK
+    uuid member_id FK
+    text department
+    text role_title
+    text access_tier
+    text contact_preference
+    text[] proposed_scopes
+    text[] active_scopes
+    text status
+    uuid authorized_by FK
+    timestamptz authorized_at
+    timestamptz revoked_at
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_engagements_project_task {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    uuid assignee_member_id FK
+    text department
+    text title
+    text description
+    bool is_first_responsibility
+    date due_date
+    text status
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_engagements_task_dependency {
+    uuid task_id PK, FK
+    uuid depends_on_task_id PK, FK
+    uuid project_id FK
+    timestamptz created_at
+  }
+  mf_engagements_vacancy_capacity {
+    uuid opportunity_id PK, FK
+    uuid owner_id FK
+    int4 total_headcount
+    int4 filled_count
+    int4 version
+    timestamptz updated_at
+  }
+  mf_engagements_vault_document {
+    uuid id PK
+    uuid vault_id FK
+    uuid project_id FK
+    uuid folder_id FK
+    uuid owner_id FK
+    text title
+    text doc_kind
+    uuid current_version_id
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_engagements_vault_folder {
+    uuid id PK
+    uuid vault_id FK
+    uuid project_id FK
+    uuid parent_folder_id FK
+    uuid owner_id FK
+    text name
+    text visibility
+    text department
+    bool requires_lockdown
+    int4 version
+    timestamptz created_at
+  }
   mf_fixture_sample {
     text label PK
   }
@@ -83,6 +291,16 @@ erDiagram
     timestamptz updated_at
     uuid evidence_id
     int4 opportunity_version
+  }
+  mf_hiring_application_plan {
+    uuid application_id PK, FK
+    int4 revision PK
+    int4 plan_version
+    jsonb rounds
+    timestamptz closing_at
+    uuid actor_id FK
+    text notice
+    timestamptz created_at
   }
   mf_hiring_inquiry_message {
     uuid id PK
@@ -152,6 +370,14 @@ erDiagram
     bool mandatory
     timestamptz updated_at
   }
+  mf_hiring_opening_plan {
+    uuid opportunity_id PK, FK
+    int4 version PK
+    uuid owner_id FK
+    jsonb rounds
+    timestamptz closing_at
+    timestamptz created_at
+  }
   mf_hiring_project_delegate {
     uuid id PK
     uuid project_id FK
@@ -161,6 +387,27 @@ erDiagram
     timestamptz starts_at
     timestamptz expires_at
     timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_hiring_qualification {
+    uuid id PK
+    uuid account_id FK
+    text kind
+    text craft_id FK
+    text title
+    text status
+    uuid issuer_id FK
+    text case_id FK
+    text source_ref
+    timestamptz valid_until
+    int4 version
+  }
+  mf_hiring_qualification_review {
+    uuid id PK
+    uuid qualification_id FK
+    uuid actor_id FK
+    text case_id FK
+    text action
     timestamptz created_at
   }
   mf_identity_account {
@@ -290,6 +537,7 @@ erDiagram
     text status
     timestamptz updated_at
     text qualifying_basis
+    int4 version
   }
   mf_opportunities_episode {
     uuid id PK
@@ -581,11 +829,65 @@ erDiagram
   mf_identity_account ||--o{ mf_assessments_room_invite : applicant_id
   mf_assessments_attempt ||--o{ mf_assessments_watermarked_sample : attempt_id
   mf_identity_account ||--o{ mf_assessments_watermarked_sample : owner_id
+  mf_engagements_engagement ||--o{ mf_engagements_deadline_decision : engagement_id
+  mf_identity_account ||--o{ mf_engagements_deadline_decision : decided_by
+  mf_engagements_vault_document ||--o{ mf_engagements_document_version : document_id
+  mf_opportunities_project ||--o{ mf_engagements_document_version : project_id
+  mf_identity_account ||--o{ mf_engagements_document_version : created_by
+  mf_engagements_offer_acceptance ||--o| mf_engagements_engagement : offer_acceptance_id
+  mf_engagements_offer ||--o{ mf_engagements_engagement : offer_id
+  mf_hiring_application ||--o{ mf_engagements_engagement : application_id
+  mf_opportunities_opportunity ||--o{ mf_engagements_engagement : opportunity_id
+  mf_opportunities_project ||--o{ mf_engagements_engagement : project_id
+  mf_vault_studio_vault ||--o{ mf_engagements_engagement : vault_id
+  mf_identity_account ||--o{ mf_engagements_engagement : owner_id
+  mf_identity_account ||--o{ mf_engagements_engagement : candidate_id
+  mf_hiring_application ||--o{ mf_engagements_offer : application_id
+  mf_opportunities_opportunity ||--o{ mf_engagements_offer : opportunity_id
+  mf_opportunities_project ||--o{ mf_engagements_offer : project_id
+  mf_identity_account ||--o{ mf_engagements_offer : owner_id
+  mf_identity_account ||--o{ mf_engagements_offer : candidate_id
+  mf_engagements_offer ||--o{ mf_engagements_offer_acceptance : offer_id
+  mf_engagements_offer_version ||--o| mf_engagements_offer_acceptance : offer_version_id
+  mf_identity_account ||--o{ mf_engagements_offer_acceptance : candidate_id
+  mf_engagements_offer ||--o{ mf_engagements_offer_version : offer_id
+  mf_identity_account ||--o{ mf_engagements_offer_version : created_by
+  mf_engagements_engagement ||--o{ mf_engagements_onboarding_step_event : engagement_id
+  mf_identity_account ||--o{ mf_engagements_onboarding_step_event : actor_id
+  mf_engagements_engagement ||--o{ mf_engagements_onboarding_step_receipt : engagement_id
+  mf_identity_account ||--o{ mf_engagements_onboarding_step_receipt : actor_id
+  mf_engagements_document_version ||--o{ mf_engagements_preview_token : document_version_id
+  mf_opportunities_project ||--o{ mf_engagements_preview_token : project_id
+  mf_identity_account ||--o{ mf_engagements_preview_token : viewer_id
+  mf_engagements_engagement ||--o| mf_engagements_project_member_role : engagement_id
+  mf_opportunities_project ||--o{ mf_engagements_project_member_role : project_id
+  mf_vault_studio_vault ||--o{ mf_engagements_project_member_role : vault_id
+  mf_identity_account ||--o{ mf_engagements_project_member_role : owner_id
+  mf_identity_account ||--o{ mf_engagements_project_member_role : member_id
+  mf_identity_account |o--o{ mf_engagements_project_member_role : authorized_by
+  mf_opportunities_project ||--o{ mf_engagements_project_task : project_id
+  mf_identity_account ||--o{ mf_engagements_project_task : owner_id
+  mf_identity_account |o--o{ mf_engagements_project_task : assignee_member_id
+  mf_engagements_project_task ||--o{ mf_engagements_task_dependency : task_id
+  mf_engagements_project_task ||--o{ mf_engagements_task_dependency : depends_on_task_id
+  mf_opportunities_project ||--o{ mf_engagements_task_dependency : project_id
+  mf_opportunities_opportunity ||--o| mf_engagements_vacancy_capacity : opportunity_id
+  mf_identity_account ||--o{ mf_engagements_vacancy_capacity : owner_id
+  mf_vault_studio_vault ||--o{ mf_engagements_vault_document : vault_id
+  mf_opportunities_project ||--o{ mf_engagements_vault_document : project_id
+  mf_engagements_vault_folder ||--o{ mf_engagements_vault_document : folder_id
+  mf_identity_account ||--o{ mf_engagements_vault_document : owner_id
+  mf_vault_studio_vault ||--o{ mf_engagements_vault_folder : vault_id
+  mf_opportunities_project ||--o{ mf_engagements_vault_folder : project_id
+  mf_engagements_vault_folder |o--o{ mf_engagements_vault_folder : parent_folder_id
+  mf_identity_account ||--o{ mf_engagements_vault_folder : owner_id
   mf_opportunities_opportunity ||--o{ mf_hiring_application : opportunity_id
   mf_opportunities_project ||--o{ mf_hiring_application : project_id
   mf_identity_account ||--o{ mf_hiring_application : owner_id
   mf_identity_account ||--o{ mf_hiring_application : applicant_id
   mf_identity_account |o--o{ mf_hiring_application : human_actor_id
+  mf_hiring_application ||--o{ mf_hiring_application_plan : application_id
+  mf_identity_account ||--o{ mf_hiring_application_plan : actor_id
   mf_hiring_application ||--o{ mf_hiring_inquiry_message : application_id
   mf_identity_account ||--o{ mf_hiring_inquiry_message : sender_id
   mf_identity_account ||--o{ mf_hiring_inquiry_message : owner_id
@@ -600,9 +902,18 @@ erDiagram
   mf_identity_account ||--o{ mf_hiring_interviewer_availability : account_id
   mf_identity_account ||--o{ mf_hiring_notification_inbox : recipient_id
   mf_identity_account ||--o{ mf_hiring_notification_preference : account_id
+  mf_opportunities_opportunity ||--o{ mf_hiring_opening_plan : opportunity_id
+  mf_identity_account ||--o{ mf_hiring_opening_plan : owner_id
   mf_opportunities_project ||--o{ mf_hiring_project_delegate : project_id
   mf_identity_account ||--o{ mf_hiring_project_delegate : owner_id
   mf_identity_account ||--o{ mf_hiring_project_delegate : delegate_id
+  mf_identity_account ||--o{ mf_hiring_qualification : account_id
+  mf_profile_taxonomy_node |o--o{ mf_hiring_qualification : craft_id
+  mf_identity_account |o--o{ mf_hiring_qualification : issuer_id
+  mf_identity_review_case |o--o{ mf_hiring_qualification : case_id
+  mf_hiring_qualification ||--o{ mf_hiring_qualification_review : qualification_id
+  mf_identity_account ||--o{ mf_hiring_qualification_review : actor_id
+  mf_identity_review_case ||--o{ mf_hiring_qualification_review : case_id
   mf_identity_account ||--o{ mf_identity_consent_event : account_id
   mf_identity_account ||--o{ mf_identity_draft : owner_id
   mf_identity_account ||--o{ mf_identity_email_challenge : account_id

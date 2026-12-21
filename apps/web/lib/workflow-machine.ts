@@ -153,3 +153,47 @@ export function resolveApplyWizardStep(
   if (requestedStep === 'consent' && hasDraft) return 'consent';
   return 'draft';
 }
+
+/**
+ * XState v5 step-gating guard for B07 8-step Studio Vault onboarding (MF-094).
+ * Prevents jumping to Step N+1 before Step N is persisted on the server.
+ */
+export const engagementStepMachine = setup({
+  types: {
+    context: {} as { currentStep: number; state: string },
+    events: {} as { type: 'REQUEST_STEP'; step: number },
+  },
+  guards: {
+    isStepAllowed: ({ context, event }) =>
+      context.state === 'PENDING_ONBOARDING' &&
+      event.step >= 1 &&
+      event.step <= 8 &&
+      event.step <= context.currentStep + 1,
+  },
+}).createMachine({
+  id: 'engagementStep',
+  initial: 'active',
+  context: { currentStep: 0, state: 'PENDING_ONBOARDING' },
+  states: {
+    active: {
+      on: {
+        REQUEST_STEP: { guard: 'isStepAllowed', target: 'active' },
+      },
+    },
+  },
+});
+
+export function resolveEngagementStep(
+  rawStep: string | null | undefined,
+  opts: { currentStep: number; state: string },
+): { step: number; redirectUrl: string | null } {
+  const maxUnlocked = Math.min(8, Math.max(1, opts.currentStep + 1));
+  if (opts.state !== 'PENDING_ONBOARDING') {
+    return { step: Math.max(1, Math.min(8, opts.currentStep || 1)), redirectUrl: null };
+  }
+  const parsed = rawStep ? Number(rawStep) : maxUnlocked;
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > maxUnlocked) {
+    return { step: maxUnlocked, redirectUrl: `?step=${maxUnlocked}` };
+  }
+  return { step: parsed, redirectUrl: null };
+}

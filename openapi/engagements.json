@@ -1,0 +1,35 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Engagements & Studio Vault Onboarding API (B07)",
+    "version": "1.0.0",
+    "description": "Offers, exact-hash legal acceptance, 8-step Studio Vault onboarding, deadline review, folders/revisions, watermarked live-revocation previews, crew roster, DAG task board, role-scoped dashboard, and audit trail."
+  },
+  "servers": [{ "url": "/api/v1/engagements" }],
+  "paths": {
+    "/capability-matrix": { "get": { "summary": "8-step metadata and DLP operation-by-device capability matrix (MF-148)" } },
+    "/vacancies/headcount": { "post": { "summary": "Set opportunity vacancy headcount (MF-092)" } },
+    "/offers": { "get": { "summary": "List offers for authenticated owner or candidate" } },
+    "/offers/detail": { "get": { "summary": "Get offer detail, advertised vs negotiated comparison, and revisions" } },
+    "/offers/draft": { "post": { "summary": "Draft or revise offer outside Studio Vault (MF-092)" } },
+    "/offers/issue": { "post": { "summary": "Issue offer after verified ID, ready Vault, and deadline checks (MF-092)" } },
+    "/offers/accept": { "post": { "summary": "Accept exact offer termsHash with If-Match and Idempotency-Key (MF-093 / MF-015)" } },
+    "/engagements": { "get": { "summary": "List onboarding engagements for authenticated owner or candidate" } },
+    "/engagements/detail": { "get": { "summary": "Get engagement detail, receipts, events, deadline decisions, and role grant" } },
+    "/engagements/steps": { "post": { "summary": "Advance onboarding steps 1-8 with deadline race check (MF-094)" } },
+    "/engagements/deadline": { "post": { "summary": "Owner deadline decision: EXTEND_DEADLINE, CLOSE_ONBOARDING, or ESCALATE" } },
+    "/members/authorize": { "post": { "summary": "Owner authorizes department role grant (MF-100)" } },
+    "/members/revoke": { "post": { "summary": "Owner revokes role grant and all active preview tokens (MF-129)" } },
+    "/docs": { "get": { "summary": "List accessible project folders and documents (MF-125)" } },
+    "/docs/folder": { "post": { "summary": "Create Vault folder with visibility and lockdown policy (MF-125)" } },
+    "/docs/create": { "post": { "summary": "Create Vault document with immutable version 1 (MF-125)" } },
+    "/docs/move": { "post": { "summary": "Move document between folders so live policy applies immediately (MF-125)" } },
+    "/docs/preview-token": { "post": { "summary": "Issue short-lived preview token for authorized viewer (MF-129)" } },
+    "/docs/preview-page": { "post": { "summary": "Serve viewer-specific watermarked PNG page rechecking live membership (MF-128 / MF-129)" } },
+    "/tasks": { "post": { "summary": "Create project task or Step 8 first responsibility (MF-136)" } },
+    "/tasks/dependency": { "post": { "summary": "Add same-project DAG-checked task dependency (MF-136)" } },
+    "/roster": { "get": { "summary": "Minimal crew roster scoped to owner or active member department (MF-137)" } },
+    "/dashboard": { "get": { "summary": "Role-scoped dashboard (MF-155)" } },
+    "/audit": { "get": { "summary": "Project-scoped hash-chained audit events (MF-133)" } }
+  }
+}

@@ -47,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         { href: '/search', label: t('navSearch'), active: pathname.startsWith('/search') },
         { href: '/projects', label: t('navProjects'), active: pathname.startsWith('/projects') || pathname.startsWith('/vault') },
         { href: '/opportunities', label: t('navOpportunities'), active: pathname.startsWith('/opportunities') || pathname.startsWith('/assessments') },
-        { href: '/applications', label: t('navApplications'), active: pathname.startsWith('/applications') },
+        { href: '/applications', label: t('navApplications'), active: pathname.startsWith('/applications') || pathname.startsWith('/offers') || pathname.startsWith('/engagements') },
         { href: '/portfolio', label: t('navPortfolio'), active: pathname.startsWith('/portfolio') || pathname.startsWith('/profile') || pathname.startsWith('/settings') },
       ]
     : [];
@@ -56,6 +56,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname.startsWith('/projects') ||
     pathname.startsWith('/opportunities') ||
     pathname.startsWith('/applications') ||
+    pathname.startsWith('/offers') ||
+    pathname.startsWith('/engagements') ||
     pathname.startsWith('/assessments') ||
     pathname.startsWith('/vault') ||
     pathname.startsWith('/reviews')
@@ -84,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             { href: '/projects', label: t('navProjects') },
             { href: '/opportunities', label: t('navOpportunities') },
             { href: '/applications', label: t('navApplications') },
+            { href: '/engagements', label: 'Offers & Onboarding' },
             { href: '/assessments', label: t('navAssessments') },
             { href: '/vault', label: t('navVault') },
             { href: '/reviews', label: 'Review workspace' },
@@ -301,7 +304,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="mf-subnav-sep" aria-hidden="true">›</span>
               <Link href="/applications" className="mf-subnav-link" aria-current={pathname.startsWith('/applications') ? 'page' : undefined}>4. Applications</Link>
               <span className="mf-subnav-sep" aria-hidden="true">›</span>
-              <Link href="/vault" className="mf-subnav-link" aria-current={pathname.startsWith('/vault') ? 'page' : undefined}>5. Vault</Link>
+              <Link href="/engagements" className="mf-subnav-link" aria-current={pathname.startsWith('/engagements') || pathname.startsWith('/offers') ? 'page' : undefined}>5. Offers</Link>
+              <span className="mf-subnav-sep" aria-hidden="true">›</span>
+              <Link href="/vault" className="mf-subnav-link" aria-current={pathname.startsWith('/vault') ? 'page' : undefined}>6. Vault</Link>
               <span style={{ flex: 1 }} />
               <Link href="/reviews" className="mf-subnav-link" aria-current={pathname.startsWith('/reviews') ? 'page' : undefined}>Reviewer queue</Link>
             </div>

@@ -47,7 +47,7 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
       '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening', '0021_provider_mfa_reviewer',
-      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion']) {
+      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion', '0031_b07_offers_onboarding', '0032_b07_vault_docs_board']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -129,6 +129,35 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       GRANT EXECUTE ON FUNCTION mf_vault.create_vault(bytea, uuid, boolean, boolean) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_vault.grant_temp_access(bytea, uuid, uuid, text, integer) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_vault.revoke_grant(bytea, uuid) TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_engagements TO mf_auth;
+      GRANT SELECT ON mf_engagements.vacancy_capacity, mf_engagements.offer, mf_engagements.offer_version,
+        mf_engagements.offer_acceptance, mf_engagements.engagement,
+        mf_engagements.onboarding_step_receipt, mf_engagements.onboarding_step_event,
+        mf_engagements.deadline_decision, mf_engagements.project_member_role,
+        mf_engagements.vault_folder, mf_engagements.vault_document, mf_engagements.document_version,
+        mf_engagements.project_task, mf_engagements.task_dependency TO mf_auth;
+      GRANT EXECUTE ON FUNCTION
+        mf_engagements.require_active_actor(bytea),
+        mf_engagements.set_vacancy_headcount(bytea, uuid, integer),
+        mf_engagements.upsert_offer_draft(bytea, uuid, uuid, integer, text, text, text, numeric, text, text, text, text, text, text, text, timestamptz),
+        mf_engagements.issue_offer(bytea, uuid, integer, text, text, timestamptz),
+        mf_engagements.accept_offer(bytea, uuid, integer, text, text, text, text),
+        mf_engagements.advance_onboarding_step(bytea, uuid, integer, text, integer, jsonb, text),
+        mf_engagements.decide_deadline(bytea, uuid, text, text, text, timestamptz, text, integer),
+        mf_engagements.can_access_document_version(uuid, uuid, boolean),
+        mf_engagements.authorize_member_role(bytea, uuid, text, text[]),
+        mf_engagements.revoke_member_role(bytea, uuid, text),
+        mf_engagements.create_folder(bytea, uuid, text, text, text, boolean, uuid),
+        mf_engagements.create_document_with_version(bytea, uuid, text, text, text, text, jsonb),
+        mf_engagements.move_document(bytea, uuid, uuid),
+        mf_engagements.issue_preview_token(bytea, uuid, bytea, integer, boolean),
+        mf_engagements.verify_preview_page(bytea, bytea, integer, boolean),
+        mf_engagements.create_task(bytea, uuid, uuid, text, text, text, boolean, date),
+        mf_engagements.add_task_dependency(bytea, uuid, uuid),
+        mf_engagements.get_roster(bytea, uuid),
+        mf_engagements.get_role_dashboard(bytea, uuid),
+        mf_engagements.list_project_audit(bytea, uuid)
+      TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
@@ -158,6 +187,8 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
     sql(read('migrations/0028_b06_delegation_outbox.sql'));
     sql(read('migrations/0029_draft_versions.sql'));
     sql(read('migrations/0030_phase123_completion.sql'));
+    sql(read('migrations/0031_b07_offers_onboarding.sql'));
+    sql(read('migrations/0032_b07_vault_docs_board.sql'));
     writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true,backup})+'\n');
   }
   if(reviewerAssignment) {

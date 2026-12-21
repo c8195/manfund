@@ -95,6 +95,8 @@ const m27 = readDb('migrations/0027_b06_hardening.sql');
 const m28 = readDb('migrations/0028_b06_delegation_outbox.sql');
 const m29 = readDb('migrations/0029_draft_versions.sql');
 const m30 = readDb('migrations/0030_phase123_completion.sql');
+const m31 = readDb('migrations/0031_b07_offers_onboarding.sql');
+const m32 = readDb('migrations/0032_b07_vault_docs_board.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -330,6 +332,36 @@ try {
     VALUES ('81000000-0000-4000-8000-000000000040','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','COORDINATOR',now()+interval '1 hour');`,
     { expectError: 'check constraint' });
 
+  // 9. B07 migrations 0031-0032 idempotent replay + RLS + DAG cycle check
+  for (const mig of [m31, m32]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 32 AND max(version) = 32 FROM mf_meta.schema_version;'), 't');
+  const b07Rls = psql(`SET ROLE mf_auth;
+    SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
+      'mf_engagements.vacancy_capacity','mf_engagements.offer','mf_engagements.offer_version',
+      'mf_engagements.offer_acceptance','mf_engagements.engagement',
+      'mf_engagements.onboarding_step_receipt','mf_engagements.onboarding_step_event',
+      'mf_engagements.deadline_decision','mf_engagements.project_member_role',
+      'mf_engagements.vault_folder','mf_engagements.vault_document',
+      'mf_engagements.document_version','mf_engagements.preview_token',
+      'mf_engagements.project_task','mf_engagements.task_dependency'
+    ]) AS name;`).split('\n').pop();
+  assert.equal(b07Rls, 't', 'Expected RLS active on all 15 B07 mf_engagements tables');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_engagements.offer;').split('\n').pop(), '0');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_engagements.engagement;').split('\n').pop(), '0');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_engagements.vault_document;').split('\n').pop(), '0');
+  // DAG cycle rejection trigger check (A -> B -> A must fail)
+  psql(`INSERT INTO mf_engagements.project_task(id,project_id,owner_id,department,title)
+    VALUES ('82000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','Camera','Task A'),
+           ('82000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','Camera','Task B');
+    INSERT INTO mf_engagements.task_dependency(task_id,depends_on_task_id,project_id)
+    VALUES ('82000000-0000-4000-8000-000000000001','82000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001');`);
+  psql(`INSERT INTO mf_engagements.task_dependency(task_id,depends_on_task_id,project_id)
+    VALUES ('82000000-0000-4000-8000-000000000002','82000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001');`,
+    { expectError: 'TASK_DEPENDENCY_CYCLE' });
+
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
@@ -358,7 +390,8 @@ try {
       'public_card_by_handle security-barrier view deployed for /u/[handle]',
       '0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)',
       'mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active',
-      '0021-0030 provider MFA + hiring/vault/plan/qualification and draft hardening idempotent replay (schema_version count=30, max=30)',
+      '0021-0032 provider MFA + hiring/vault/plan/qualification + B07 offers/onboarding/docs/board idempotent replay (schema_version count=32, max=32)',
+      'RLS active on all 15 B07 mf_engagements tables; DAG cycle trigger rejects circular task dependencies; unscoped mf_auth sees 0 offers/engagements/documents',
       'RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced',
     ],
   };

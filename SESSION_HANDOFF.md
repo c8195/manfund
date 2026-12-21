@@ -1,3 +1,16 @@
+# B07 implemented locally — REVIEW (checkpoint 481846e + uncommitted 0031–0032 B07 slice)
+
+## Current B07 checkpoint — 2026-12-21T17:45:00Z
+
+- Active ticket: `B07` (approved via `b07_implementation_plan.md`). Clean pre-B07 rollback checkpoint committed at **`481846e`** (`Checkpoint B06 recovery (0028-0030), phase123 completion, and Studio UI`).
+- Status: All `15/15` `B07` rows (`B07`, `MF-015`, `MF-092`, `MF-093`, `MF-094`, `MF-100`, `MF-125`, `MF-128`, `MF-129`, `MF-133`, `MF-136`, `MF-137`, `MF-147`, `MF-148`, `MF-155`) moved to **`REVIEW`** locally. Zero `B08`/`B09` started. Zero new dependencies. Zero AGPL/GPL code copied.
+- New migrations: `db/migrations/0031_b07_offers_onboarding.sql` & `db/migrations/0032_b07_vault_docs_board.sql` (schema `mf_engagements`, 15 tables with `ENABLE + FORCE ROW LEVEL SECURITY`, all `SECURITY DEFINER` RPCs pinned to `search_path = pg_catalog`, durable `DENY` audit returns instead of rolling back).
+- New module & API: `packages/engagements/*`, `openapi/engagements.json`, mounted at `/api/v1/engagements/` in `apps/api/src/bootstrap.ts` + allow-listed in `apps/web/app/api/proxy/[...path]/route.ts` forwarding `if-match`, `idempotency-key`, `x-safeexambrowser-requesthash`, `x-mf-lockdown-hash`.
+- New Studio UI routes (`33` Next.js routes): `/engagements`, `/engagements/[id]` (8-step wizard + deadline review), `/offers/[id]` (side-by-side range + exact `termsHash` acceptance), upgraded `/vault` (`VaultB07Workspace`: Dashboard/Tasks, Folders/Watermarked Previews, Roster, Hash-Chained Audit Log), `Draft / open offer` wired in `/applications`.
+- Verified commands (all PASS): `node tools/audit-schema.mjs` (`77 tables, 661 columns, 51 definers, 0 exceptions`), `node --test packages/engagements/engagements.test.mjs` (`5/5`), `node --test db/b07-engagements.integration.mjs` (`1/1`, `T08/T09/T10/T12`), `node --test db/b06-hiring-vault.integration.mjs` (`2/2`), `WRITE_EVIDENCE=1 node db/docker-parity.mjs` (`0001`–`0032` + 15 B07 RLS tables + DAG cycle trigger), `node tools/local.mjs --studio-check` (`Studio PASS 1280` & `375`), `pnpm lint`, `pnpm --filter @manfund/web typecheck`, `pnpm --filter @manfund/api build`, `pnpm --filter @manfund/web build` (`33` routes), `pnpm security:scan` (`0` findings, `312` SBOM), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=moderate` (`0` vulns).
+- Local DB / migration risk: `%LOCALAPPDATA%\MAN-FUND\local-db` untouched. Stop `studio.ps1` and run `.\tools\setup-local-reviewer.ps1 -UpgradeOnly` to back up and apply `0031`+`0032`.
+- Remaining gates (honestly held open): human review & commit of this `B07` slice over `481846e`, real SEB/lockdown client attestation, paid e-sign providers (interface port only), live R2/SMTP/SMS, hosted CI, and `B06` policy gates (`DEF-004`, `REC-10`, `REC-11`, `REC-13` provenance). Next wave after review: `B08` (release hardening, whistleblower, privacy export, DR, beta gate). Exact recovery check: `node --test packages/engagements/engagements.test.mjs db/b07-engagements.integration.mjs`.
+
 # B06 recovery checkpoint — BLOCKED (HOLD / NOT READY for beta or production; 0028 verified locally)
 
 ## Active continuation of phases 1 through 3

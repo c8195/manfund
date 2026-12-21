@@ -669,6 +669,45 @@ function ApplicationsContent() {
                           </div>
                         </form>
                       </Disclosure>
+                      {['SHORTLISTED', 'INTERVIEWING'].includes(selected.status) && (
+                        <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                          <div>
+                            <strong>Ready to issue an offer? (B07)</strong>
+                            <div className="mf-hint">Requires verified identity + READY Studio Vault. Draft terms stay outside Studio Vault.</div>
+                          </div>
+                          <div className="mf-row">
+                            <button
+                              type="button"
+                              className="mf-btn mf-btn-primary mf-btn-sm"
+                              disabled={busy}
+                              onClick={async () => {
+                                setBusy(true);
+                                const res = await apiFetch<{ offer: { id: string } }>('engagements/offers/draft', {
+                                  method: 'POST',
+                                  body: {
+                                    applicationId: selected.id,
+                                    engagementType: 'CONTRACT',
+                                    payStatus: 'UNPAID',
+                                    dutiesSummary: `Engagement for ${selected.opportunityTitle || 'role call'}`,
+                                    termsText: 'Standard synthetic MAN-FUND engagement agreement subject to 8-step Studio Vault onboarding.',
+                                  },
+                                });
+                                setBusy(false);
+                                if (res.ok && res.data.offer?.id) {
+                                  router.push(`/offers/${res.data.offer.id}`);
+                                } else if (res.error === 'OFFER_ALREADY_EXISTS') {
+                                  router.push('/engagements');
+                                } else {
+                                  setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+                                }
+                              }}
+                            >
+                              Draft / open offer
+                            </button>
+                            <Link href="/engagements" className="mf-btn mf-btn-secondary mf-btn-sm">Offers &amp; Onboarding</Link>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : selected.isDelegate ? (
                     <Alert tone="info">

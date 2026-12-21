@@ -87,6 +87,31 @@ const ALLOWED_PATHS = new Set([
   'hiring/vault/grant',
   'hiring/vault/revoke',
   'hiring/openapi.json',
+  'engagements/capability-matrix',
+  'engagements/vacancies/headcount',
+  'engagements/offers',
+  'engagements/offers/detail',
+  'engagements/offers/draft',
+  'engagements/offers/issue',
+  'engagements/offers/accept',
+  'engagements/engagements',
+  'engagements/engagements/detail',
+  'engagements/engagements/steps',
+  'engagements/engagements/deadline',
+  'engagements/members/authorize',
+  'engagements/members/revoke',
+  'engagements/docs',
+  'engagements/docs/folder',
+  'engagements/docs/create',
+  'engagements/docs/move',
+  'engagements/docs/preview-token',
+  'engagements/docs/preview-page',
+  'engagements/tasks',
+  'engagements/tasks/dependency',
+  'engagements/roster',
+  'engagements/dashboard',
+  'engagements/audit',
+  'engagements/openapi.json',
 ]);
 
 function isSameOriginPost(req: NextRequest): boolean {
@@ -150,6 +175,10 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
   const ct = req.headers.get('content-type');
   if (ct) headers['content-type'] = ct;
+  for (const fwd of ['if-match', 'idempotency-key', 'x-safeexambrowser-requesthash', 'x-mf-lockdown-hash']) {
+    const val = req.headers.get(fwd);
+    if (val) headers[fwd] = val;
+  }
 
   try {
     const payload = isPost ? await req.text() : undefined;
