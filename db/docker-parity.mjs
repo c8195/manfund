@@ -99,6 +99,7 @@ const m31 = readDb('migrations/0031_b07_offers_onboarding.sql');
 const m32 = readDb('migrations/0032_b07_vault_docs_board.sql');
 const m33 = readDb('migrations/0033_b08_privacy_safety_ratelimit.sql');
 const m34 = readDb('migrations/0034_b08_incidents_budgets_release.sql');
+const m35 = readDb('migrations/0035_b09_pilot_ops.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -384,6 +385,18 @@ try {
   psql('SET ROLE mf_auth; SELECT count(*) FROM mf_governance.whistleblower_report;', { expectError: 'permission denied' });
   assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_governance.transparency_policy;').split('\n').pop(), '4');
 
+  // 11. B09 migration 0035 idempotent replay + RLS check
+  psql(m35);
+  psql(m35);
+  assert.equal(psql('SELECT count(*) = 35 AND max(version) = 35 FROM mf_meta.schema_version;'), 't');
+  const b09Rls = psql(`SET ROLE mf_auth;
+    SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
+      'mf_pilot.pilot_cohort','mf_pilot.pilot_cohort_production',
+      'mf_pilot.pilot_adjudication_reversal','mf_pilot.pilot_score_snapshot',
+      'mf_pilot.pilot_recovery_check','mf_pilot.pilot_cost_entry'
+    ]) AS name;`).split('\n').pop();
+  assert.equal(b09Rls, 't', 'Expected RLS active on all 6 B09 mf_pilot tables');
+
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
@@ -415,6 +428,7 @@ try {
       '0021-0032 provider MFA + hiring/vault/plan/qualification + B07 offers/onboarding/docs/board idempotent replay (schema_version count=32, max=32)',
       'RLS active on all 15 B07 mf_engagements tables; DAG cycle trigger rejects circular task dependencies; unscoped mf_auth sees 0 offers/engagements/documents',
       '0033-0034 B08 governance/privacy/safety/incidents/budgets/release idempotent replay (schema_version count=34, max=34); RLS active on all 13 mf_governance tables; 4 transparency policies visible; 0 whistleblower reports visible unscoped',
+      '0035 B09 pilot ops idempotent replay (schema_version count=35, max=35); RLS active on all 6 mf_pilot tables',
       'RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced',
     ],
   };

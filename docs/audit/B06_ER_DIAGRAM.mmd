@@ -733,6 +733,66 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
   }
+  mf_pilot_pilot_adjudication_reversal {
+    uuid id PK
+    uuid cohort_id FK
+    uuid engagement_id FK
+    text reason
+    uuid decided_by FK
+    timestamptz created_at
+  }
+  mf_pilot_pilot_cohort {
+    uuid id PK
+    text name
+    text build_sha
+    int4 target_min_users
+    int4 target_max_users
+    int4 target_min_productions
+    int4 target_max_productions
+    timestamptz observation_start_utc
+    timestamptz observation_end_utc
+    timestamptz frozen_at
+    text status
+    uuid created_by FK
+    timestamptz created_at
+  }
+  mf_pilot_pilot_cohort_production {
+    uuid cohort_id PK, FK
+    uuid project_id PK, FK
+    bool is_synthetic
+    uuid enrolled_by FK
+    timestamptz enrolled_at
+  }
+  mf_pilot_pilot_cost_entry {
+    uuid id PK
+    text service_name
+    text tier
+    numeric monthly_cost_inr
+    text free_limit_note
+    date expiry_date
+    uuid recorded_by FK
+    timestamptz recorded_at
+  }
+  mf_pilot_pilot_recovery_check {
+    uuid id PK
+    int4 measured_rto_ms
+    bool tombstones_verified
+    uuid verified_by FK
+    text notes
+    timestamptz checked_at
+  }
+  mf_pilot_pilot_score_snapshot {
+    uuid id PK
+    uuid cohort_id FK
+    int4 version_number
+    int4 numerator
+    int4 denominator
+    numeric ratio_pct
+    bool passed_60pct
+    int4 excluded_synthetic_count
+    int4 excluded_reversal_count
+    timestamptz computed_at
+  }
   mf_platform_audit_event {
     int8 seq PK
     uuid id UK
@@ -1093,6 +1153,16 @@ erDiagram
   mf_opportunities_opportunity ||--o{ mf_opportunities_opportunity_version : opportunity_id
   mf_identity_account ||--o{ mf_opportunities_opportunity_version : owner_id
   mf_identity_account ||--o{ mf_opportunities_project : owner_id
+  mf_pilot_pilot_cohort ||--o{ mf_pilot_pilot_adjudication_reversal : cohort_id
+  mf_engagements_engagement ||--o{ mf_pilot_pilot_adjudication_reversal : engagement_id
+  mf_identity_account ||--o{ mf_pilot_pilot_adjudication_reversal : decided_by
+  mf_identity_account ||--o{ mf_pilot_pilot_cohort : created_by
+  mf_pilot_pilot_cohort ||--o{ mf_pilot_pilot_cohort_production : cohort_id
+  mf_opportunities_project ||--o{ mf_pilot_pilot_cohort_production : project_id
+  mf_identity_account ||--o{ mf_pilot_pilot_cohort_production : enrolled_by
+  mf_identity_account ||--o{ mf_pilot_pilot_cost_entry : recorded_by
+  mf_identity_account ||--o{ mf_pilot_pilot_recovery_check : verified_by
+  mf_pilot_pilot_cohort ||--o{ mf_pilot_pilot_score_snapshot : cohort_id
   mf_platform_audit_event |o--o{ mf_platform_audit_event : corrects_event_id
   mf_platform_outbox_event ||--o{ mf_platform_event_delivery : event_id
   mf_identity_account ||--o{ mf_profile_account_skill : account_id

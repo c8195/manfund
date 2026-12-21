@@ -325,6 +325,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link href="/safety" className="mf-subnav-link" aria-current={pathname.startsWith('/safety') ? 'page' : undefined}>{t('navSafety')}</Link>
               <Link href="/transparency" className="mf-subnav-link" aria-current={pathname.startsWith('/transparency') ? 'page' : undefined}>Transparency</Link>
               <Link href="/admin/governance" className="mf-subnav-link" aria-current={pathname.startsWith('/admin/governance') ? 'page' : undefined}>Governance</Link>
+              <Link href="/admin/pilot" className="mf-subnav-link" aria-current={pathname.startsWith('/admin/pilot') ? 'page' : undefined}>Pilot</Link>
             </div>
           </nav>
         )}

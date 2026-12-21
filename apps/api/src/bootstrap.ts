@@ -43,6 +43,7 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const { createHiringHttpHandler } = await import('../../../packages/hiring/hiring-http.mjs');
   const { createEngagementsHttpHandler } = await import('../../../packages/engagements/engagements-http.mjs');
   const { createGovernanceHttpHandler } = await import('../../../packages/governance/governance-http.mjs');
+  const { createPilotHttpHandler } = await import('../../../packages/pilot/pilot-http.mjs');
   const health = healthHandler(pool ? postgresReadiness(pool) : undefined);
   const authHandler = createAuthHttpHandler({ authPool: authPool ?? null });
   const profileHandler = createProfileHttpHandler({ authPool: authPool ?? null });
@@ -50,6 +51,7 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const hiringHandler = createHiringHttpHandler({ authPool: authPool ?? null });
   const engagementsHandler = createEngagementsHttpHandler({ authPool: authPool ?? null });
   const governanceHandler = createGovernanceHttpHandler({ authPool: authPool ?? null });
+  const pilotHandler = createPilotHttpHandler({ authPool: authPool ?? null });
   let closed = false;
   const idleError = () => { /* Readiness handles the next connection attempt. */ };
   pool?.on?.('error', idleError);
@@ -98,6 +100,10 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
     }
     if (req.url?.startsWith('/api/v1/governance/')) {
       runSafe(() => governanceHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/pilot/')) {
+      runSafe(() => pilotHandler(req, res));
       return;
     }
     next();

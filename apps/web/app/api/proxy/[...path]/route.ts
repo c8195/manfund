@@ -130,6 +130,16 @@ const ALLOWED_PATHS = new Set([
   'governance/release/approve',
   'governance/release/revoke',
   'governance/openapi.json',
+  'pilot/kill-switch',
+  'pilot/overview',
+  'pilot/cohorts',
+  'pilot/cohorts/enroll',
+  'pilot/cohorts/freeze',
+  'pilot/cohorts/reversal',
+  'pilot/cohorts/score',
+  'pilot/recovery-checks',
+  'pilot/costs',
+  'pilot/openapi.json',
 ]);
 
 function isSameOriginPost(req: NextRequest): boolean {

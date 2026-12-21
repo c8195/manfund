@@ -1,6 +1,6 @@
 {
   "check": "B02-B06 Docker postgres:19 container parity with RLS (R23/R60)",
-  "checkedUtc": "2026-12-21T18:10:49.447Z",
+  "checkedUtc": "2026-12-21T18:25:48.583Z",
   "result": "PASS",
   "image": "postgres:19",
   "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",
@@ -29,6 +29,7 @@
     "0021-0032 provider MFA + hiring/vault/plan/qualification + B07 offers/onboarding/docs/board idempotent replay (schema_version count=32, max=32)",
     "RLS active on all 15 B07 mf_engagements tables; DAG cycle trigger rejects circular task dependencies; unscoped mf_auth sees 0 offers/engagements/documents",
     "0033-0034 B08 governance/privacy/safety/incidents/budgets/release idempotent replay (schema_version count=34, max=34); RLS active on all 13 mf_governance tables; 4 transparency policies visible; 0 whistleblower reports visible unscoped",
+    "0035 B09 pilot ops idempotent replay (schema_version count=35, max=35); RLS active on all 6 mf_pilot tables",
     "RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced"
   ]
 }

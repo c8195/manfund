@@ -121,6 +121,9 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   PRIVILEGED_SESSION_REQUIRED: 'Open this control from a privileged web session with fresh MFA.',
   BETA_GATE_CLOSED: 'Beta enrollment is closed until required human approvals match the exact build SHA.',
   GOVERNANCE_UNAVAILABLE: 'Governance service is temporarily unavailable. Retry in a moment.',
+  COHORT_CLOSED: 'This pilot cohort is closed or stopped.',
+  SYNTHETIC_EXCLUDED_FROM_LIVE_PILOT: 'Synthetic productions cannot be enrolled in an active live pilot cohort.',
+  PILOT_UNAVAILABLE: 'Pilot operations service is temporarily unavailable.',
 };
 
 export function formatApiError(code?: string, status?: number): string {

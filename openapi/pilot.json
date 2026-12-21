@@ -1,0 +1,20 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Controlled Pilot Operations & T14 Counting API (B09)",
+    "version": "1.0.0",
+    "description": "Pilot cohort freeze, T14 distinct-production 60% success counter, auto-stop kill-switch, recovery drill receipts, and ₹0-target cost ledger. Live enrollment stays blocked until kill-switch checks pass."
+  },
+  "servers": [{ "url": "/api/v1/pilot" }],
+  "paths": {
+    "/kill-switch": { "get": { "summary": "Evaluate auto-stop kill-switch (leakage, proof, recovery, budget)" } },
+    "/overview": { "get": { "summary": "Read pilot cohorts, T14 snapshots, cost ledger, and recovery receipts" } },
+    "/cohorts": { "post": { "summary": "Create a pilot cohort with observation window" } },
+    "/cohorts/enroll": { "post": { "summary": "Enroll a production into a cohort (rejects synthetic in ACTIVE cohorts)" } },
+    "/cohorts/freeze": { "post": { "summary": "Freeze participating production list before measurement" } },
+    "/cohorts/reversal": { "post": { "summary": "Record append-only adjudication reversal without deleting unsuccessful teams" } },
+    "/cohorts/score": { "post": { "summary": "Compute versioned T14 distinct-production 60% KPI snapshot" } },
+    "/recovery-checks": { "post": { "summary": "Record verified backup/restore drill receipt" } },
+    "/costs": { "post": { "summary": "Record actual monthly cost entry vs ₹0 target" } }
+  }
+}
