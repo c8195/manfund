@@ -113,6 +113,14 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   CROSS_PROJECT_TASK_DEPENDENCY: 'Task dependencies must stay within the same project.',
   ASSIGNEE_NOT_IN_PROJECT: 'Tasks can only be assigned to the owner or an active member of this project.',
   ENGAGEMENTS_UNAVAILABLE: 'Engagements service is temporarily unavailable. Retry in a moment.',
+  RATE_LIMITED: 'Too many attempts. Wait briefly before retrying.',
+  INVALID_RECEIPT_CODE: 'Enter the 16-digit confidential receipt code (digits only or XXXX-XXXX-XXXX-XXXX).',
+  INVALID_SUMMARY: 'Describe the concern with at least 10 characters.',
+  APPEAL_WINDOW_EXPIRED: 'The 7-day appeal hold window has expired.',
+  SPOOFED_WEB_HEADER_DENIED: 'Privileged web session and fresh MFA are required. Client headers cannot bypass authorization.',
+  PRIVILEGED_SESSION_REQUIRED: 'Open this control from a privileged web session with fresh MFA.',
+  BETA_GATE_CLOSED: 'Beta enrollment is closed until required human approvals match the exact build SHA.',
+  GOVERNANCE_UNAVAILABLE: 'Governance service is temporarily unavailable. Retry in a moment.',
 };
 
 export function formatApiError(code?: string, status?: number): string {

@@ -112,6 +112,24 @@ const ALLOWED_PATHS = new Set([
   'engagements/dashboard',
   'engagements/audit',
   'engagements/openapi.json',
+  'governance/transparency',
+  'governance/rate-limit/check',
+  'governance/privacy/requests',
+  'governance/privacy/export/complete',
+  'governance/privacy/retention',
+  'governance/whistleblower/report',
+  'governance/whistleblower/lookup',
+  'governance/whistleblower/queue',
+  'governance/moderation/hide',
+  'governance/moderation/appeal',
+  'governance/moderation/appeal/decide',
+  'governance/incidents/leak',
+  'governance/budget',
+  'governance/release/check',
+  'governance/release/gate',
+  'governance/release/approve',
+  'governance/release/revoke',
+  'governance/openapi.json',
 ]);
 
 function isSameOriginPost(req: NextRequest): boolean {
@@ -175,7 +193,7 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
   const ct = req.headers.get('content-type');
   if (ct) headers['content-type'] = ct;
-  for (const fwd of ['if-match', 'idempotency-key', 'x-safeexambrowser-requesthash', 'x-mf-lockdown-hash']) {
+  for (const fwd of ['if-match', 'idempotency-key', 'x-safeexambrowser-requesthash', 'x-mf-lockdown-hash', 'x-client', 'x-mf-client-surface', 'x-mf-privileged-session']) {
     const val = req.headers.get(fwd);
     if (val) headers[fwd] = val;
   }

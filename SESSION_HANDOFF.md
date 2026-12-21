@@ -1,3 +1,17 @@
+# B08 implemented locally — REVIEW (checkpoint d4aa0d3 + uncommitted 0033–0034 B08 slice; beta gate CLOSED)
+
+## Current B08 checkpoint — 2026-12-21T18:11:00Z
+
+- Active ticket: `B08` (approved via `b08_implementation_plan.md`). Clean pre-B08 rollback checkpoint committed at **`d4aa0d3`** (`B07` `0031`–`0032`).
+- Status: All `15/15` `B08` rows (`B08`, `MF-013`, `016`, `055`, `056`, `123`, `149`, `151`, `172`, `174`, `176`, `178`, `181`, `182`, `183`) moved to **`REVIEW`** locally. **Beta enrollment defaults `CLOSED` (`MF-182`). `B09` remains `BLOCKED`.** Zero new dependencies. Zero AGPL/GPL code copied.
+- New migrations: `db/migrations/0033_b08_privacy_safety_ratelimit.sql` & `db/migrations/0034_b08_incidents_budgets_release.sql` (schema `mf_governance`, 13 RLS-enforced tables; total `90 tables, 771 columns, 70 definers, 0 exceptions`).
+- New module & API: `packages/governance/*`, `openapi/governance.json`, mounted at `/api/v1/governance/` in `apps/api/src/bootstrap.ts` + allow-listed in `apps/web/app/api/proxy/[...path]/route.ts`.
+- New Studio UI routes (`35` Next.js routes): `/transparency` (public policy v1.0 + confidential report + 16-digit receipt lookup), `/admin/governance` (web-only privileged surface, beta gate, budget watermark, conflict-filtered queue, leak incidents), `<PrivacyRightsCard />` in `/settings/security`, and whistleblower route link in `/safety`.
+- Evidence & docs: [B08_RELEASE_READINESS.md](docs/audit/B08_RELEASE_READINESS.md), `docs/evidence/B08-load-benchmark.json`, `docs/evidence/B02-docker-parity.json`.
+- Verified commands (all PASS): `node tools/audit-schema.mjs` (`90 tables, 771 columns, 70 definers, 0 exceptions`), `node --test packages/governance/governance.test.mjs` (`4/4`), `node --test db/b08-governance.integration.mjs db/backup-restore.integration.mjs` (`2/2`, `RTO=2099ms`), `node --test db/b07-engagements.integration.mjs db/b06-hiring-vault.integration.mjs` (`3/3`), `node tools/load-test-b08.mjs` (`0 errors`, `warm10 p95=7.13ms`, `warm30 p95=21.22ms`), `WRITE_EVIDENCE=1 node db/docker-parity.mjs` (`0001`–`0034`), `node tools/local.mjs --studio-check` (`Studio PASS 1280` & `375`), `pnpm lint`, `pnpm --filter @manfund/web typecheck`, `pnpm --filter @manfund/api build`, `pnpm --filter @manfund/web build` (`35` routes), `pnpm security:scan` (`0` findings, `312` SBOM), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=moderate` (`0` vulns).
+- Local DB / migration risk: `%LOCALAPPDATA%\MAN-FUND\local-db` untouched. Stop `studio.ps1` and run `.\tools\setup-local-reviewer.ps1 -UpgradeOnly` to back up and apply `0031`–`0034`.
+- Remaining gates before `B09` pilot: human review/commit of `B08` over `d4aa0d3`, `DEF-004`/`REC-10`/`REC-11`/`REC-13`, live Cloudflare/R2/SMTP/DLT SMS, legal/privacy sign-off, clean staging VM, hosted CI, and 2 distinct named `MF-182` release approvals matching the exact build SHA. Exact recovery check: `node --test packages/governance/governance.test.mjs db/b08-governance.integration.mjs`.
+
 # B07 implemented locally — REVIEW (checkpoint 481846e + uncommitted 0031–0032 B07 slice)
 
 ## Current B07 checkpoint — 2026-12-21T17:45:00Z

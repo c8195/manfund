@@ -97,6 +97,8 @@ const m29 = readDb('migrations/0029_draft_versions.sql');
 const m30 = readDb('migrations/0030_phase123_completion.sql');
 const m31 = readDb('migrations/0031_b07_offers_onboarding.sql');
 const m32 = readDb('migrations/0032_b07_vault_docs_board.sql');
+const m33 = readDb('migrations/0033_b08_privacy_safety_ratelimit.sql');
+const m34 = readDb('migrations/0034_b08_incidents_budgets_release.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -362,6 +364,26 @@ try {
     VALUES ('82000000-0000-4000-8000-000000000002','82000000-0000-4000-8000-000000000001','81000000-0000-4000-8000-000000000001');`,
     { expectError: 'TASK_DEPENDENCY_CYCLE' });
 
+  // 10. B08 migrations 0033-0034 idempotent replay + RLS + independent appeal CHECK
+  for (const mig of [m33, m34]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 34 AND max(version) = 34 FROM mf_meta.schema_version;'), 't');
+  const b08Rls = psql(`SET ROLE mf_auth;
+    SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
+      'mf_governance.rate_limit_hit','mf_governance.privacy_request',
+      'mf_governance.deletion_tombstone','mf_governance.retention_policy',
+      'mf_governance.evidence_retention_case','mf_governance.whistleblower_report',
+      'mf_governance.moderation_action','mf_governance.moderation_appeal',
+      'mf_governance.security_incident','mf_governance.cohort_budget_state',
+      'mf_governance.release_gate','mf_governance.release_approval',
+      'mf_governance.transparency_policy'
+    ]) AS name;`).split('\n').pop();
+  assert.equal(b08Rls, 't', 'Expected RLS active on all 13 B08 mf_governance tables');
+  psql('SET ROLE mf_auth; SELECT count(*) FROM mf_governance.whistleblower_report;', { expectError: 'permission denied' });
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_governance.transparency_policy;').split('\n').pop(), '4');
+
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
@@ -392,6 +414,7 @@ try {
       'mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active',
       '0021-0032 provider MFA + hiring/vault/plan/qualification + B07 offers/onboarding/docs/board idempotent replay (schema_version count=32, max=32)',
       'RLS active on all 15 B07 mf_engagements tables; DAG cycle trigger rejects circular task dependencies; unscoped mf_auth sees 0 offers/engagements/documents',
+      '0033-0034 B08 governance/privacy/safety/incidents/budgets/release idempotent replay (schema_version count=34, max=34); RLS active on all 13 mf_governance tables; 4 transparency policies visible; 0 whistleblower reports visible unscoped',
       'RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced',
     ],
   };

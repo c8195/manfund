@@ -323,6 +323,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span style={{ flex: 1 }} />
               <Link href="/help" className="mf-subnav-link" aria-current={pathname.startsWith('/help') ? 'page' : undefined}>{t('navHelp')}</Link>
               <Link href="/safety" className="mf-subnav-link" aria-current={pathname.startsWith('/safety') ? 'page' : undefined}>{t('navSafety')}</Link>
+              <Link href="/transparency" className="mf-subnav-link" aria-current={pathname.startsWith('/transparency') ? 'page' : undefined}>Transparency</Link>
+              <Link href="/admin/governance" className="mf-subnav-link" aria-current={pathname.startsWith('/admin/governance') ? 'page' : undefined}>Governance</Link>
             </div>
           </nav>
         )}
@@ -348,6 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="mf-footer-links">
               <Link href="/help">{t('navHelp')}</Link>
               <Link href="/safety">{t('navSafety')}</Link>
+              <Link href="/transparency">Transparency</Link>
               {isReady && <Link href="/settings/notifications">{t('navAlerts')}</Link>}
               {isReady && <Link href="/settings/security">{t('navSecurity')}</Link>}
               <Link href="/studio">{t('navStudio')}</Link>

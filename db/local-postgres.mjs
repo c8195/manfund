@@ -47,7 +47,7 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
       '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening', '0021_provider_mfa_reviewer',
-      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion', '0031_b07_offers_onboarding', '0032_b07_vault_docs_board']) {
+      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion', '0031_b07_offers_onboarding', '0032_b07_vault_docs_board', '0033_b08_privacy_safety_ratelimit', '0034_b08_incidents_budgets_release']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -158,6 +158,29 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
         mf_engagements.get_role_dashboard(bytea, uuid),
         mf_engagements.list_project_audit(bytea, uuid)
       TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_governance TO mf_auth;
+      GRANT SELECT ON mf_governance.privacy_request, mf_governance.retention_policy,
+        mf_governance.evidence_retention_case, mf_governance.moderation_appeal,
+        mf_governance.transparency_policy, mf_governance.cohort_budget_state TO mf_auth;
+      GRANT EXECUTE ON FUNCTION
+        mf_governance.check_rate_limit(text, text, integer, integer),
+        mf_governance.create_privacy_request(bytea, text, text),
+        mf_governance.complete_privacy_export(bytea, uuid),
+        mf_governance.manage_retention_case(bytea, uuid, text),
+        mf_governance.file_whistleblower_report(text, uuid, uuid, uuid, text, text),
+        mf_governance.lookup_whistleblower_receipt(text),
+        mf_governance.list_whistleblower_queue(bytea),
+        mf_governance.create_moderation_action(bytea, text, uuid, integer, text, text),
+        mf_governance.file_moderation_appeal(bytea, uuid, text),
+        mf_governance.decide_moderation_appeal(bytea, uuid, text, text),
+        mf_governance.open_leak_incident(bytea, text, text, text, uuid, text),
+        mf_governance.update_cohort_budget(bytea, integer, integer, bigint, integer, numeric),
+        mf_governance.configure_release_gate(bytea, text, boolean, text, text),
+        mf_governance.approve_release(bytea, text, text),
+        mf_governance.revoke_release_approval(bytea, text, uuid),
+        mf_governance.check_beta_gate(text),
+        mf_governance.log_privileged_deny(text, text)
+      TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
@@ -189,6 +212,8 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
     sql(read('migrations/0030_phase123_completion.sql'));
     sql(read('migrations/0031_b07_offers_onboarding.sql'));
     sql(read('migrations/0032_b07_vault_docs_board.sql'));
+    sql(read('migrations/0033_b08_privacy_safety_ratelimit.sql'));
+    sql(read('migrations/0034_b08_incidents_budgets_release.sql'));
     writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true,backup})+'\n');
   }
   if(reviewerAssignment) {

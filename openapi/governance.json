@@ -1,0 +1,28 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Governance, Privacy, Safety & Release Gate API (B08)",
+    "version": "1.0.0",
+    "description": "Privacy export/withdrawal/deletion tombstones, rolling-window rate limits, independent whistleblower queue, moderation appeals, web-only privileged controls, leak/incident triage, cohort budgets, beta release gate, and public transparency policy."
+  },
+  "servers": [{ "url": "/api/v1/governance" }],
+  "paths": {
+    "/transparency": { "get": { "summary": "Public versioned transparency policies (MF-183)" } },
+    "/rate-limit/check": { "post": { "summary": "Rolling-window API rate limit check returning 429 + Retry-After (MF-016)" } },
+    "/privacy/requests": { "get": { "summary": "List own privacy requests & retention matrix" }, "post": { "summary": "Queue export, withdraw sharing, or request deletion (MF-013)" } },
+    "/privacy/export/complete": { "post": { "summary": "Regenerate queued export against current sharing rights (MF-013)" } },
+    "/privacy/retention": { "post": { "summary": "7-day appeal hold or purge resolution (MF-176)" } },
+    "/whistleblower/report": { "post": { "summary": "File independent confidential report with 16-digit receipt (MF-055/151/183)" } },
+    "/whistleblower/lookup": { "post": { "summary": "Anonymous receipt status check (MF-055)" } },
+    "/whistleblower/queue": { "get": { "summary": "Conflict-filtered privileged whistleblower queue (MF-055/151)" } },
+    "/moderation/hide": { "post": { "summary": "Privileged temporary hide with reason and classifier separation (MF-056)" } },
+    "/moderation/appeal": { "post": { "summary": "User appeal against moderation decision (MF-056)" } },
+    "/moderation/appeal/decide": { "post": { "summary": "Independent appeal decision restoring authorized revision only (MF-056)" } },
+    "/incidents/leak": { "post": { "summary": "Open leak incident and revoke affected preview tokens without auto-ban (MF-149/174)" } },
+    "/budget": { "get": { "summary": "Read cohort budget watermark status (MF-178)" }, "post": { "summary": "Update cohort high-watermark metrics (MF-178)" } },
+    "/release/check": { "get": { "summary": "Check if beta enrollment is open for exact build SHA (MF-182)" } },
+    "/release/gate": { "post": { "summary": "Configure default-closed beta release gate (MF-182)" } },
+    "/release/approve": { "post": { "summary": "Record named release approval for exact build SHA (MF-182)" } },
+    "/release/revoke": { "post": { "summary": "Revoke release approval, closing gate immediately (MF-182)" } }
+  }
+}

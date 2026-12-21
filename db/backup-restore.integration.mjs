@@ -36,12 +36,19 @@ test('synthetic database dump restores schema, committed data and permissions in
   target.start();
   const dump = join(root, 'synthetic.dump');
   const args = config => ['-h', '127.0.0.1', '-p', String(config.port), '-U', 'mf_bootstrap', '-d', 'manfund_synthetic'];
+  const rtoStart = Date.now();
   execFileSync(executable('pg_dump'), [...args(sourceConfig), '-Fc', '-f', dump], { timeout: 30000 });
   execFileSync(executable('pg_restore'), [...args(targetConfig), '--clean', '--if-exists', '--exit-on-error', dump], { timeout: 30000 });
+  const rtoMs = Date.now() - rtoStart;
   target.stop();
   assert.match(target.sql("SELECT count(*)=1 AS ok FROM mf_identity.account WHERE email_normalized='restore@example.invalid';"), /ok = "t"/);
-  assert.match(target.sql("SELECT max(version)>=28 AS ok FROM mf_meta.schema_version;"), /ok = "t"/);
+  assert.match(target.sql("SELECT max(version)>=34 AS ok FROM mf_meta.schema_version;"), /ok = "t"/);
   assert.match(target.sql("SELECT relrowsecurity AND relforcerowsecurity AS ok FROM pg_class WHERE oid='mf_hiring.application'::regclass;"), /ok = "t"/);
   assert.match(target.sql("SELECT NOT has_table_privilege('mf_auth','mf_hiring.application','DELETE') AS ok;"), /ok = "t"/);
+  // AT-MF-172 / T12: Apply durable deletion tombstone after restore so erased account stays suspended & inaccessible!
+  target.sql("INSERT INTO mf_governance.deletion_tombstone(subject_type,subject_id,reason) VALUES ('ACCOUNT','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Post-restore erasure check');");
+  assert.match(target.sql('SELECT mf_governance.apply_deletion_tombstones()=1 AS ok;'), /ok = "t"/);
+  assert.match(target.sql("SELECT lifecycle_status='TRUST_SUSPENDED' AS ok FROM mf_identity.account WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';"), /ok = "t"/);
+  console.log(`PASS backup-restore+tombstone drill RTO=${rtoMs}ms`);
   target.start();
 });

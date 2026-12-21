@@ -7,6 +7,7 @@ import { Alert, Badge, Field } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
 import { QualificationsPanel } from '../../../components/hiring-completion';
+import { PrivacyRightsCard } from '../../../components/privacy-rights-card';
 
 interface SecurityEvent {
   id: string;
@@ -323,6 +324,8 @@ function SecuritySettingsContent() {
           </div>
         )}
       </section>
+
+      <PrivacyRightsCard />
 
       <Alert tone="info">
         <ShieldAlert size={15} style={{ verticalAlign: '-2px', marginRight: 5 }} />

@@ -78,6 +78,7 @@ export default function SafetyPage() {
             {busy ? 'Filing…' : 'File safety report'}
           </button>
           <Link href="/settings/security" className="mf-btn mf-btn-secondary">Manage personal blocks</Link>
+          <Link href="/transparency" className="mf-btn mf-btn-ghost">Confidential whistleblower route</Link>
         </div>
       </form>
 

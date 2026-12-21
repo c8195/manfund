@@ -1,0 +1,35 @@
+{
+  "check": "AT-MF-181 / T13 synthetic local load benchmark (10 vs 30 concurrent requests)",
+  "checkedUtc": "2026-12-21T18:21:01.811Z",
+  "caveat": "Local single-machine PostgreSQL 19 benchmark only. Does NOT prove multi-thousand-user production capacity.",
+  "workloads": {
+    "cold10": {
+      "concurrency": 10,
+      "errors": 0,
+      "elapsedMs": 101.62,
+      "p50Ms": 87.79,
+      "p95Ms": 97.6
+    },
+    "warm10": {
+      "concurrency": 10,
+      "errors": 0,
+      "elapsedMs": 5.68,
+      "p50Ms": 5.41,
+      "p95Ms": 5.6
+    },
+    "cold30": {
+      "concurrency": 30,
+      "errors": 0,
+      "elapsedMs": 15.87,
+      "p50Ms": 11.02,
+      "p95Ms": 15.7
+    },
+    "warm30": {
+      "concurrency": 30,
+      "errors": 0,
+      "elapsedMs": 16.2,
+      "p50Ms": 10.86,
+      "p95Ms": 16.03
+    }
+  }
+}

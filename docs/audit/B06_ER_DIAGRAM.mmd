@@ -268,6 +268,142 @@ erDiagram
   mf_fixture_sample {
     text label PK
   }
+  mf_governance_cohort_budget_state {
+    int4 id PK
+    int4 max_invitations
+    int4 current_invitations
+    int4 max_sessions
+    int4 current_sessions
+    int8 max_storage_bytes
+    int8 current_storage_bytes
+    int4 max_reviewer_backlog
+    int4 current_reviewer_backlog
+    numeric remaining_budget_inr
+    numeric min_budget_reserve_inr
+    bool high_watermark_paused
+    timestamptz updated_at
+  }
+  mf_governance_deletion_tombstone {
+    text subject_type PK
+    uuid subject_id PK
+    text reason
+    timestamptz deleted_at
+    int4 applied_count
+  }
+  mf_governance_evidence_retention_case {
+    uuid id PK
+    uuid account_id FK
+    text evidence_class FK
+    text subject_ref
+    timestamptz expires_at
+    bool appeal_held
+    timestamptz appeal_opened_at
+    text status
+    timestamptz purged_at
+    timestamptz created_at
+  }
+  mf_governance_moderation_action {
+    uuid id PK
+    text target_type
+    uuid target_id
+    int4 target_revision
+    text action
+    text reason
+    text classifier_suggestion
+    uuid actor_id FK
+    uuid reverses_action_id FK
+    timestamptz created_at
+  }
+  mf_governance_moderation_appeal {
+    uuid id PK
+    uuid moderation_action_id FK
+    uuid original_actor_id FK
+    uuid appellant_id FK
+    text reason
+    text status
+    uuid reviewer_id FK
+    text review_note
+    timestamptz created_at
+    timestamptz resolved_at
+  }
+  mf_governance_privacy_request {
+    uuid id PK
+    uuid account_id FK
+    text kind
+    text status
+    jsonb export_payload
+    text note
+    int4 version
+    timestamptz created_at
+    timestamptz completed_at
+  }
+  mf_governance_rate_limit_hit {
+    int8 id PK
+    text bucket
+    text subject_key
+    timestamptz created_at
+  }
+  mf_governance_release_approval {
+    text build_sha PK, FK
+    uuid reviewer_id PK, FK
+    text role_label
+    timestamptz approved_at
+  }
+  mf_governance_release_gate {
+    text build_sha PK
+    bool enrollment_enabled
+    int4 required_approvals
+    text rollback_owner
+    text notes
+    timestamptz updated_at
+  }
+  mf_governance_retention_policy {
+    text evidence_class PK
+    text purpose
+    int4 retention_days
+    int4 appeal_window_days
+    text deletion_action
+    bool include_in_backup
+    text processor
+  }
+  mf_governance_security_incident {
+    uuid id PK
+    text severity
+    text data_category
+    text suspected_watermark_alias
+    uuid project_id FK
+    text summary
+    text status
+    timestamptz discovered_at
+    timestamptz contained_at
+    int4 revoked_token_count
+    text notification_decision
+    text attribution_status
+    uuid opened_by FK
+  }
+  mf_governance_transparency_policy {
+    text policy_key PK
+    text version PK
+    text title
+    text body_md
+    text contact_route
+    timestamptz published_at
+  }
+  mf_governance_whistleblower_report {
+    uuid id PK
+    text receipt_hash UK
+    uuid reporter_id FK
+    uuid accused_account_id FK
+    uuid project_id FK
+    text category
+    text summary
+    text status
+    uuid assigned_reviewer_id FK
+    uuid[] conflict_excluded_ids
+    text resolution_note
+    timestamptz created_at
+    timestamptz updated_at
+  }
   mf_hiring_application {
     uuid id PK
     uuid opportunity_id FK
@@ -881,6 +1017,23 @@ erDiagram
   mf_opportunities_project ||--o{ mf_engagements_vault_folder : project_id
   mf_engagements_vault_folder |o--o{ mf_engagements_vault_folder : parent_folder_id
   mf_identity_account ||--o{ mf_engagements_vault_folder : owner_id
+  mf_identity_account ||--o{ mf_governance_evidence_retention_case : account_id
+  mf_governance_retention_policy ||--o{ mf_governance_evidence_retention_case : evidence_class
+  mf_identity_account ||--o{ mf_governance_moderation_action : actor_id
+  mf_governance_moderation_action |o--o{ mf_governance_moderation_action : reverses_action_id
+  mf_governance_moderation_action ||--o{ mf_governance_moderation_appeal : moderation_action_id
+  mf_identity_account ||--o{ mf_governance_moderation_appeal : original_actor_id
+  mf_identity_account ||--o{ mf_governance_moderation_appeal : appellant_id
+  mf_identity_account |o--o{ mf_governance_moderation_appeal : reviewer_id
+  mf_identity_account ||--o{ mf_governance_privacy_request : account_id
+  mf_governance_release_gate ||--o{ mf_governance_release_approval : build_sha
+  mf_identity_account ||--o{ mf_governance_release_approval : reviewer_id
+  mf_opportunities_project |o--o{ mf_governance_security_incident : project_id
+  mf_identity_account ||--o{ mf_governance_security_incident : opened_by
+  mf_identity_account |o--o{ mf_governance_whistleblower_report : reporter_id
+  mf_identity_account |o--o{ mf_governance_whistleblower_report : accused_account_id
+  mf_opportunities_project |o--o{ mf_governance_whistleblower_report : project_id
+  mf_identity_account |o--o{ mf_governance_whistleblower_report : assigned_reviewer_id
   mf_opportunities_opportunity ||--o{ mf_hiring_application : opportunity_id
   mf_opportunities_project ||--o{ mf_hiring_application : project_id
   mf_identity_account ||--o{ mf_hiring_application : owner_id
