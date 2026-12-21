@@ -5,6 +5,7 @@ import { createActor } from 'xstate';
 import { apiFetch } from './api';
 import { clearAccountQueryCache } from '../components/query-provider';
 import { logoutSessions } from './logout-session';
+import { createRefreshGuard } from './session-refresh.mjs';
 import {
   onboardingMachine,
   type AccountStage,
@@ -59,6 +60,7 @@ interface AuthContextValue {
   hasHandle: boolean;
   hasProfile: boolean;
   loading: boolean;
+  authUnavailable: boolean;
   refresh: () => Promise<AuthAccount | null>;
   clearLocal: () => void;
   signOut: () => Promise<boolean>;
@@ -73,6 +75,7 @@ const AuthContext = createContext<AuthContextValue>({
   hasHandle: false,
   hasProfile: false,
   loading: true,
+  authUnavailable: false,
   refresh: async () => null,
   clearLocal: () => {},
   signOut: async () => false,
@@ -82,6 +85,8 @@ const AuthContext = createContext<AuthContextValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const actorRef = useRef<ReturnType<typeof createActor<typeof onboardingMachine>> | null>(null);
   const lastAccountIdRef = useRef<string | null>(null);
+  const refreshGuard = useRef(createRefreshGuard());
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
   if (!actorRef.current) {
     actorRef.current = createActor(onboardingMachine);
   }
@@ -93,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [hasHandle, setHasHandle] = useState(false);
   const [hasProfile, setHasProfile] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [authUnavailable, setAuthUnavailable] = useState(false);
 
   useEffect(() => {
     const actor = actorRef.current!;
@@ -110,13 +116,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    const request = refreshGuard.current.begin();
     const [res, oidcRes] = await Promise.all([
       apiFetch<AuthAccount>('auth/me', { method: 'GET' }),
       fetch('/api/auth/oidc/me', { cache: 'no-store', credentials: 'same-origin' })
         .then((r) => (r.ok ? r.json() : { authenticated: false, user: null }))
         .catch(() => ({ authenticated: false, user: null })),
     ]);
-    setOidcUser(oidcRes?.authenticated && oidcRes.user ? (oidcRes.user as OidcUser) : null);
+    if (!refreshGuard.current.isCurrent(request)) return null;
+    if (!res.ok && res.status !== 401 && res.status !== 403) {
+      setAuthUnavailable(true);
+      setLoading(false);
+      return null;
+    }
+    setAuthUnavailable(false);
     if (res.ok && res.data?.accountId) {
       let enriched: AuthAccount = res.data;
       // Fallback compatibility if connected to an older API revision lacking stage metadata.
@@ -136,18 +149,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
       }
+      if (!refreshGuard.current.isCurrent(request)) return null;
+      setOidcUser(oidcRes?.authenticated && oidcRes.user ? (oidcRes.user as OidcUser) : null);
       if (lastAccountIdRef.current && lastAccountIdRef.current !== enriched.accountId) {
         clearAccountQueryCache();
       }
+      const changedAccount = lastAccountIdRef.current !== enriched.accountId;
       lastAccountIdRef.current = enriched.accountId;
-      setAccount(enriched);
+      if (changedAccount) sessionChannel.current?.postMessage('session-changed');
+      setAccount(previous => JSON.stringify(previous) === JSON.stringify(enriched) ? previous : enriched);
       actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: enriched });
       setLoading(false);
       return enriched;
     }
+    setOidcUser(null);
     if (lastAccountIdRef.current) {
       clearAccountQueryCache();
       lastAccountIdRef.current = null;
+      sessionChannel.current?.postMessage('session-changed');
     }
     setAccount(null);
     actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: null });
@@ -157,12 +176,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
+    const recheck = () => { void refresh(); };
+    const visible = () => { if (document.visibilityState === 'visible') recheck(); };
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('manfund-session') : null;
+    sessionChannel.current = channel;
+    if (channel) channel.onmessage = recheck;
+    window.addEventListener('focus', recheck);
+    window.addEventListener('online', recheck);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      refreshGuard.current.invalidate();
+      channel?.close();
+      sessionChannel.current = null;
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('online', recheck);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }, [refresh]);
 
   const clearLocal = useCallback(() => {
+    refreshGuard.current.invalidate();
     clearAccountQueryCache();
     lastAccountIdRef.current = null;
     setAccount(null);
+    setOidcUser(null);
     actorRef.current?.send({ type: 'SIGN_OUT' });
   }, []);
 
@@ -184,6 +221,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return res?.ok === true;
     });
     if (ok) {
+      refreshGuard.current.invalidate();
+      sessionChannel.current?.postMessage('session-changed');
       clearAccountQueryCache();
       lastAccountIdRef.current = null;
       setAccount(null);
@@ -210,6 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hasHandle,
         hasProfile,
         loading,
+        authUnavailable,
         refresh,
         clearLocal,
         signOut,

@@ -244,7 +244,7 @@ with sync_playwright() as pw:
 
         # Ordinary user denied on /reviews (403)
         page.goto(base + '/reviews', wait_until='networkidle')
-        expect(page.get_by_text('Review permission required')).to_be_visible()
+        expect(page.get_by_text('Independent reviewer account required')).to_be_visible()
         check_a11y(page, f'/reviews ({width})')
 
         # Authenticated / shows Guided Workspace readiness progress bar + Live community feeds

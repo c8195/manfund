@@ -293,7 +293,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       WHERE t.opportunity_id=$1 AND t.status='OPEN' AND NOT t.confidential
       ORDER BY t.created_at, t.id`, oppId, auth.id) : [];
     const draft = auth
-      ? await one('SELECT id, cover_note, qualifying_basis, status, updated_at FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 ORDER BY updated_at DESC LIMIT 1', oppId, auth.id)
+      ? await one('SELECT id, cover_note, qualifying_basis, status, updated_at, version FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 ORDER BY updated_at DESC LIMIT 1', oppId, auth.id)
       : null;
     return [200, {
       opportunity: {
@@ -323,7 +323,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         requiresVault: false,
         isOwner, assessmentTasks,
       },
-      draft: draft ? { id: draft.id, qualifyingBasis: draft.qualifying_basis, coverNote: draft.cover_note, status: draft.status, updatedAt: draft.updated_at.getTime() } : null,
+      draft: draft ? { id: draft.id, version: draft.version, qualifyingBasis: draft.qualifying_basis, coverNote: draft.cover_note, status: draft.status, updatedAt: draft.updated_at.getTime() } : null,
     }];
   }
 
@@ -587,14 +587,14 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
 
   if (route === 'drafts' && method === 'GET') {
     const rows = await run(
-      `SELECT d.id, d.opportunity_id, d.cover_note, d.status, d.updated_at
+      `SELECT d.id, d.opportunity_id, d.cover_note, d.status, d.updated_at, d.version
        FROM mf_opportunities.application_draft d
        WHERE d.applicant_id=$1 ORDER BY d.updated_at DESC`,
       id,
     );
     return [200, {
       drafts: rows.map(d => ({
-        id: d.id, opportunityId: d.opportunity_id, coverNote: d.cover_note,
+        id: d.id, version: d.version, opportunityId: d.opportunity_id, coverNote: d.cover_note,
         status: d.status, updatedAt: d.updated_at.getTime(),
       })),
     }];
@@ -605,14 +605,16 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const coverNote = String(body.coverNote ?? '').trim();
     if (!oppId) throw new Denied('OPPORTUNITY_REQUIRED', 400);
     const basis = body.qualifyingBasis ?? null;
-    if (basis !== null && !['PROVISIONAL_PENDING_REVIEW','CLEARED_PORTFOLIO'].includes(basis)) {
+    if (basis !== null && !['PROVISIONAL_PENDING_REVIEW','CLEARED_PORTFOLIO','ASSESSMENT_PASS'].includes(basis)) {
       throw new Denied('INVALID_QUALIFYING_BASIS', 400);
     }
-    const existing = await one('SELECT id FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 AND status=$3', oppId, id, 'DRAFT');
+    await query('SELECT pg_advisory_xact_lock(hashtextextended($1,83007))', id + ':' + oppId);
+    const existing = await one('SELECT id, version FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 AND status=$3 FOR UPDATE', oppId, id, 'DRAFT');
     let saved;
     if (existing) {
+      if (!Number.isInteger(body.expectedVersion) || existing.version !== body.expectedVersion) throw new Denied('DRAFT_VERSION_CONFLICT', 409);
       saved = await one(
-        'UPDATE mf_opportunities.application_draft SET cover_note=$2, qualifying_basis=coalesce($3,qualifying_basis), updated_at=clock_timestamp() WHERE id=$1 RETURNING *',
+        'UPDATE mf_opportunities.application_draft SET cover_note=$2, qualifying_basis=coalesce($3,qualifying_basis), version=version+1, updated_at=clock_timestamp() WHERE id=$1 RETURNING *',
         existing.id, coverNote, basis,
       );
     } else {
@@ -623,7 +625,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         randomUUID(), oppId, id, coverNote, basis,
       );
     }
-    return [200, { id: saved.id, opportunityId: saved.opportunity_id, qualifyingBasis: saved.qualifying_basis, coverNote: saved.cover_note, status: saved.status, updatedAt: saved.updated_at.getTime() }];
+    return [200, { id: saved.id, version: saved.version, opportunityId: saved.opportunity_id, qualifyingBasis: saved.qualifying_basis, coverNote: saved.cover_note, status: saved.status, updatedAt: saved.updated_at.getTime() }];
   }
 
   if (route === 'drafts/submit' && method === 'POST') {

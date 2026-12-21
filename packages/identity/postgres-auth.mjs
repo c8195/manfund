@@ -148,6 +148,10 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       );
       await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'identity.linked');
     }
+    if (body.recovered === true) {
+      await query('SELECT mf_identity.revoke_all_sessions()');
+      account = await one('SELECT * FROM account WHERE id=$1', id);
+    }
     const sessToken = secret();
     const sessionId = randomUUID();
     const expiresAt = Math.min(Date.now() + 3600000, binding.subject_expires_at.getTime());
@@ -298,6 +302,10 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       }
       await query('UPDATE account SET age_eligible=$2 WHERE id=$1',id,state.ageEligible);
       return [200,state];
+    }
+    case 'session/revoke-all': {
+      await query('SELECT mf_identity.revoke_all_sessions()');
+      return [200,{revoked:true}];
     }
     case 'session/signin':
     case 'session/revoke': {

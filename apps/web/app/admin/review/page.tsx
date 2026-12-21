@@ -108,15 +108,31 @@ export default function OpportunityAdminReviewPage() {
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      {allowed === false && (
-        <div className="mf-card mf-stack">
-          <div className="mf-row"><ShieldAlert size={22} color="#a6540d" /><h2 className="mf-h2" style={{ margin: 0 }}>Review permission required</h2></div>
-          <p className="mf-muted" style={{ margin: 0 }}>
-            Review access is a permission assigned to a user, separate from their creator profile. It must be active, with current MFA. You can create and submit projects without this permission. Project owners cannot approve their own verification, and no Vault is needed for this review.
-          </p>
-          <Link href="/settings/security" className="mf-btn mf-btn-primary">Set up or verify MFA</Link>
-        </div>
-      )}
+      {allowed === false && (() => {
+        const hasGrant = Boolean(account?.reviewAccess?.grantExpiresAt && new Date(account.reviewAccess.grantExpiresAt).getTime() > Date.now());
+        const hasMfa = Boolean(account?.reviewAccess?.mfaExpiresAt && new Date(account.reviewAccess.mfaExpiresAt).getTime() > Date.now());
+        return (
+          <div className="mf-card mf-stack">
+            <div className="mf-row">
+              <ShieldAlert size={22} color="#a6540d" />
+              <h2 className="mf-h2" style={{ margin: 0 }}>
+                {!hasGrant ? 'Independent reviewer account required' : 'Fresh MFA verification required'}
+              </h2>
+            </div>
+            <p className="mf-muted" style={{ margin: 0 }}>
+              {!hasGrant
+                ? 'This creator account does not hold project-review permission (project owners cannot approve their own projects). Sign in with the separate local-reviewer account — or rerun .\\tools\\setup-local-reviewer.ps1 if its 8-hour grant expired.'
+                : hasMfa
+                  ? 'Your MFA is active, but the review permission check denied access. Refresh reviews or renew the local reviewer assignment.'
+                  : 'Your project-review permission is assigned, but your session needs a fresh 5-minute authenticator code (Verify MFA).'}
+            </p>
+            <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+              <Link href="/settings/security" className="mf-btn mf-btn-primary">{hasGrant ? 'Verify MFA' : 'Set up or verify MFA'}</Link>
+              {!hasGrant && <Link href="/login" className="mf-btn mf-btn-secondary">Switch to local-reviewer</Link>}
+            </div>
+          </div>
+        );
+      })()}
 
       {allowed === true && (
         <>

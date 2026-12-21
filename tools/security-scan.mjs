@@ -13,11 +13,14 @@ const secretPatterns = [
 
 const skipDirs = new Set(['.git', 'node_modules', '.next', 'dist', '.generated', '.offline']);
 
-function walk(dir, out = []) {
+function walk(dir, out = [], root = dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (skipDirs.has(entry.name)) continue;
+    // Archived upstream source is separate from the application release. Any
+    // adopted code must live in first-party paths, where it is scanned normally.
+    if (dir === root && entry.name === 'reference') continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
+    if (entry.isDirectory()) walk(full, out, root);
     else if (/\.(mjs|cjs|js|mts|ts|tsx|json|ya?ml|sql|md|env|example|ps1|py)$/i.test(entry.name)) out.push(full);
   }
   return out;

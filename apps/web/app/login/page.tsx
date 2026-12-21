@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SocialAuthButtons } from '../../components/social-auth';
-import { Alert, Badge, Field } from '../../components/ui';
+import { Alert, Badge, Disclosure, Field } from '../../components/ui';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
 import { getStageTargetUrl } from '../../lib/onboarding-machine';
@@ -59,17 +59,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ maxWidth: 640, margin: '0 auto' }} className="mf-stack">
-      <div className="mf-page-head">
-        <div>
-          <p className="mf-eyebrow">Account Access</p>
-          <h1 className="mf-h1">{oidcUser && account ? 'Account connected' : oidcUser ? 'Finish connecting account' : 'Sign in'}</h1>
-          <p className="mf-lead">
-            {oidcUser && account
-              ? 'Your single sign-on and PostgreSQL profile session are both active.'
-              : 'Continue with Google or single sign-on to pick up right where you left off.'}
-          </p>
-        </div>
+    <div style={{ maxWidth: 480, margin: '1rem auto' }} className="mf-stack">
+      <div style={{ textAlign: 'center', marginBottom: '0.4rem' }}>
+        <p className="mf-eyebrow">Account Access</p>
+        <h1 className="mf-h1" style={{ fontSize: '2rem' }}>{oidcUser && account ? 'Account connected' : oidcUser ? 'Finish connecting account' : 'Sign in'}</h1>
+        <p className="mf-lead" style={{ margin: '0 auto' }}>
+          {oidcUser && account
+            ? 'Your single sign-on and studio profile session are active.'
+            : 'Continue with Google or Keycloak to pick up right where you left off.'}
+        </p>
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
@@ -126,9 +124,11 @@ export default function LoginPage() {
         ) : (
           <div className="mf-stack-sm">
             <SocialAuthButtons mode="signin" next={next} />
-            <div className="mf-card-subtle" style={{ fontSize: '0.84rem' }}>
-              <strong>Password &amp; MFA tip:</strong> Google accounts have <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). For the local reviewer account (<code>local-reviewer</code>), run <code>.\tools\setup-local-reviewer.ps1 -ResetPassword</code> to print a fresh password without needing email.
-            </div>
+          <Disclosure summary="Password & local reviewer help">
+            <p className="mf-hint" style={{ margin: 0 }}>
+              Google accounts have <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). For the local reviewer account (<code>local-reviewer</code>), run <code>.\tools\setup-local-reviewer.ps1 -ResetPassword</code> to print a fresh password without needing email.
+            </p>
+          </Disclosure>
           </div>
         )}
       </section>
@@ -150,17 +150,19 @@ export default function LoginPage() {
             </Badge>
           </div>
 
-          <form className="mf-stack" onSubmit={handleRotateDevice}>
-            <Field htmlFor="login-device" label="Device label" hint="Example: studio-laptop, onset-tablet, review-browser">
-              <div className="mf-row">
-                <input id="login-device" className="mf-input" style={{ flex: 1 }} value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
-                <button type="submit" className="mf-btn mf-btn-primary" disabled={busy || !account.ageEligible || account.status !== 'CONTACTS_VERIFIED'}>
-                  <Laptop size={16} />
-                  {busy ? 'Rotating…' : 'Rotate session'}
-                </button>
-              </div>
-            </Field>
-          </form>
+          <Disclosure summary="Rotate device session (advanced)">
+            <form className="mf-stack" onSubmit={handleRotateDevice}>
+              <Field htmlFor="login-device" label="Device label" hint="Example: studio-laptop, onset-tablet, review-browser">
+                <div className="mf-row">
+                  <input id="login-device" className="mf-input" style={{ flex: 1 }} value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
+                  <button type="submit" className="mf-btn mf-btn-primary" disabled={busy || !account.ageEligible || account.status !== 'CONTACTS_VERIFIED'}>
+                    <Laptop size={16} />
+                    {busy ? 'Rotating…' : 'Rotate session'}
+                  </button>
+                </div>
+              </Field>
+            </form>
+          </Disclosure>
 
           <div className="mf-row">
             <button type="button" className="mf-btn mf-btn-secondary" onClick={() => router.push('/profile/edit')}>

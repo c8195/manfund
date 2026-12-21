@@ -7,6 +7,14 @@
   },
   "servers": [{ "url": "http://127.0.0.1:3001", "description": "Local loopback API" }],
   "paths": {
+    "/api/v1/opportunities/drafts": {
+      "get": { "summary": "List the caller's persisted application drafts with version", "responses": { "200": { "description": "Drafts" } } },
+      "post": {
+        "summary": "Create a draft or edit using the last returned version",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["opportunityId", "coverNote"], "properties": { "opportunityId": { "type": "string", "format": "uuid" }, "coverNote": { "type": "string" }, "expectedVersion": { "type": "integer", "minimum": 1, "description": "Required when updating an existing draft" } } } } } },
+        "responses": { "200": { "description": "Saved draft with version" }, "409": { "description": "DRAFT_VERSION_CONFLICT or opportunity closed" } }
+      }
+    },
     "/api/v1/opportunities/openapi.json": { "get": { "summary": "Download B05 OpenAPI 3.1 JSON", "responses": { "200": { "description": "OpenAPI JSON" } } } },
     "/api/v1/opportunities/projects": {
       "get": { "summary": "List owner projects and series episodes (MF-079/120)", "responses": { "200": { "description": "Projects" } } },

@@ -22,6 +22,11 @@ async function bootstrap() {
   }
   const { Pool } = await import('pg');
   const { processNextUpload } = await import('../../../packages/uploads/postgres-worker.mjs');
+  const smtpPort = process.env.WORKER_SMTP_PORT ? Number(process.env.WORKER_SMTP_PORT) : 0;
+  const emailOutbox = smtpPort > 0
+    ? await import('../../../packages/hiring/email-outbox-worker.mjs')
+    : null;
+  const transport = emailOutbox ? emailOutbox.createLoopbackSmtpTransport({ host: '127.0.0.1', port: smtpPort }) : null;
   const workerPool = new Pool({
     host: '127.0.0.1',
     port: pgPort,
@@ -37,11 +42,15 @@ async function bootstrap() {
   const timer = setInterval(() => {
     if (scanning) return;
     scanning = true;
-    pendingScan = processNextUpload(workerPool).then(() => undefined, () => undefined).finally(() => { scanning = false; });
+    pendingScan = processNextUpload(workerPool)
+      .then(() => (emailOutbox && transport ? emailOutbox.processNextEmailOutbox(workerPool, transport) : undefined))
+      .then(() => undefined, () => undefined)
+      .finally(() => { scanning = false; });
   }, 5000);
   const shutdown = async () => {
     clearInterval(timer);
     await pendingScan;
+    transport?.close();
     await workerPool.end();
     await context.close();
   };

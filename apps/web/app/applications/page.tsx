@@ -1,4 +1,6 @@
 'use client';
+import { ApplicationAgreement } from '../../components/hiring-completion';
+import { useAuth } from '../../lib/auth-context';
 
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,7 +18,7 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Alert, Badge, Field, Tabs, TabsContent, TabsList, TabsTrigger, ToggleSwitch } from '../../components/ui';
+import { Alert, Badge, Disclosure, Field, Tabs, TabsContent, TabsList, TabsTrigger, ToggleSwitch } from '../../components/ui';
 import { apiFetch, formatApiError } from '../../lib/api';
 import { canAccessInterviews, resolveApplicationStep } from '../../lib/workflow-machine';
 
@@ -39,6 +41,9 @@ interface ApplicationRow {
   advisorySuggestion?: string | null;
   version: number;
   isOwner: boolean;
+  isDelegate?: boolean;
+  canCoordinate?: boolean;
+  canMessageDelegate?: boolean;
   submittedAt: number | null;
   updatedAt: number | null;
 }
@@ -72,7 +77,32 @@ interface InquiryMessage {
   body: string;
   mine: boolean;
   createdAt: number;
+  deliveredAt?: number | null;
+  readAt?: number | null;
+  pending?: boolean;
+  failed?: boolean;
+  requestId?: string;
 }
+
+interface DelegateRow {
+  id: string;
+  projectId: string;
+  delegateId: string;
+  scope: 'COORDINATOR' | 'INBOX_RESPONDER';
+  expiresAt: number;
+  revokedAt: number | null;
+}
+
+interface AvailabilityRow {
+  id: string;
+  dayOfWeek: number;
+  startMinute: number;
+  endMinute: number;
+  timezone: string;
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const fmtMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 const STATUS_TONE: Record<string, 'info' | 'success' | 'warning' | 'danger'> = {
   SUBMITTED: 'info',
@@ -95,6 +125,15 @@ function ApplicationsContent() {
   const [applications, setApplications] = useState<ApplicationRow[]>([]);
   const [rounds, setRounds] = useState<InterviewRound[]>([]);
   const [messages, setMessages] = useState<InquiryMessage[]>([]);
+  const [msgCursor, setMsgCursor] = useState<string | null>(null);
+  const [delegates, setDelegates] = useState<DelegateRow[]>([]);
+  const [availability, setAvailability] = useState<AvailabilityRow[]>([]);
+  const [delegateAccountId, setDelegateAccountId] = useState('');
+  const [delegateScope, setDelegateScope] = useState<'COORDINATOR' | 'INBOX_RESPONDER'>('COORDINATOR');
+  const [availDay, setAvailDay] = useState(1);
+  const [availStart, setAvailStart] = useState('10:00');
+  const [availEnd, setAvailEnd] = useState('18:00');
+  const [draftConflict, setDraftConflict] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
@@ -124,9 +163,11 @@ function ApplicationsContent() {
     }
   }, []);
 
-  const visibleApps = applications.filter((a) => (tab === 'owner' ? a.isOwner : !a.isOwner));
+  const visibleApps = applications.filter((a) => (tab === 'owner' ? (a.isOwner || a.isDelegate) : (!a.isOwner && !a.isDelegate)));
   const selected = appParam ? visibleApps.find((a) => a.id === appParam) ?? null : null;
   const { step, redirectUrl } = resolveApplicationStep(rawStep, selected, tab);
+  const canManageTeam = Boolean(selected?.isOwner);
+  const canManageInterviews = Boolean(selected?.isOwner || selected?.canCoordinate);
 
   useEffect(() => {
     void loadApplications();
@@ -138,22 +179,32 @@ function ApplicationsContent() {
     }
   }, [loading, redirectUrl, router]);
 
-  const loadDetail = useCallback(async (appId: string) => {
+  const loadDetail = useCallback(async (appId: string, projectId?: string, ownerOnly?: boolean) => {
     if (!appId) {
       setRounds([]);
       setMessages([]);
+      setMsgCursor(null);
       return;
     }
     const [rRes, mRes] = await Promise.all([
       apiFetch<{ rounds: InterviewRound[] }>(`hiring/interviews?applicationId=${encodeURIComponent(appId)}`),
-      apiFetch<{ messages: InquiryMessage[] }>(`hiring/messages?applicationId=${encodeURIComponent(appId)}`),
+      apiFetch<{ messages: InquiryMessage[]; nextCursor: string | null }>(`hiring/messages?applicationId=${encodeURIComponent(appId)}&limit=30`),
     ]);
     if (rRes.ok) {
       const nextRounds = rRes.data.rounds ?? [];
       setRounds(nextRounds);
       setRoundNumber(nextRounds.length + 1);
     }
-    if (mRes.ok) setMessages(mRes.data.messages ?? []);
+    if (mRes.ok) {
+      setMessages(mRes.data.messages ?? []);
+      setMsgCursor(mRes.data.nextCursor ?? null);
+    }
+    if (projectId && ownerOnly) {
+      const dRes = await apiFetch<{ delegates: DelegateRow[] }>(`hiring/delegates?projectId=${encodeURIComponent(projectId)}`);
+      if (dRes.ok) setDelegates(dRes.data.delegates ?? []);
+    }
+    const aRes = await apiFetch<{ windows: AvailabilityRow[] }>(`hiring/availability${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`);
+    if (aRes.ok) setAvailability(aRes.data.windows ?? []);
     if (!rRes.ok || !mRes.ok) {
       if (!rRes.ok) setRounds([]);
       if (!mRes.ok) setMessages([]);
@@ -163,8 +214,32 @@ function ApplicationsContent() {
   }, []);
 
   useEffect(() => {
-    if (selected?.id) void loadDetail(selected.id);
-  }, [selected?.id, loadDetail]);
+    if (selected?.id) void loadDetail(selected.id, selected.projectId, selected.isOwner);
+  }, [selected?.id, selected?.projectId, selected?.isOwner, loadDetail]);
+
+  // REC-14: Separate read-receipt call when opening the messages tab.
+  useEffect(() => {
+    if (step !== 'messages' || !selected?.id) return;
+    if (messages.some((m) => !m.mine && !m.readAt && !m.pending)) {
+      void apiFetch('hiring/messages/read', { method: 'POST', body: { applicationId: selected.id } });
+    }
+  }, [step, selected?.id, messages]);
+
+  // REC-14: Cross-tab draft conflict guard (Mastodon/Bluesky pattern).
+  useEffect(() => {
+    if (!selected?.id || typeof window === 'undefined') return;
+    const key = `mf_msg_draft_${selected.id}`;
+    const saved = window.localStorage.getItem(key);
+    if (saved && !msgText) setMsgText(saved);
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === key && ev.newValue !== null && ev.newValue !== msgText) {
+        setDraftConflict(true);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
 
   async function toggleConsent(app: ApplicationRow, field: 'email' | 'phone', value: boolean) {
     setBusy(true);
@@ -311,25 +386,107 @@ function ApplicationsContent() {
     }
   }
 
+  async function loadOlderMessages() {
+    if (!selected || !msgCursor) return;
+    const res = await apiFetch<{ messages: InquiryMessage[]; nextCursor: string | null }>(
+      `hiring/messages?applicationId=${encodeURIComponent(selected.id)}&cursor=${encodeURIComponent(msgCursor)}&limit=30`,
+    );
+    if (!res.ok) {
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setMessages((prev) => {
+      const seen = new Set(prev.map((m) => m.id));
+      const older = (res.data.messages ?? []).filter((m) => !seen.has(m.id));
+      return [...older, ...prev];
+    });
+    setMsgCursor(res.data.nextCursor ?? null);
+  }
+
+  async function submitMessageText(text: string, requestId: string) {
+    if (!selected) return;
+    setMessages((prev) => {
+      const exists = prev.find((m) => m.id === requestId || m.requestId === requestId);
+      if (exists) {
+        return prev.map((m) => (m.id === requestId || m.requestId === requestId ? { ...m, pending: true, failed: false } : m));
+      }
+      return [...prev, { id: requestId, requestId, applicationId: selected.id, senderId: 'me', body: text, mine: true, createdAt: Date.now(), pending: true }];
+    });
+    const res = await apiFetch<InquiryMessage>('hiring/messages/send', {
+      method: 'POST',
+      body: { applicationId: selected.id, body: text, requestId },
+    });
+    if (!res.ok) {
+      setMessages((prev) => prev.map((m) => (m.id === requestId ? { ...m, pending: false, failed: true } : m)));
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === requestId ? { ...res.data, pending: false, failed: false } : m)));
+    if (typeof window !== 'undefined') window.localStorage.removeItem(`mf_msg_draft_${selected.id}`);
+    setDraftConflict(false);
+    sendId.current = null;
+  }
+
   async function handleSendMessage(e: FormEvent) {
     e.preventDefault();
     if (busy || !selected || !msgText.trim()) return;
-    sendId.current ??= crypto.randomUUID();
+    const reqId = sendId.current ?? crypto.randomUUID();
+    sendId.current = reqId;
+    const text = msgText.trim();
+    setMsgText('');
+    setNotice(null);
+    await submitMessageText(text, reqId);
+  }
+
+  async function handleGrantDelegate(e: FormEvent) {
+    e.preventDefault();
+    if (!selected || !delegateAccountId.trim()) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/messages/send', {
+    const res = await apiFetch('hiring/delegates/grant', {
       method: 'POST',
-      body: { applicationId: selected.id, body: msgText.trim(), requestId: sendId.current },
+      body: { projectId: selected.projectId, delegateId: delegateAccountId.trim(), scope: delegateScope, ttlMinutes: 480 },
     });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
       return;
     }
-    sendId.current = null;
-    setMsgText('');
-    setNotice({ tone: 'success', text: 'Message saved to the conversation.' });
-    await loadDetail(selected.id);
+    setDelegateAccountId('');
+    setNotice({ tone: 'success', text: `Granted ${delegateScope} access for 8 hours.` });
+    await loadDetail(selected.id, selected.projectId, selected.isOwner);
+  }
+
+  async function handleRevokeDelegate(delegateGrantId: string) {
+    if (!selected) return;
+    setBusy(true);
+    const res = await apiFetch('hiring/delegates/revoke', { method: 'POST', body: { delegateGrantId } });
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setNotice({ tone: 'success', text: 'Delegate access revoked immediately.' });
+    await loadDetail(selected.id, selected.projectId, selected.isOwner);
+  }
+
+  async function handleAddAvailability(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    const [sh, sm] = availStart.split(':').map(Number);
+    const [eh, em] = availEnd.split(':').map(Number);
+    setBusy(true);
+    const res = await apiFetch('hiring/availability', {
+      method: 'POST',
+      body: { dayOfWeek: availDay, startMinute: sh * 60 + sm, endMinute: eh * 60 + em, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setNotice({ tone: 'success', text: 'Weekly availability window saved.' });
+    await loadDetail(selected.id, selected.projectId, selected.isOwner);
   }
 
   const interviewsUnlocked = canAccessInterviews(selected?.status);
@@ -357,8 +514,8 @@ function ApplicationsContent() {
         }}
       >
         <TabsList>
-          <TabsTrigger value="candidate">{`My applications (${applications.filter((a) => !a.isOwner).length})`}</TabsTrigger>
-          <TabsTrigger value="owner">{`Incoming candidates (${applications.filter((a) => a.isOwner).length})`}</TabsTrigger>
+          <TabsTrigger value="candidate">{`My applications (${applications.filter((a) => !a.isOwner && !a.isDelegate).length})`}</TabsTrigger>
+          <TabsTrigger value="owner">{`Incoming & team (${applications.filter((a) => a.isOwner || a.isDelegate).length})`}</TabsTrigger>
         </TabsList>
 
         <TabsContent value={tab}>
@@ -454,11 +611,12 @@ function ApplicationsContent() {
                     <div className="mf-hint" style={{ marginTop: '0.5rem' }}>Qualifying basis: <strong>{selected.qualifyingBasis}</strong></div>
                   </div>
 
+                  <ApplicationAgreement key={selected.id} applicationId={selected.id} opportunityId={selected.opportunityId} owner={canManageTeam} onChoose={canManageInterviews ? (number,title) => { setRoundNumber(number); setRoundTitle(title); } : undefined} />
                   {selected.respectfulMessage && (
                     <Alert tone="info"><strong>Decision note:</strong> {selected.respectfulMessage}</Alert>
                   )}
 
-                  {selected.isOwner ? (
+                  {canManageTeam ? (
                     <div className="mf-stack-sm">
                       <div className="mf-row" style={{ gap: '0.4rem' }}>
                         {selected.applicantEmail ? (
@@ -480,14 +638,42 @@ function ApplicationsContent() {
                         <Field htmlFor="dec-msg" label="Respectful candidate message" hint="Required (5+ chars) when rejecting.">
                           <textarea id="dec-msg" className="mf-textarea" value={respectfulMessage} onChange={(e) => setRespectfulMessage(e.target.value)} placeholder="Clear, respectful update for the candidate…" />
                         </Field>
-                        <Field htmlFor="dec-notes" label="Private owner notes (never shown to applicant)">
+                        <Field htmlFor="dec-notes" label="Private owner notes (never shown to applicant or delegates)">
                           <input id="dec-notes" className="mf-input" value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} placeholder="Internal panel notes…" />
                         </Field>
                         <button type="submit" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy}>
                           <CheckCircle2 size={15} /> Record human decision
                         </button>
                       </form>
+                      <Disclosure summary={`Team delegates (${delegates.filter((d) => !d.revokedAt).length} active)`}>
+                        <form onSubmit={handleGrantDelegate} className="mf-stack-sm">
+                          {delegates.length > 0 && (
+                            <div className="mf-stack-sm">
+                              {delegates.map((d) => (
+                                <div key={d.id} className="mf-card-subtle mf-row-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                                  <span className="mf-hint">{d.scope} · {d.delegateId.slice(0, 8)}… · {d.revokedAt ? 'Revoked' : `until ${new Date(d.expiresAt).toLocaleString()}`}</span>
+                                  {!d.revokedAt && (
+                                    <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy} onClick={() => void handleRevokeDelegate(d.id)}>Revoke</button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <div className="mf-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <input aria-label="Delegate account UUID" className="mf-input" style={{ flex: 1, minWidth: 200 }} value={delegateAccountId} onChange={(e) => setDelegateAccountId(e.target.value)} placeholder="Delegate account UUID" />
+                            <select aria-label="Delegate scope" className="mf-select" style={{ width: 'auto' }} value={delegateScope} onChange={(e) => setDelegateScope(e.target.value as 'COORDINATOR' | 'INBOX_RESPONDER')}>
+                              <option value="COORDINATOR">Coordinator (interviews)</option>
+                              <option value="INBOX_RESPONDER">Inbox responder (messages)</option>
+                            </select>
+                            <button type="submit" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !delegateAccountId.trim()}>Grant</button>
+                          </div>
+                        </form>
+                      </Disclosure>
                     </div>
+                  ) : selected.isDelegate ? (
+                    <Alert tone="info">
+                      You have scoped delegate access ({selected.canCoordinate ? 'Coordinator' : 'Inbox responder'}). Final hiring decisions, private notes, and candidate contact emails remain owner-only.
+                    </Alert>
                   ) : (
                     <div className="mf-stack-sm">
                       <ToggleSwitch
@@ -546,7 +732,7 @@ function ApplicationsContent() {
                             <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={() => void handleToggleRevisions(r.id)}>
                               {revisionsByRound[r.id] ? 'Hide history' : 'Plan history'}
                             </button>
-                            {selected.isOwner && r.status !== 'CANCELLED' && (
+                            {canManageInterviews && r.status !== 'CANCELLED' && (
                               <>
                                 <input
                                   aria-label={`Reschedule time for round ${r.roundNumber}`}
@@ -578,8 +764,24 @@ function ApplicationsContent() {
                       ))}
                     </div>
                   )}
-                  {selected.isOwner && !['WITHDRAWN', 'REJECTED'].includes(selected.status) && (
-                    <form onSubmit={handleScheduleRound} className="mf-stack-sm" style={{ borderTop: '1px solid var(--mf-border)', paddingTop: '0.75rem' }}>
+                  {canManageInterviews && !['WITHDRAWN', 'REJECTED'].includes(selected.status) && (
+                    <>
+                      <Disclosure summary={`My weekly availability windows (${availability.length})`}>
+                        <form onSubmit={handleAddAvailability} className="mf-stack-sm">
+                          {availability.length > 0 && (
+                            <div className="mf-hint">{availability.map((w) => `${DAYS[w.dayOfWeek]} ${fmtMin(w.startMinute)}–${fmtMin(w.endMinute)} (${w.timezone})`).join(' · ')}</div>
+                          )}
+                          <div className="mf-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <select aria-label="Availability day" className="mf-select" style={{ width: 'auto' }} value={availDay} onChange={(e) => setAvailDay(Number(e.target.value))}>
+                              {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+                            </select>
+                            <input aria-label="Start time" type="time" className="mf-input" style={{ width: 'auto' }} value={availStart} onChange={(e) => setAvailStart(e.target.value)} />
+                            <input aria-label="End time" type="time" className="mf-input" style={{ width: 'auto' }} value={availEnd} onChange={(e) => setAvailEnd(e.target.value)} />
+                            <button type="submit" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy}>Save window</button>
+                          </div>
+                        </form>
+                      </Disclosure>
+                      <form onSubmit={handleScheduleRound} className="mf-stack-sm" style={{ borderTop: '1px solid var(--mf-border)', paddingTop: '0.75rem' }}>
                       <Field htmlFor="round-title" label={`Schedule round ${roundNumber} title`}>
                         <input id="round-title" className="mf-input" value={roundTitle} onChange={(e) => setRoundTitle(e.target.value)} placeholder="e.g. Director chemistry call" required />
                       </Field>
@@ -602,6 +804,7 @@ function ApplicationsContent() {
                         Schedule round {roundNumber}
                       </button>
                     </form>
+                    </>
                   )}
                 </section>
               )}
@@ -609,17 +812,39 @@ function ApplicationsContent() {
               {step === 'messages' && (
                 <section className="mf-card mf-stack-sm">
                   <h2 className="mf-h2" style={{ margin: 0 }}><MessageSquare size={17} style={{ verticalAlign: '-3px' }} /> Two-party inquiry inbox</h2>
+                  {msgCursor && (
+                    <div>
+                      <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={() => void loadOlderMessages()}>
+                        Load older messages
+                      </button>
+                    </div>
+                  )}
                   {messages.length === 0 ? (
-                    <p className="mf-muted" style={{ margin: 0 }}>No inquiry messages yet. Only you and the counterparty can view this thread.</p>
+                    <p className="mf-muted" style={{ margin: 0 }}>No inquiry messages yet. Only authorized parties can view this thread.</p>
                   ) : (
                     <div className="mf-stack-sm">
                       {messages.map((m) => (
-                        <div key={m.id} className="mf-card-subtle" style={{ borderLeft: m.mine ? '3px solid var(--mf-accent)' : '3px solid var(--mf-border)' }}>
-                          <div className="mf-hint">{m.mine ? 'You' : selected.isOwner ? 'Applicant' : 'Project owner'}</div>
+                        <div key={m.id} className="mf-card-subtle" style={{ borderLeft: m.mine ? '3px solid var(--mf-accent)' : '3px solid var(--mf-border)', opacity: m.pending ? 0.72 : 1 }}>
+                          <div className="mf-row-between">
+                            <span className="mf-hint">{m.mine ? 'You' : selected.isOwner || selected.isDelegate ? 'Applicant' : 'Hiring team'}</span>
+                            <span className="mf-hint">
+                              {m.pending ? 'Sending…' : m.failed ? 'Failed' : m.readAt ? 'Read' : m.deliveredAt ? 'Delivered' : 'Sent'}
+                            </span>
+                          </div>
                           <div>{m.body}</div>
+                          {m.failed && m.requestId && (
+                            <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" style={{ marginTop: '0.3rem' }} onClick={() => void submitMessageText(m.body, m.requestId!)}>
+                              Retry send
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
+                  )}
+                  {draftConflict && (
+                    <Alert tone="warning">
+                      Your message draft was changed in another tab. Reload the saved draft or continue editing carefully before sending.
+                    </Alert>
                   )}
                   <form onSubmit={handleSendMessage} className="mf-row" style={{ gap: '0.5rem' }}>
                     <input
@@ -629,7 +854,13 @@ function ApplicationsContent() {
                       value={msgText}
                       disabled={busy}
                       maxLength={2000}
-                      onChange={(e) => { sendId.current = null; setMsgText(e.target.value); }}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        sendId.current = null;
+                        setMsgText(next);
+                        setDraftConflict(false);
+                        if (typeof window !== 'undefined' && selected) window.localStorage.setItem(`mf_msg_draft_${selected.id}`, next);
+                      }}
                       placeholder="Ask or clarify role details…"
                     />
                     <button type="submit" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || !msgText.trim()}>
@@ -649,7 +880,8 @@ function ApplicationsContent() {
 // Reset private notes, pending requests and drafts when the selected application changes.
 function ApplicationRoute() {
   const params = useSearchParams();
-  return <ApplicationsContent key={JSON.stringify([params.get('tab'), params.get('app')])} />;
+  const { account } = useAuth();
+  return <ApplicationsContent key={JSON.stringify([account?.accountId, params.get('tab'), params.get('app')])} />;
 }
 
 export default function ApplicationsPage() {

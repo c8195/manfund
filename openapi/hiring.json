@@ -6,6 +6,12 @@
     "description": "Applications (provisional pending-review entry), multi-stage interviews, two-party inquiries, notification preferences/inbox, and owner-only MFA-gated Studio Vault creation with zero premature candidate membership."
   },
   "paths": {
+    "/api/v1/hiring/plans": { "get": { "summary": "Read the current visible opening plan", "responses": { "200": { "description": "Version and ordered rounds" } } }, "post": { "summary": "Owner creates an immutable plan version using expectedVersion", "responses": { "201": { "description": "Created" }, "409": { "description": "Version conflict" } } } },
+    "/api/v1/hiring/plans/agreement": { "get": { "summary": "Read the caller's application agreement and immutable history", "responses": { "200": { "description": "Agreement" }, "404": { "description": "Not visible" } } } },
+    "/api/v1/hiring/plans/migrate": { "post": { "summary": "Owner explicitly migrates an application plan with expectedRevision and notice", "responses": { "200": { "description": "Migrated and notified" }, "409": { "description": "Version conflict" } } } },
+    "/api/v1/hiring/qualifications": { "get": { "summary": "Own qualifications or assigned-case claims with fresh MFA", "responses": { "200": { "description": "Claims" }, "403": { "description": "Not assigned" } } } },
+    "/api/v1/hiring/qualifications/claim": { "post": { "summary": "Create a self-reported identity, training or craft-assessment claim", "responses": { "201": { "description": "Self-reported claim" } } } },
+    "/api/v1/hiring/qualifications/review": { "post": { "summary": "Assigned independent officer verifies with source and expiry or revokes", "responses": { "200": { "description": "Recorded" }, "403": { "description": "Assignment or MFA required" } } } },
     "/api/v1/hiring/openapi.json": { "get": { "summary": "Hiring OpenAPI specification", "responses": { "200": { "description": "OK" } } } },
     "/api/v1/hiring/applications": { "get": { "summary": "List caller applications (owner or applicant; notes/contacts filtered)", "responses": { "200": { "description": "OK" } } } },
     "/api/v1/hiring/applications/submit": { "post": { "summary": "Submit application with explicit contact consent (MF-083/096)", "responses": { "201": { "description": "Created" }, "403": { "description": "Missing verified identity or qualifying evidence, or self-application" }, "409": { "description": "Duplicate or closed" } } } },
@@ -15,7 +21,12 @@
     "/api/v1/hiring/interviews": { "get": { "summary": "List interview rounds (MF-087)", "responses": { "200": { "description": "OK" } } } },
     "/api/v1/hiring/interviews/revisions": { "get": { "summary": "List immutable interview plan revisions (MF-087)", "responses": { "200": { "description": "OK" } } } },
     "/api/v1/hiring/interviews/schedule": { "post": { "summary": "Schedule interview round with approved HTTPS meeting link (MF-088)", "responses": { "201": { "description": "Created" } } } },
-    "/api/v1/hiring/messages": { "get": { "summary": "Read scoped two-party inquiry messages (MF-097)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/delegates": { "get": { "summary": "List project-scoped delegated hiring roles (REC-08/09)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/delegates/grant": { "post": { "summary": "Grant temporary COORDINATOR or INBOX_RESPONDER delegate access", "responses": { "201": { "description": "Created" }, "409": { "description": "Already active" } } } },
+    "/api/v1/hiring/delegates/revoke": { "post": { "summary": "Immediately revoke project delegate access", "responses": { "200": { "description": "Revoked" } } } },
+    "/api/v1/hiring/availability": { "get": { "summary": "Read declared weekly interviewer availability windows", "responses": { "200": { "description": "OK" } } }, "post": { "summary": "Add caller weekly availability window", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/hiring/messages": { "get": { "summary": "Keyset-paginated scoped inquiry messages with sent/delivered/read states (MF-097/REC-14)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/messages/read": { "post": { "summary": "Mark counterparty messages read in an authorized conversation", "responses": { "200": { "description": "OK" } } } },
     "/api/v1/hiring/messages/send": { "post": { "summary": "Send scoped inquiry message (MF-097)",
       "requestBody": { "required": true, "content": { "application/json": { "schema": {
         "type": "object", "required": ["applicationId", "body"], "properties": {

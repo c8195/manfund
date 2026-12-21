@@ -47,7 +47,7 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
       '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening', '0021_provider_mfa_reviewer',
-      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening']) {
+      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -103,12 +103,24 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       GRANT INSERT ON mf_identity.mfa_assertion TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_identity.apply_local_reviewer(bytea) TO mf_auth;
       GRANT USAGE ON SCHEMA mf_hiring, mf_vault TO mf_auth;
+      GRANT SELECT,INSERT ON mf_hiring.opening_plan TO mf_auth;
+      GRANT SELECT ON mf_hiring.application_plan,mf_hiring.qualification TO mf_auth;
+      GRANT INSERT(id,account_id,kind,craft_id,title) ON mf_hiring.qualification TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.bind_application_plan(uuid,integer,integer,text),mf_hiring.review_qualification(uuid,text,text,text,timestamptz),mf_hiring.list_case_qualifications(text),mf_identity.revoke_all_sessions() TO mf_auth;
       GRANT SELECT, INSERT ON mf_hiring.interview_plan_revision TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_hiring.record_interview_plan_revision(uuid, uuid, integer, uuid, jsonb) TO mf_auth;
-      GRANT SELECT, INSERT, UPDATE ON mf_hiring.application, mf_hiring.interview_round,
-        mf_hiring.notification_preference TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON mf_hiring.interview_round, mf_hiring.notification_preference, mf_hiring.project_delegate TO mf_auth;
+      GRANT SELECT(id,opportunity_id,project_id,owner_id,applicant_id,cover_note,qualifying_basis,evidence_id,opportunity_version,contact_consent_email,contact_consent_phone,consent_updated_at,status,respectful_message,human_actor_id,version,submitted_at,decided_at,created_at,updated_at), INSERT, UPDATE ON mf_hiring.application TO mf_auth;
       GRANT SELECT, UPDATE ON mf_hiring.notification_inbox TO mf_auth;
-      GRANT SELECT, INSERT ON mf_hiring.inquiry_message TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON mf_hiring.interviewer_availability TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE(read_at, delivered_at) ON mf_hiring.inquiry_message TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.is_active_delegate(uuid, uuid, text) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.can_coordinate_application(uuid, uuid) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.can_message_application(uuid, uuid) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.is_project_owner(uuid, uuid) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.list_availability_windows(uuid, uuid) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.enqueue_email_outbox(text, uuid, text, text, text, text) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.decide_application(uuid, text, integer, text, text, text) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_opportunities.published_opportunity_owner(uuid) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_hiring.list_my_applications(bytea) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_hiring.enqueue_notification(uuid, text, text, text, text, text) TO mf_auth;
@@ -122,7 +134,11 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
       GRANT SELECT ON mf_uploads.media_object TO mf_processor;
       GRANT UPDATE(scan_status,derivative_bytes,derivative_sha256,metadata_stripped) ON mf_uploads.media_object TO mf_processor;
-      GRANT SELECT(id,rights_declared),UPDATE(scan_status,preview_allowed) ON mf_profile.portfolio_item TO mf_processor;`);
+      GRANT SELECT(id,rights_declared),UPDATE(scan_status,preview_allowed) ON mf_profile.portfolio_item TO mf_processor;
+      GRANT USAGE ON SCHEMA mf_platform TO mf_processor;
+      GRANT SELECT, UPDATE(status,attempts,lease_until,last_error) ON mf_platform.outbox_event TO mf_processor;
+      GRANT SELECT, INSERT ON mf_platform.event_delivery TO mf_processor;
+      GRANT EXECUTE ON FUNCTION mf_platform.resolve_outbox_recipient_email(text) TO mf_processor;`);
     roles.push('mf_auth','mf_processor');
   }
   writeFileSync(join(data, 'pg_hba.conf'), roles.map(role =>
@@ -139,6 +155,9 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
     sql(read('migrations/0025_application_evidence.sql'));
     sql(read('migrations/0026_interview_plans.sql'));
     sql(read('migrations/0027_b06_hardening.sql'));
+    sql(read('migrations/0028_b06_delegation_outbox.sql'));
+    sql(read('migrations/0029_draft_versions.sql'));
+    sql(read('migrations/0030_phase123_completion.sql'));
     writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true,backup})+'\n');
   }
   if(reviewerAssignment) {

@@ -35,6 +35,19 @@ The local assignment expires after eight hours. Running the explicit setup comma
 
 This does not reset a lost authenticator. That recovery remains a provider administrator operation.
 
+## Local Mailpit SMTP & 2FA recovery codes
+
+If Keycloak displays **"Failed to send email, please try again later."** during `VERIFY_EMAIL` or **Forgot password**, wire the local `manfund` realm to your running `manfund-mailpit` container (zero real emails sent):
+
+```powershell
+node tools/configure-local-keycloak-smtp.mjs
+```
+
+- Opens zero secrets and writes none to disk.
+- Sets realm SMTP to `host.docker.internal:1025` (SSL/StartTLS/auth off). View captured verification and reset emails at **`http://127.0.0.1:8025`**.
+- Enables Keycloak 26's native **Recovery Authentication Code Form** (`ALTERNATIVE` in browser conditional 2FA flows) and `CONFIGURE_RECOVERY_AUTHN_CODES` so users can generate one-time backup codes in the Keycloak Account Console.
+- Note: **Google-federated accounts** manage their password and Google 2-Step Verification directly at Google — Keycloak password reset only applies to local Keycloak-password accounts (such as `local-reviewer`).
+
 ## What the setup command changes
 
 It uses the existing `manfund-keycloak` container at loopback port 18080, configures a copied browser flow for the `manfund-web` client with the provider's AMR mapper, and creates the dedicated local reviewer. It does not print or change the provider administrator password or enable Google.

@@ -16,10 +16,7 @@ export function GoogleMark() {
 export function SocialAuthButtons({ mode = 'signin', next }: { mode?: 'signin' | 'signup'; next?: string }) {
   const suffix = next ? '&next=' + encodeURIComponent(next) : '';
   const googleLabel = mode === 'signup' ? 'Sign up with Google' : 'Continue with Google';
-  const keycloakLabel =
-    mode === 'signup'
-      ? 'Continue with Keycloak (Social / Email / TOTP MFA)'
-      : 'Sign in with Keycloak (Password / TOTP MFA / Social)';
+  const keycloakLabel = mode === 'signup' ? 'Sign up with Keycloak' : 'Sign in with Keycloak';
 
   return (
     <div className="mf-stack-sm">

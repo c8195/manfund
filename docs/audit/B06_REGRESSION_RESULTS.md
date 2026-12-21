@@ -1,5 +1,25 @@
 # Local recovery verification, 21 December 2026
 
+## Slice `0028_b06_delegation_outbox.sql`, Keycloak SMTP/Mailpit & Auth Lifecycle — `2026-12-21T04:24Z`
+
+Rollback checkpoint committed at **`198a650`** (`Checkpoint B01-B06 recovery baseline (0021-0027, auth matrix, MFA hardening)`). Zero `B07` started; `%LOCALAPPDATA%\MAN-FUND\local-db` untouched.
+
+| Command | Observed |
+|---|---|
+| `node tools/configure-local-keycloak-smtp.mjs` | EXIT `0` (`{"status":"CONFIGURED","realm":"manfund","smtpHost":"host.docker.internal","smtpPort":"1025","mailpitUi":"http://127.0.0.1:8025","recoveryExecsUpdated":2,"requiredActionEnabled":true}`) |
+| `node --test db/b06-hiring-vault.integration.mjs` | PASS `2/2` (`AT-B06-PG` + `0028` delegation, Cal.com availability window, dual-coordinator race `201`/`409`, delegate revoke `404`/`403 DELEGATE_REVOKED`, keyset pagination, `deliveredAt`/`readAt`, `REC-13` direct `internal_notes` denial `42501`, email outbox dead-port outage → recovery exact `1` email & replay dedup) |
+| `node tools/audit-schema.mjs` | PASS (`58 tables, 451 columns, 24 definers. Inspect exceptions: []`; regenerated `docs/audit/B06_ER_DIAGRAM.mmd`) |
+| `WRITE_EVIDENCE=1 node db/docker-parity.mjs` | PASS (`0001`–`0028` idempotent replay twice on `postgres:19`, `internal_notes` denial, self-delegate CHECK) |
+| `node --test db/auth-lifecycle.integration.mjs` | PASS `1/1` in `45.2s` (`AUTH lifecycle PASS (AUTH-014/016/017/020/021)` on isolated Keycloak `26.8.3` + Mailpit + Chromium) |
+| `pnpm verify:b021` (clean `apps/web/.next`) | PASS exit `0` (`eslint .`, 3 builds / 30 Next.js route entries, strict `typecheck`, `186/186` unit, `15/15` PG `19.0`, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, `test:local`, `check-tracker`) |
+| `node --test db/multi-account.integration.mjs` | PASS `1/1` in `34.7s` (3 isolated Chromium contexts) |
+| `node tools/local.mjs --studio-check` | PASS (`Studio PASS 1280` & `Studio PASS 375`) |
+| `pnpm security:scan` | PASS (`0` findings, `SBOM components=308 sha256=5a65642551027fe9b4392c7406fa706ae51151862a6e35284bd8f06468df5d40`) |
+| `pnpm check:asvs` | PASS (`11` mapped controls only) |
+| `pnpm audit --audit-level=low` | PASS (`No known vulnerabilities found`) |
+
+Note: `db/auth-matrix.integration.mjs` (`56.5s PASS`) and `db/reviewer-mfa.integration.mjs` (`72.35s PASS`) ran cleanly prior to Slice `0028` (untouched auth/MFA code paths).
+
 ## Slice `0027_b06_hardening.sql` & auth matrix rerun — `2026-12-21T03:47Z`
 
 Base `fe25fafb0e487db86078d2ee1188dbd007fd534b` plus uncommitted working tree (all synthetic fixtures, zero live providers, `%LOCALAPPDATA%\MAN-FUND\local-db` untouched).

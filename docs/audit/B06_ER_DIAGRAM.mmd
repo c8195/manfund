@@ -92,6 +92,8 @@ erDiagram
     uuid applicant_id FK
     text body
     timestamptz created_at
+    timestamptz delivered_at
+    timestamptz read_at
   }
   mf_hiring_interview_plan_revision {
     uuid id PK
@@ -121,6 +123,16 @@ erDiagram
     uuid coordinator_id FK
     int4 duration_minutes
   }
+  mf_hiring_interviewer_availability {
+    uuid id PK
+    uuid account_id FK
+    int2 day_of_week
+    int2 start_minute
+    int2 end_minute
+    text timezone
+    bool active
+    timestamptz created_at
+  }
   mf_hiring_notification_inbox {
     uuid id PK
     uuid recipient_id FK
@@ -139,6 +151,17 @@ erDiagram
     bool email
     bool mandatory
     timestamptz updated_at
+  }
+  mf_hiring_project_delegate {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    uuid delegate_id FK
+    text scope
+    timestamptz starts_at
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
   }
   mf_identity_account {
     uuid id PK
@@ -574,8 +597,12 @@ erDiagram
   mf_identity_account ||--o{ mf_hiring_interview_round : owner_id
   mf_identity_account ||--o{ mf_hiring_interview_round : applicant_id
   mf_identity_account |o--o{ mf_hiring_interview_round : coordinator_id
+  mf_identity_account ||--o{ mf_hiring_interviewer_availability : account_id
   mf_identity_account ||--o{ mf_hiring_notification_inbox : recipient_id
   mf_identity_account ||--o{ mf_hiring_notification_preference : account_id
+  mf_opportunities_project ||--o{ mf_hiring_project_delegate : project_id
+  mf_identity_account ||--o{ mf_hiring_project_delegate : owner_id
+  mf_identity_account ||--o{ mf_hiring_project_delegate : delegate_id
   mf_identity_account ||--o{ mf_identity_consent_event : account_id
   mf_identity_account ||--o{ mf_identity_draft : owner_id
   mf_identity_account ||--o{ mf_identity_email_challenge : account_id

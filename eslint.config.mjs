@@ -1,5 +1,5 @@
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/.next/**', '**/.generated/**', '**/.offline/**'] },
+  { ignores: ['reference/**', '**/node_modules/**', '**/dist/**', '**/.next/**', '**/.generated/**', '**/.offline/**'] },
   {
     files: ['**/*.mjs'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },

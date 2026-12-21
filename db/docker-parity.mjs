@@ -92,6 +92,9 @@ const m22 = readDb('migrations/0022_b06_applications.sql');
 const m25 = readDb('migrations/0025_application_evidence.sql');
 const m26 = readDb('migrations/0026_interview_plans.sql');
 const m27 = readDb('migrations/0027_b06_hardening.sql');
+const m28 = readDb('migrations/0028_b06_delegation_outbox.sql');
+const m29 = readDb('migrations/0029_draft_versions.sql');
+const m30 = readDb('migrations/0030_phase123_completion.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -261,18 +264,19 @@ try {
   assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_opportunities.public_search_opportunities;').split('\n').pop(), '0');
 
   // 8. B06 migrations 0021-0025 idempotent replay + RLS + integrity CHECK parity
-  for (const mig of [m21, m22, m23, m24, m25, m26, m27]) {
+  for (const mig of [m21, m22, m23, m24, m25, m26, m27, m28, m29, m30]) {
     psql(mig);
     psql(mig);
   }
-  assert.equal(psql('SELECT count(*) = 27 AND max(version) = 27 FROM mf_meta.schema_version;'), 't');
+  assert.equal(psql('SELECT count(*) = 30 AND max(version) = 30 FROM mf_meta.schema_version;'), 't');
   const b06Rls = psql(`SET ROLE mf_auth;
     SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
       'mf_hiring.application','mf_hiring.interview_round','mf_hiring.inquiry_message',
       'mf_hiring.notification_preference','mf_hiring.notification_inbox',
+      'mf_hiring.project_delegate','mf_hiring.interviewer_availability',
       'mf_vault.studio_vault','mf_vault.vault_grant'
     ]) AS name;`).split('\n').pop();
-  assert.equal(b06Rls, 't', 'Expected RLS active on all 7 B06 mf_hiring/mf_vault tables');
+  assert.equal(b06Rls, 't', 'Expected RLS active on all 9 B06 mf_hiring/mf_vault tables');
   psql(`INSERT INTO mf_opportunities.project(id,owner_id,title,format,region,primary_language,publisher_verified,photo_id_live_match,evidence_status)
     VALUES ('81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','Docker Film','film','Hyderabad','te',true,true,'APPROVED');
     INSERT INTO mf_opportunities.opportunity(id,project_id,owner_id,department,craft_id,title,language,region,engagement_type,pay_status,status)
@@ -321,6 +325,10 @@ try {
     { expectError: 'IMMUTABLE_REVISION_LEDGER' });
   psql(`DELETE FROM mf_hiring.interview_plan_revision WHERE id='81000000-0000-4000-8000-000000000025';`,
     { expectError: 'IMMUTABLE_REVISION_LEDGER' });
+  psql("SET ROLE mf_auth; SELECT internal_notes FROM mf_hiring.application;", { expectError: 'permission denied' });
+  psql(`INSERT INTO mf_hiring.project_delegate(id,project_id,owner_id,delegate_id,scope,expires_at)
+    VALUES ('81000000-0000-4000-8000-000000000040','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','COORDINATOR',now()+interval '1 hour');`,
+    { expectError: 'check constraint' });
 
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
@@ -350,8 +358,8 @@ try {
       'public_card_by_handle security-barrier view deployed for /u/[handle]',
       '0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)',
       'mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active',
-      '0021-0027 provider MFA + B06 hiring/vault/interview hardening idempotent replay (schema_version count=27, max=27)',
-      'RLS active on all 7 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, and IMMUTABLE_REVISION_LEDGER all enforced',
+      '0021-0030 provider MFA + hiring/vault/plan/qualification and draft hardening idempotent replay (schema_version count=30, max=30)',
+      'RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced',
     ],
   };
 

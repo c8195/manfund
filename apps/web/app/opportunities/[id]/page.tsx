@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
+import { OpeningPlanEditor } from '../../../components/hiring-completion';
 import { resolveApplyWizardStep } from '../../../lib/workflow-machine';
 
 interface DetailOpportunity {
@@ -22,7 +23,7 @@ interface DetailOpportunity {
   projectEvidenceStatus: string; isOwner: boolean;
 }
 
-interface DraftState { qualifyingBasis?: string; id: string; coverNote: string; status: string; updatedAt: number }
+interface DraftState { version: number; qualifyingBasis?: string; id: string; coverNote: string; status: string; updatedAt: number }
 interface ExistingApp { id: string; opportunityId: string; status: string; qualifyingBasis: string }
 
 const CURRENCY_SYM: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
@@ -39,6 +40,7 @@ export default function OpportunityDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? '';
   const { account } = useAuth();
+  const accountId = account?.accountId;
   const queryClient = useQueryClient();
 
   const [opp, setOpp] = useState<DetailOpportunity | null>(null);
@@ -58,7 +60,7 @@ export default function OpportunityDetailPage() {
     setLoading(true);
     const [detailRes, appsRes] = await Promise.all([
       apiFetch<{ opportunity: DetailOpportunity; draft: DraftState | null }>(`opportunities/detail?id=${encodeURIComponent(id)}`),
-      account ? apiFetch<{ applications?: ExistingApp[] }>('hiring/applications') : Promise.resolve(null),
+      accountId ? apiFetch<{ applications?: ExistingApp[] }>('hiring/applications') : Promise.resolve(null),
     ]);
     setLoading(false);
     if (detailRes.ok) {
@@ -78,7 +80,7 @@ export default function OpportunityDetailPage() {
       );
       setExistingApp(match ?? null);
     }
-  }, [id, account]);
+  }, [id, accountId]);
 
   useEffect(() => {
     if (id) void load();
@@ -106,7 +108,7 @@ export default function OpportunityDetailPage() {
     setNotice(null);
     const res = await apiFetch<DraftState>('opportunities/drafts', {
       method: 'POST',
-      body: { opportunityId: id, coverNote, qualifyingBasis },
+      body: { opportunityId: id, coverNote, qualifyingBasis, expectedVersion: draft?.version },
     });
     setBusy(false);
     if (!res.ok) {
@@ -221,6 +223,7 @@ export default function OpportunityDetailPage() {
         )}
       </section>
 
+      <OpeningPlanEditor key={`${id}:${accountId}`} opportunityId={id} editable={opp.isOwner} tasks={opp.assessmentTasks} />
       {opp.isOwner ? (
         <section className="mf-card mf-row-between">
           <div>
@@ -268,6 +271,7 @@ export default function OpportunityDetailPage() {
                     <select id="app-basis" className="mf-select" value={qualifyingBasis} onChange={(e) => setQualifyingBasis(e.target.value)}>
                       <option value="PROVISIONAL_PENDING_REVIEW">Provisional pending review</option>
                       <option value="CLEARED_PORTFOLIO">Cleared portfolio item</option>
+                      <option value="ASSESSMENT_PASS">Independently reviewed craft qualification</option>
 
                     </select>
                   </Field>

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Circle,
   Search,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -16,7 +15,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
-import { Badge } from './ui';
+import { InteractiveCard, Reveal } from './motion-primitives';
+import { Badge, Disclosure } from './ui';
 
 interface FeedRoleCall {
   id: string;
@@ -103,21 +103,15 @@ export function HomeDashboard() {
   }
 
   const searchBar = (
-    <form className="mf-card" onSubmit={onQuickSearch}>
-      <div className="mf-row">
-        <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
-          <Search size={16} style={{ position: 'absolute', left: 11, top: 12, color: '#5a6d69' }} />
-          <input
-            aria-label="Search role calls and film crew"
-            className="mf-input"
-            style={{ paddingLeft: 36 }}
-            placeholder="Search published role calls or film crew (try: DP, editor, Telugu, Hyderabad)…"
-            value={quickQuery}
-            onChange={(e) => setQuickQuery(e.target.value)}
-          />
-        </div>
-        <button type="submit" className="mf-btn mf-btn-primary">Search platform</button>
-      </div>
+    <form className="mf-spotlight" onSubmit={onQuickSearch}>
+      <Search size={17} color="#5a5c62" aria-hidden="true" />
+      <input
+        aria-label="Search role calls and film crew"
+        placeholder="Search role calls or film crew (DP, editor, Telugu, Hyderabad)…"
+        value={quickQuery}
+        onChange={(e) => setQuickQuery(e.target.value)}
+      />
+      <button type="submit" className="mf-btn mf-btn-inverse mf-btn-sm">Search</button>
     </form>
   );
 
@@ -145,139 +139,149 @@ export function HomeDashboard() {
   const nextStep = steps.find((s) => !s.done);
 
   return (
-    <div className="mf-stack" style={{ marginBottom: '1.5rem' }}>
-      {searchBar}
+    <div className="mf-stack" style={{ gap: '1.5rem', marginBottom: '1.5rem' }}>
+      <Reveal delay={0.04}>{searchBar}</Reveal>
 
-      <section className="mf-card mf-stack">
-        <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
-          <div>
-            <p className="mf-eyebrow">Your Guided Workspace</p>
-            <h2 className="mf-h2" style={{ margin: 0 }}>Account readiness: {doneCount} of {steps.length} complete</h2>
+      <Reveal delay={0.08}>
+        <section className="mf-card mf-stack">
+          <div className="mf-row-between" style={{ gap: '0.75rem' }}>
+            <div>
+              <p className="mf-eyebrow">Your next step</p>
+              <h2 className="mf-h2" style={{ margin: 0 }}>Account readiness: {doneCount} of {steps.length} complete</h2>
+            </div>
+            <div className="mf-row">
+              <Link href="/settings/notifications" className="mf-btn mf-btn-secondary mf-btn-sm">
+                <Bell size={14} /> {prog.unreadAlerts > 0 ? `${prog.unreadAlerts} unread` : 'Alerts'}
+              </Link>
+              {prog.handle && (
+                <Link href={`/u/${encodeURIComponent(prog.handle)}`} className="mf-btn mf-btn-secondary mf-btn-sm">
+                  @{prog.handle}
+                </Link>
+              )}
+              <Badge tone={doneCount === steps.length ? 'success' : 'info'}>{pct}%</Badge>
+            </div>
           </div>
-          <div className="mf-row">
-            <Link href="/settings/notifications" className="mf-btn mf-btn-secondary mf-btn-sm">
-              <Bell size={14} /> {prog.unreadAlerts > 0 ? `${prog.unreadAlerts} unread` : 'Alerts'}
-            </Link>
-            {prog.handle && (
-              <Link href={`/u/${encodeURIComponent(prog.handle)}`} className="mf-btn mf-btn-secondary mf-btn-sm">
-                View /u/{prog.handle}
+
+          <div
+            className="mf-progress-track"
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Onboarding completion ${pct}%`}
+          >
+            <div className="mf-progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+
+          <div className="mf-row-between">
+            {nextStep ? (
+              <Link href={nextStep.href} className="mf-btn mf-btn-primary mf-btn-sm">
+                Continue: {nextStep.label} <ArrowRight size={14} />
+              </Link>
+            ) : (
+              <Link href="/search" className="mf-btn mf-btn-primary mf-btn-sm">
+                Explore role calls &amp; crew <ArrowRight size={14} />
               </Link>
             )}
-            <Badge tone={doneCount === steps.length ? 'success' : 'info'}>{pct}%</Badge>
+            <Link href="/reviews" className="mf-btn mf-btn-ghost mf-btn-sm">Reviewer queue</Link>
           </div>
-        </div>
 
-        <div
-          className="mf-progress-track"
-          role="progressbar"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={`Onboarding completion ${pct}%`}
-        >
-          <div className="mf-progress-fill" style={{ width: `${pct}%` }} />
-        </div>
-
-        <div className="mf-grid-2">
-          {steps.map((s) => (
-            <Link
-              key={s.label}
-              href={s.href}
-              className="mf-card-subtle mf-row-between"
-              style={{ textDecoration: 'none', color: 'inherit', padding: '0.6rem 0.85rem' }}
-            >
-              <span className="mf-row" style={{ gap: '0.5rem' }}>
-                {s.done ? <CheckCircle2 size={17} color="#0f6b53" /> : <Circle size={17} color="#8a9690" />}
-                <span style={{ fontWeight: s.done ? 500 : 600 }}>{s.label}</span>
-              </span>
-              {!s.done && <ArrowRight size={14} color="#0f6b53" />}
-            </Link>
-          ))}
-        </div>
-
-        <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-          {nextStep ? (
-            <Link href={nextStep.href} className="mf-btn mf-btn-primary mf-btn-sm">
-              Next: {nextStep.label} <ArrowRight size={14} />
-            </Link>
-          ) : (
-            <Link href="/search" className="mf-btn mf-btn-primary mf-btn-sm">
-              Explore role calls &amp; crew <ArrowRight size={14} />
-            </Link>
-          )}
-          <div className="mf-row">
-            <Link href="/applications" className="mf-btn mf-btn-ghost mf-btn-sm">Applications</Link>
-            <Link href="/assessments" className="mf-btn mf-btn-ghost mf-btn-sm">
-              <ShieldCheck size={14} /> Assessments
-            </Link>
-            <Link href="/portfolio" className="mf-btn mf-btn-ghost mf-btn-sm">Portfolio</Link>
-          </div>
-        </div>
-      </section>
-
-      <div className="mf-grid-2" style={{ alignItems: 'start' }}>
-        <section className="mf-card mf-stack-sm" aria-label="Live role calls feed">
-          <div className="mf-row-between">
-            <h2 className="mf-h2" style={{ margin: 0 }}><Briefcase size={17} style={{ verticalAlign: '-3px' }} /> Live role calls</h2>
-            <Link href="/search" className="mf-btn mf-btn-ghost mf-btn-sm">See all</Link>
-          </div>
-          {feedQuery.isLoading ? (
-            <div className="mf-muted">Loading public role calls…</div>
-          ) : feedItems.length === 0 ? (
-            <div className="mf-card-subtle mf-muted">No verified role calls published yet. Once a reviewer approves a project and a creator publishes a role call, it appears here for every account.</div>
-          ) : (
-            <div className="mf-stack-sm">
-              {feedItems.map((item) => (
+          <Disclosure summary={`View all ${steps.length} setup milestones`}>
+            <div className="mf-grid-2">
+              {steps.map((s) => (
                 <Link
-                  key={item.id}
-                  href={`/opportunities/${encodeURIComponent(item.id)}`}
-                  className="mf-card-subtle mf-stack-sm"
-                  style={{ textDecoration: 'none', color: 'inherit', gap: '0.25rem' }}
+                  key={s.label}
+                  href={s.href}
+                  className="mf-card-subtle mf-row-between"
+                  style={{ textDecoration: 'none', color: 'inherit', padding: '0.65rem 0.9rem' }}
                 >
-                  <div className="mf-row-between">
-                    <strong>{item.title}</strong>
-                    <Badge tone={item.payStatus === 'PAID' ? 'success' : 'warning'}>{item.payStatus}</Badge>
-                  </div>
-                  <div className="mf-hint">{item.projectTitle} · {item.craftLabel} · {item.region}</div>
-                  <div className="mf-row-between">
-                    <span style={{ fontWeight: 600, fontSize: '0.86rem' }}>{formatPay(item)}</span>
-                    <span className="mf-hint">View &amp; apply →</span>
-                  </div>
+                  <span className="mf-row" style={{ gap: '0.5rem' }}>
+                    {s.done ? <CheckCircle2 size={16} color="#0a6c52" /> : <Circle size={16} color="#8a8c92" />}
+                    <span style={{ fontWeight: s.done ? 500 : 600, fontSize: '0.88rem' }}>{s.label}</span>
+                  </span>
+                  {!s.done && <ArrowRight size={14} color="#0a6c52" />}
                 </Link>
               ))}
             </div>
-          )}
+          </Disclosure>
         </section>
+      </Reveal>
 
-        <section className="mf-card mf-stack-sm" aria-label="Community creators feed">
-          <div className="mf-row-between">
-            <h2 className="mf-h2" style={{ margin: 0 }}><Users size={17} style={{ verticalAlign: '-3px' }} /> Community creators</h2>
-            <Link href="/search?tab=creators" className="mf-btn mf-btn-ghost mf-btn-sm">Directory</Link>
-          </div>
-          {feedQuery.isLoading ? (
-            <div className="mf-muted">Loading public creators…</div>
-          ) : feedProfiles.length === 0 ? (
-            <div className="mf-card-subtle mf-muted">No public creator profiles yet. Verified profiles with handles appear here for discovery across accounts.</div>
-          ) : (
-            <div className="mf-stack-sm">
-              {feedProfiles.map((p) => (
-                <Link
-                  key={p.accountId}
-                  href={`/u/${encodeURIComponent(p.handle)}`}
-                  className="mf-card-subtle mf-stack-sm"
-                  style={{ textDecoration: 'none', color: 'inherit', gap: '0.2rem' }}
-                >
-                  <div className="mf-row-between">
-                    <strong>{p.stageName} {p.accountId === account.accountId ? '(You)' : ''}</strong>
-                    <Badge tone="info">{p.craftLabel ?? p.craftId}</Badge>
-                  </div>
-                  <div className="mf-hint">@{p.handle}{p.region ? ` · ${p.region}` : ''} · {p.clearedPortfolioCount} cleared items</div>
-                  {p.bio && <div className="mf-muted" style={{ fontSize: '0.86rem' }}>{p.bio}</div>}
-                </Link>
-              ))}
+      <div className="mf-grid-2" style={{ alignItems: 'start', gap: '1.35rem' }}>
+        <Reveal delay={0.12}>
+          <section className="mf-card mf-stack" aria-label="Live role calls feed">
+            <div className="mf-row-between">
+              <h2 className="mf-h2" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Briefcase size={18} color="#0a6c52" /> Live role calls
+              </h2>
+              <Link href="/search" className="mf-btn mf-btn-ghost mf-btn-sm">See all →</Link>
             </div>
-          )}
-        </section>
+            {feedQuery.isLoading ? (
+              <div className="mf-muted">Loading public role calls…</div>
+            ) : feedItems.length === 0 ? (
+              <div className="mf-card-subtle mf-muted">
+                No verified role calls published yet. Once an independent reviewer approves a project in <code>/reviews</code> and the owner publishes a role call, it appears here for every account.
+              </div>
+            ) : (
+              <div className="mf-stack-sm">
+                {feedItems.map((item) => (
+                  <InteractiveCard key={item.id}>
+                    <Link
+                      href={`/opportunities/${encodeURIComponent(item.id)}`}
+                      className="mf-card-subtle mf-stack-sm"
+                      style={{ display: 'flex', textDecoration: 'none', color: 'inherit', gap: '0.28rem' }}
+                    >
+                      <div className="mf-row-between">
+                        <strong>{item.title}</strong>
+                        <Badge tone={item.payStatus === 'PAID' ? 'success' : 'warning'}>{item.payStatus}</Badge>
+                      </div>
+                      <div className="mf-hint">{item.projectTitle} · {item.craftLabel} · {item.region}</div>
+                      <div className="mf-row-between" style={{ marginTop: '0.2rem' }}>
+                        <span style={{ fontWeight: 600, fontSize: '0.86rem', fontVariantNumeric: 'tabular-nums' }}>{formatPay(item)}</span>
+                        <span className="mf-hint" style={{ color: '#0a6c52', fontWeight: 600 }}>Apply →</span>
+                      </div>
+                    </Link>
+                  </InteractiveCard>
+                ))}
+              </div>
+            )}
+          </section>
+        </Reveal>
+
+        <Reveal delay={0.16}>
+          <section className="mf-card mf-stack" aria-label="Community creators feed">
+            <div className="mf-row-between">
+              <h2 className="mf-h2" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Users size={18} color="#0a6c52" /> Community creators
+              </h2>
+              <Link href="/search?tab=creators" className="mf-btn mf-btn-ghost mf-btn-sm">Directory →</Link>
+            </div>
+            {feedQuery.isLoading ? (
+              <div className="mf-muted">Loading public creators…</div>
+            ) : feedProfiles.length === 0 ? (
+              <div className="mf-card-subtle mf-muted">No public creator profiles yet. Verified profiles with handles appear here for discovery across accounts.</div>
+            ) : (
+              <div className="mf-stack-sm">
+                {feedProfiles.map((p) => (
+                  <InteractiveCard key={p.accountId}>
+                    <Link
+                      href={`/u/${encodeURIComponent(p.handle)}`}
+                      className="mf-card-subtle mf-stack-sm"
+                      style={{ display: 'flex', textDecoration: 'none', color: 'inherit', gap: '0.22rem' }}
+                    >
+                      <div className="mf-row-between">
+                        <strong>{p.stageName} {p.accountId === account.accountId ? '(You)' : ''}</strong>
+                        <Badge tone="info">{p.craftLabel ?? p.craftId}</Badge>
+                      </div>
+                      <div className="mf-hint">@{p.handle}{p.region ? ` · ${p.region}` : ''} · {p.clearedPortfolioCount} cleared items</div>
+                      {p.bio && <div className="mf-muted" style={{ fontSize: '0.86rem' }}>{p.bio}</div>}
+                    </Link>
+                  </InteractiveCard>
+                ))}
+              </div>
+            )}
+          </section>
+        </Reveal>
       </div>
     </div>
   );

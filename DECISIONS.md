@@ -38,6 +38,7 @@ These are working recommendations. T464 reports general planning approval with a
 | ADR-020 | No video hosting for initial mass feed | Keep large public video out. Allow bounded approved previews only. |
 
 ## Changes
+2026-12-21 B06 phase 1–3 implementation uses the existing independently assigned officer plus fresh MFA as the trusted qualification issuer route. Education, identity and reusable craft assessments remain separate kinds. Qualification verification needs a source reference and expiry, and revocation is effective for future submissions. Opening plans are append-only and copied to application agreements, including deadlines. Existing applicants retain legacy snapshots until an owner explicitly migrates with notice. Recovery-code authentication revokes earlier application sessions and drops inherited OTP elevation. These are local implementation decisions under the approved scope, with live provider and production acceptance still unverified.
 Append accepted changes with reviewer, date, rationale, affected IDs and superseded decision.
 
 B04 local claim review uses narrowly scoped identity and organizational claims with expiry and withdrawal. Credit systems, rewards, public achievement badges and financial assurances stay deferred. Reviewer authority requires an explicit assignment, active grant and session-bound MFA. No default reviewer is provisioned.

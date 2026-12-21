@@ -1,7 +1,7 @@
 {
-  "check": "B06 progressive step-gated workflow, TanStack Query account-scoped cache, live cross-account public feed, formal B05->B06 apply wizard, 3-context E2E isolation, Studio Vault, step-up MFA, 0024-0027 hardening & isolated Keycloak auth matrix",
-  "checkedUtc": "2026-12-21T03:47:21Z",
-  "baseRevision": "fe25faf",
+  "check": "B06 end-to-end hardening (0021-0028): delegation, Cal.com-style availability, dual-coordinator race, inbox revocation, keyset pagination, optimistic messaging, REC-13 column tightening, durable Mailpit email outbox & Keycloak 26 lifecycle",
+  "checkedUtc": "2026-12-21T04:24:13Z",
+  "baseRevision": "198a650",
   "result": "LOCAL_PASS_HOLD_NOT_READY",
   "environment": {
     "node": "v26.15.1",
@@ -21,15 +21,17 @@
     "db/migrations/0024_vault_readiness.sql (vault readiness guard, retry progression, suspension revocation)",
     "db/migrations/0025_application_evidence.sql (application evidence checks, guard_application_update restricted-role field/stage guard)",
     "db/migrations/0026_interview_plans.sql (plan_version & interview_plan_revision ledger)",
-    "db/migrations/0027_b06_hardening.sql (duration_minutes 15-180, guard_interview_overlap advisory-lock + tstzrange 23P01, forbid_plan_revision_mutation append-only 42501)"
+    "db/migrations/0027_b06_hardening.sql (duration_minutes 15-180, guard_interview_overlap advisory-lock + tstzrange 23P01, forbid_plan_revision_mutation append-only 42501)",
+    "db/migrations/0028_b06_delegation_outbox.sql (project_delegate, interviewer_availability, keyset indexes, delivered_at/read_at, decide_application RPC, column-level internal_notes revocation, enqueue_email_outbox reusing mf_platform.outbox_event)"
   ],
   "commands": [
-    { "cmd": "node --test db/b06-hiring-vault.integration.mjs db/local-reviewer-upgrade.integration.mjs tools/local-lock.test.mjs", "result": "PASS (4/4)" },
-    { "cmd": "node tools/audit-schema.mjs", "result": "PASS (56 tables, 432 columns, 16 definers, 0 exceptions)" },
-    { "cmd": "WRITE_EVIDENCE=1 node db/docker-parity.mjs", "result": "PASS (0001-0027 + RLS + INTERVIEW_SLOT_CONFLICT + IMMUTABLE_REVISION_LEDGER)" },
-    { "cmd": "node --test db/auth-matrix.integration.mjs", "result": "PASS (1/1 in 56.5s; scoped AUTH-003/010/013/015/018/019/027/030 + helper/discovery checks for 009/017)" },
-    { "cmd": "pnpm verify:b021", "result": "PASS (eslint, 3 builds / 30 Next.js route entries incl. /_not-found, typecheck, 183/183 unit, 14/14 PG 19 RLS, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 E2E, test:local, check-tracker)" },
-    { "cmd": "STUDIO_PYTHON=... node --test db/multi-account.integration.mjs", "result": "PASS (1/1 in 32.4s, 3 isolated Chromium contexts A/B/C)" },
+    { "cmd": "node tools/configure-local-keycloak-smtp.mjs", "result": "EXIT 0 (manfund SMTP -> host.docker.internal:1025, 2 recovery executions enabled)" },
+    { "cmd": "node --test db/b06-hiring-vault.integration.mjs", "result": "PASS (2/2: AT-B06-PG + 0028 delegation/availability/race/revoke/keyset/REC-13/outbox recovery)" },
+    { "cmd": "node tools/audit-schema.mjs", "result": "PASS (58 tables, 451 columns, 24 definers, 0 exceptions)" },
+    { "cmd": "WRITE_EVIDENCE=1 node db/docker-parity.mjs", "result": "PASS (0001-0028 + RLS + internal_notes denial + self-delegate CHECK)" },
+    { "cmd": "node --test db/auth-lifecycle.integration.mjs", "result": "PASS (1/1 in 45.2s; AUTH-014/016/017/020/021 on isolated Keycloak 26.8.3 + Mailpit + Chromium)" },
+    { "cmd": "pnpm verify:b021", "result": "PASS (eslint, 3 builds / 30 Next.js route entries, typecheck, 186/186 unit, 15/15 PG 19 RLS, 4/4 contract, 3/3 client, 5/5 scaffold, 2/2 E2E, test:local, check-tracker)" },
+    { "cmd": "STUDIO_PYTHON=... node --test db/multi-account.integration.mjs", "result": "PASS (1/1 in 34.7s, 3 isolated Chromium contexts A/B/C)" },
     { "cmd": "node tools/local.mjs --studio-check", "result": "PASS (Studio PASS 1280 & 375)" },
     { "cmd": "pnpm security:scan", "result": "PASS (0 findings, SBOM components=308 sha256=5a65642551027fe9b4392c7406fa706ae51151862a6e35284bd8f06468df5d40)" },
     { "cmd": "pnpm check:asvs", "result": "PASS (11 mapped controls only)" },

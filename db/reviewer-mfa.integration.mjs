@@ -57,5 +57,18 @@ test('real local Keycloak authenticator enrollment, MFA step-up and reviewer app
   const project=await call('opportunities/projects',{title:'MFA review target',format:'short',region:'Hyderabad',primaryLanguage:'telugu'},ownerToken,201);
   await call('opportunities/admin/review',{action:'LIST'},ownerToken,403);
   await checkB04Browser(base,ownerToken,'',{port:webPort,script:'tools/reviewer-mfa-browser.py',payload:{reviewer,projectId:project.id,issuer}});
+  const credentialUrl=origin+'/admin/realms/'+realm+'/users/'+reviewer.subject+'/credentials';
+  const renewed=await fetch(origin+'/realms/master/protocol/openid-connect/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'password',client_id:'admin-cli',username:'synthetic-bootstrap',password:adminPassword})});
+  assert.equal(renewed.status,200);
+  const credentialHeaders={authorization:'Bearer '+(await renewed.json()).access_token};
+  const credentialResponse=await fetch(credentialUrl,{headers:credentialHeaders});
+  assert.equal(credentialResponse.status,200);
+  const credentials=await credentialResponse.json();
+  const authenticator=credentials.find(credential=>credential.type==='otp');
+  assert.ok(authenticator,'provider authenticator exists before lost-device revocation');
+  assert.equal((await fetch(credentialUrl+'/'+authenticator.id,{method:'DELETE',headers:credentialHeaders})).status,204);
+  const remaining=await (await fetch(credentialUrl,{headers:credentialHeaders})).json();
+  assert.equal(remaining.some(credential=>credential.id===authenticator.id),false);
+  console.log('Provider-side lost authenticator revocation PASS');
   console.log('Real local provider MFA and independent project approval PASS');
 });

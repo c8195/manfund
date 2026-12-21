@@ -17,14 +17,14 @@ PASS applies to the execution named. Partial evidence leaves the full requested 
 | AUTH-011 Recovery code usage | NOT RUN | Needs isolated provider or failure fixture |
 | AUTH-012 Recovery code reuse | NOT RUN | Needs isolated provider or failure fixture |
 | AUTH-013 MFA credential revocation | PASS | Scoped PG 19 test: setting `mfa_assertion.revoked_at` immediately blocks `opportunities/admin/review` (`200` → `403`, `db/auth-matrix.integration.mjs`); Keycloak-side TOTP credential removal still pending |
-| AUTH-014 Password reset | NOT RUN | Needs isolated provider or failure fixture |
+| AUTH-014 Password reset | PASS | Real isolated Keycloak `26.8.3` + Mailpit SMTP delivers `UPDATE_PASSWORD` action-token email; Chromium follows real link, sets new password, old password returns `400`, new password returns `200` (`db/auth-lifecycle.integration.mjs`) |
 | AUTH-015 Session expiration | PASS | PG 19 expired session (`expires_at < now()`) immediately denied `401` on `auth/me` (`db/auth-matrix.integration.mjs`) |
-| AUTH-016 Refresh-token rotation | NOT RUN | Needs isolated provider or failure fixture |
-| AUTH-017 Logout | NOT RUN | Real Keycloak 26.8.3 discovery exposes `end_session_endpoint` (`db/auth-matrix.integration.mjs`) plus browser app logout/cookie-clear; full browser provider-side logout completion not confirmed |
+| AUTH-016 Refresh-token rotation | PASS | Real isolated Keycloak `26.8.3` (`revokeRefreshToken: true`, `refreshTokenMaxReuse: 0`) rotates refresh tokens and rejects reused old token `400 invalid_grant` (`db/auth-lifecycle.integration.mjs`); note BFF intentionally does not persist refresh tokens |
+| AUTH-017 Logout | PASS | Real Chromium browser logout via Keycloak `26.8.3` `end_session_endpoint` lands on `post_logout_redirect_uri` and forces password re-entry on next visit (zero silent SSO; `db/auth-lifecycle.integration.mjs`) |
 | AUTH-018 Logout from another device | PASS | PG 19 `auth/session/signin` (`201`) invalidates prior token (`401`) and `auth/session/revoke` revokes `device-two` (`401`) (`db/auth-matrix.integration.mjs`) |
 | AUTH-019 Account suspension | PASS | PG 19 `lifecycle_status='TRUST_SUSPENDED'` immediately denies even a freshly extended session (`401`, `db/auth-matrix.integration.mjs`) |
-| AUTH-020 Multiple browser tabs | NOT RUN | Needs isolated provider or failure fixture |
-| AUTH-021 Browser refresh during login | NOT RUN | Needs isolated provider or failure fixture |
+| AUTH-020 Multiple browser tabs | PASS | Second Chromium tab shares active isolated Keycloak `26.8.3` SSO session cleanly without re-entering password (`db/auth-lifecycle.integration.mjs`) |
+| AUTH-021 Browser refresh during login | PASS | Reloading Keycloak login page mid-flow preserves PKCE state and completes login cleanly (`db/auth-lifecycle.integration.mjs`) |
 | AUTH-022 Network interruption during login | NOT RUN | Needs isolated provider or failure fixture |
 | AUTH-023 Resume interrupted application workflow | NOT RUN | Real Keycloak return to Security, separate draft reload test |
 | AUTH-024 Unauthorized API request | PASS | PostgreSQL API denies missing session |

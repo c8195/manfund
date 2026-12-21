@@ -1,6 +1,7 @@
 'use client';
 
-import { Bell, CheckCheck, Lock } from 'lucide-react';
+import { Bell, CheckCheck, ExternalLink, Lock } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, ToggleSwitch } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
@@ -31,19 +32,22 @@ const EVENT_LABELS: Record<string, string> = {
 };
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const [preferences, setPreferences] = useState<PreferenceRow[]>([]);
   const [inbox, setInbox] = useState<InboxRow[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{ preferences: PreferenceRow[]; inbox: InboxRow[] }>('hiring/notifications');
+    const res = await apiFetch<{ preferences: PreferenceRow[]; inbox: InboxRow[]; nextCursor: string | null }>('hiring/notifications?limit=20');
     setLoading(false);
     if (res.ok) {
       setPreferences(res.data.preferences ?? []);
       setInbox(res.data.inbox ?? []);
+      setNextCursor(res.data.nextCursor ?? null);
     } else {
       setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
     }
@@ -71,6 +75,36 @@ export default function NotificationsPage() {
     }
     setNotice({ tone: 'success', text: 'Notification preference saved.' });
     await load();
+  }
+
+  async function loadOlder() {
+    if (!nextCursor) return;
+    setBusy(true);
+    const res = await apiFetch<{ inbox: InboxRow[]; nextCursor: string | null }>(
+      `hiring/notifications?cursor=${encodeURIComponent(nextCursor)}&limit=20`,
+    );
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setInbox((prev) => {
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...(res.data.inbox ?? []).filter((x) => !seen.has(x.id))];
+    });
+    setNextCursor(res.data.nextCursor ?? null);
+  }
+
+  async function openNotification(id: string) {
+    setBusy(true);
+    setNotice(null);
+    const res = await apiFetch<{ targetPath: string }>(`hiring/notifications/open?notificationId=${encodeURIComponent(id)}`);
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    router.push(res.data.targetPath);
   }
 
   async function markRead(id: string) {
@@ -147,13 +181,25 @@ export default function NotificationsPage() {
                   <div className="mf-muted">{n.summary}</div>
                   <div className="mf-hint">{new Date(n.createdAt).toLocaleString()} · {n.eventType}</div>
                 </div>
-                {!n.readAt && (
-                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void markRead(n.id)}>
-                    <CheckCheck size={14} /> Mark read
+                <div className="mf-row" style={{ gap: '0.4rem', flexShrink: 0 }}>
+                  <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" disabled={busy} onClick={() => void openNotification(n.id)}>
+                    <ExternalLink size={14} /> Open
                   </button>
-                )}
+                  {!n.readAt && (
+                    <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void markRead(n.id)}>
+                      <CheckCheck size={14} /> Mark read
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
+            {nextCursor && (
+              <div>
+                <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void loadOlder()}>
+                  Load older alerts
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>

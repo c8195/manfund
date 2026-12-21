@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const { issuer, clientId } = getOidcConfig();
   const explicitProvider = req.nextUrl.searchParams.get('provider');
   const purpose = req.nextUrl.searchParams.get('purpose');
-  const mfaAction = purpose === 'setup-mfa' || purpose === 'verify-mfa';
+  const mfaAction = purpose === 'setup-mfa' || purpose === 'verify-mfa' || purpose === 'setup-recovery';
   const activeUser = verifyCookiePayload<OidcSessionUser>(req.cookies.get(OIDC_SESSION_COOKIE)?.value);
   const activeToken = req.cookies.get('mf_session')?.value;
   // Preserve the user's original federated provider (e.g. google) during MFA actions
@@ -62,6 +62,7 @@ export async function GET(req: NextRequest) {
     }
     if (mfaAction) authUrl.searchParams.set('prompt', 'login');
     if (purpose === 'setup-mfa') authUrl.searchParams.set('kc_action', 'CONFIGURE_TOTP');
+    if (purpose === 'setup-recovery') authUrl.searchParams.set('kc_action', 'CONFIGURE_RECOVERY_AUTHN_CODES');
 
     const res = NextResponse.redirect(authUrl.href);
     const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';

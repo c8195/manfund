@@ -1,6 +1,6 @@
 {
   "check": "B02-B06 Docker postgres:19 container parity with RLS (R23/R60)",
-  "checkedUtc": "2026-12-21T03:38:10.235Z",
+  "checkedUtc": "2026-12-21T04:16:18.436Z",
   "result": "PASS",
   "image": "postgres:19",
   "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",
@@ -26,7 +26,7 @@
     "public_card_by_handle security-barrier view deployed for /u/[handle]",
     "0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)",
     "mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active",
-    "0021-0027 provider MFA + B06 hiring/vault/interview hardening idempotent replay (schema_version count=27, max=27)",
-    "RLS active on all 7 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, and IMMUTABLE_REVISION_LEDGER all enforced"
+    "0021-0028 provider MFA + B06 hiring/vault/interview/delegation/outbox hardening idempotent replay (schema_version count=28, max=28)",
+    "RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced"
   ]
 }

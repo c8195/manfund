@@ -18,12 +18,21 @@ export async function configureLocalReviewer({origin,adminToken,realm='manfund',
   let flow=flows.find(row=>row.alias===flowAlias);
   const binding=client.authenticationFlowBindingOverrides?.browser;
   if(binding && binding!==flow?.id) throw new Error('Custom app browser flow exists; preserve it and review MFA configuration');
+  const actions=await api('/authentication/required-actions');
+  const recoveryAction=actions.find(action=>action.providerId==='CONFIGURE_RECOVERY_AUTHN_CODES');
+  if(recoveryAction && !recoveryAction.enabled) await api('/authentication/required-actions/'+recoveryAction.alias,'PUT',{...recoveryAction,enabled:true,defaultAction:false});
   if(!flow){
     await api('/authentication/flows/browser/copy','POST',{newName:flowAlias});
     flows=await api('/authentication/flows');flow=flows.find(row=>row.alias===flowAlias);
   }
   if(!flow) throw new Error('Local MFA flow was not created');
   const executions=await api('/authentication/flows/'+flowAlias+'/executions');
+  for(const execution of executions.filter(row=>row.providerId==='auth-recovery-authn-code-form')) {
+    if(execution.requirement==='DISABLED') await api('/authentication/flows/'+flowAlias+'/executions','PUT',{id:execution.id,requirement:'ALTERNATIVE'});
+    const config={alias:'manfund-recovery-'+execution.id,config:{'default.reference.value':'recovery-code','default.reference.maxAge':'300'}};
+    if(execution.authenticationConfig) await api('/authentication/config/'+execution.authenticationConfig,'PUT',config);
+    else await api('/authentication/executions/'+execution.id+'/config','POST',config);
+  }
   const otp=executions.filter(row=>row.providerId==='auth-otp-form');
   if(!otp.length) throw new Error('Browser flow has no OTP execution');
   for(const execution of otp){

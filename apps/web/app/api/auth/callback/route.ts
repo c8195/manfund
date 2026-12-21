@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
 import { providerMfa } from '../../../../../../packages/identity/provider-mfa.mjs';
+import { providerRecovery } from '../../../../../../packages/identity/provider-recovery.mjs';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getOidcConfig, resumeScreen,
@@ -20,7 +21,7 @@ interface TxCookie {
   callbackUrl: string;
   provider: string;
   exp: number;
-  purpose?: 'setup-mfa' | 'verify-mfa';
+  purpose?: 'setup-mfa' | 'verify-mfa' | 'setup-recovery';
   expectedSubject?: string;
   sessionHash?: string;
 }
@@ -109,7 +110,8 @@ export async function GET(req: NextRequest) {
     }
 
     if (tx.purpose && payload.sub !== tx.expectedSubject) return NextResponse.redirect(`${origin}/settings/security?mfa_error=account_changed`);
-    const mfa = providerMfa(payload);
+    const recovered = providerRecovery(payload);
+    const mfa = recovered ? null : providerMfa(payload);
     if (tx.purpose === 'verify-mfa' && !mfa) {
       const hasOtpAmr = Array.isArray(payload.amr) && payload.amr.some((m) => m === 'otp' || m === 'totp');
       const reason = hasOtpAmr ? 'stale_auth_time' : 'missing_amr_otp';
@@ -152,6 +154,7 @@ export async function GET(req: NextRequest) {
           emailVerified: sessionUser.emailVerified,
           subjectExpiresAt: (payload.exp ?? 0) * 1000,
           mfa,
+          recovered,
           deviceId: tx.provider === 'google' ? 'google-oidc' : 'keycloak-oidc',
         }),
         cache: 'no-store',
@@ -184,7 +187,7 @@ export async function GET(req: NextRequest) {
       };
       if (!savedAccount.stage || !Object.hasOwn(stageRedirect,savedAccount.stage)) return NextResponse.redirect(`${origin}/login?oidc_error=account_state_unavailable`);
       redirectPath = stageRedirect[savedAccount.stage];
-      if(tx.purpose) redirectPath='/settings/security?mfa='+ (mfa?'verified':'setup_returned');
+      if(tx.purpose) redirectPath='/settings/security?mfa='+ (tx.purpose==='setup-recovery'?'recovery_returned':mfa?'verified':'setup_returned');
     } else {
       redirectPath = '/login?oidc_status=connected';
     }

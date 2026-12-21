@@ -27,7 +27,15 @@ export async function scanWithLocalClamAV(bytes) {
   const result = await runIsolated('docker', ['run', '--rm', '--pull=never', '--network', 'none',
     '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '-i', '--entrypoint', 'clamscan', scannerImage, '--no-summary', '-'],
   bytes, 45000, 16384);
-  return result.status === 0 ? 'CLEAN' : result.status === 1 ? 'INFECTED' : 'UNAVAILABLE';
+  return classifyClamAVResult(result);
+}
+
+export function classifyClamAVResult(result) {
+  // Docker can also exit 1 when its daemon is unavailable. Only a ClamAV
+  // detection line establishes an infected result.
+  if (result.status === 0) return 'CLEAN';
+  if (result.status === 1 && /(?:^|\n)[^\n]*: .+ FOUND\r?(?:\n|$)/.test(result.stdout.toString())) return 'INFECTED';
+  return 'UNAVAILABLE';
 }
 
 export async function processNextUpload(pool, scanner = scanWithLocalClamAV) {

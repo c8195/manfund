@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Field } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
+import { QualificationsPanel } from '../../../components/hiring-completion';
 
 interface SecurityEvent {
   id: string;
@@ -20,7 +21,7 @@ interface BlockedEntry {
   createdAt: number;
 }
 
-export default function SecuritySettingsPage() {
+function SecuritySettingsContent() {
   const { account, oidcUser, loading, refresh, signOut } = useAuth();
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [blocks, setBlocks] = useState<BlockedEntry[]>([]);
@@ -57,7 +58,7 @@ export default function SecuritySettingsPage() {
     } else if (mfaErr === 'verification_required' && reason === 'missing_amr_otp') {
       setNotice({
         tone: 'danger',
-        text: 'Your identity provider did not return a fresh authenticator OTP claim (amr: otp). Google-only accounts have no Keycloak password — use the local reviewer Keycloak account (from .\\tools\\setup-local-reviewer.ps1) for TOTP-gated review actions.',
+        text: 'Your identity provider did not return a fresh authenticator OTP claim (amr: otp). Click Set up authenticator first to enroll TOTP on this account, then click Verify MFA. (If using Google, run node tools/configure-local-keycloak-smtp.mjs so Google logins run the post-broker OTP step.)',
       });
     } else if (mfaErr === 'verification_required' && reason === 'stale_auth_time') {
       setNotice({ tone: 'danger', text: 'Your authenticator verification was older than 5 minutes. Select Verify MFA and enter a fresh code.' });
@@ -65,6 +66,8 @@ export default function SecuritySettingsPage() {
       setNotice({ tone: 'danger', text: 'MFA was not activated. Use the same account and verify a fresh authenticator code.' });
     } else if (params.get('mfa') === 'verified') {
       setNotice({ tone: 'success', text: 'MFA verified for this session.' });
+    } else if (params.get('mfa') === 'recovery_returned') {
+      setNotice({ tone: 'info', text: 'Recovery setup returned from your identity provider. Keep confirmed recovery codes private and replace them through your provider when needed.' });
     } else if (params.get('mfa') === 'setup_returned') {
       setNotice({ tone: 'info', text: 'Authenticator setup returned. Select Verify MFA to activate it for this session.' });
     }
@@ -94,6 +97,15 @@ export default function SecuritySettingsPage() {
     await refresh();
     await loadData();
     setNotice({ tone: 'success', text: `Revoked session for device "${deviceId}".` });
+  }
+
+  async function revokeEveryDevice() {
+    if (!window.confirm('Sign out all application devices, including this one? Replace lost authenticators through Manage sign-in methods after signing in with a recovery code.')) return;
+    setBusy(true);
+    const result = await apiFetch('auth/session/revoke-all', { method: 'POST', body: {} });
+    if (!result.ok) { setBusy(false); setNotice({ tone: 'danger', text: formatApiError(result.error, result.status) }); return; }
+    await signOut();
+    setBusy(false);
   }
 
   async function handleRotate() {
@@ -186,7 +198,7 @@ export default function SecuritySettingsPage() {
           <div className="mf-stack-sm">
             {oidcUser.provider === 'google' && (
               <Alert tone="info">
-                <strong>Signed in with Google:</strong> Your Google account has <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). Manage your Google password &amp; 2-Step Verification inside Google Account. For TOTP-gated project reviews or Vault creation in local dev, sign in with the separate <code>local-reviewer</code> Keycloak account created by <code>.\tools\setup-local-reviewer.ps1</code>.
+                <strong>Signed in with Google:</strong> Your Google account has <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). After enrolling TOTP via <strong>Set up authenticator</strong>, clicking <strong>Verify MFA</strong> runs Keycloak&apos;s post-broker OTP step. Note that independent <code>/reviews</code> permission belongs only to the separate <code>local-reviewer</code> account created by <code>.\tools\setup-local-reviewer.ps1</code>.
               </Alert>
             )}
             {oidcUser.provider === 'keycloak' && (
@@ -202,7 +214,15 @@ export default function SecuritySettingsPage() {
                 Verify MFA
               </a>
               <Link className="mf-btn mf-btn-secondary" href="/reviews">Open review workspace</Link>
+              <a className="mf-btn mf-btn-secondary" href={`/api/auth/oidc/start?purpose=setup-recovery&provider=${encodeURIComponent(oidcUser.provider === 'google' ? 'google' : 'keycloak')}`}>
+                Set up recovery codes
+              </a>
+              <a className="mf-btn mf-btn-secondary" href={`${oidcUser.issuer}/account/#/security/signingin`} target="_blank" rel="noreferrer">
+                Manage sign-in methods
+              </a>
+              <a className="mf-btn mf-btn-secondary" href={`${oidcUser.issuer}/account/#/security/linked-accounts`} target="_blank" rel="noreferrer">Manage linked accounts</a>
             </div>
+            <p className="mf-hint">Save recovery codes privately with your identity provider. Each code can be used once if your authenticator is unavailable. After recovery, replace the lost authenticator and revoke sessions from lost devices.</p>
           </div>
         ) : (
           <div className="mf-stack-sm">
@@ -240,6 +260,7 @@ export default function SecuritySettingsPage() {
               <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={handleRotate}>Rotate</button>
             </div>
           </Field>
+          <button type="button" className="mf-btn mf-btn-danger" disabled={busy} onClick={() => void revokeEveryDevice()}>Lost a device? Sign out all devices</button>
         </section>
 
         <div className="mf-stack">
@@ -277,6 +298,7 @@ export default function SecuritySettingsPage() {
         </div>
       </div>
 
+      <QualificationsPanel key={account.accountId} />
       <section className="mf-card mf-stack">
         <div className="mf-row-between">
           <div className="mf-row"><History size={19} color="#0f6b53" /><h2 className="mf-h2" style={{ margin: 0 }}>Security event timeline</h2></div>
@@ -308,4 +330,9 @@ export default function SecuritySettingsPage() {
       </Alert>
     </div>
   );
+}
+
+export default function SecuritySettingsPage() {
+  const { account } = useAuth();
+  return <SecuritySettingsContent key={account?.accountId ?? 'signed-out'} />;
 }

@@ -367,8 +367,7 @@ test('AT-B06-PG applications, consent separation, interviews, inquiries, notific
   const ownerMsgs = await call(`hiring/messages?applicationId=${submitted.id}`, null, owner.tok, 200);
   assert.equal(ownerMsgs.messages.length, 1);
   assert.equal(ownerMsgs.messages[0].mine, false);
-  const advMsgs = await call(`hiring/messages?applicationId=${submitted.id}`, null, advisor.tok, 200);
-  assert.equal(advMsgs.messages.length, 0);
+  await call(`hiring/messages?applicationId=${submitted.id}`, null, advisor.tok, 403);
 
   // MF-052 / MF-166: Mandatory security notifications locked; optional toggleable; inbox readable & mark-read
   await call('hiring/notifications/preferences', {
@@ -548,4 +547,231 @@ test('AT-B06-PG applications, consent separation, interviews, inquiries, notific
     db.start();
     app = await startApi({ port: 0, authPool: db.authPool });
   }
+});
+
+test('0028 B06 delegation, availability, dual-coordinator race, inbox revocation, keyset, REC-13 & email outbox recovery', async t => {
+  const { createLoopbackSmtpTransport, processNextEmailOutbox } = await import('../packages/hiring/email-outbox-worker.mjs');
+  const { createServer } = await import('node:net');
+  const { once } = await import('node:events');
+
+  const db = await localPostgres(t, { auth: true });
+  let app = await startApi({ port: 0, authPool: db.authPool });
+  t.after(() => app.close());
+  t.after(() => db.pool.end());
+
+  const runAdminSql = async sqlText => {
+    await app.close();
+    db.stop();
+    try { return db.sql(sqlText); } finally {
+      db.start();
+      app = await startApi({ port: 0, authPool: db.authPool });
+    }
+  };
+  const call = async (path, body, token, expected) => {
+    const res = await fetch(`${await app.getUrl()}/api/v1/${path}`, {
+      method: body !== null ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body !== null ? JSON.stringify(body) : undefined,
+    });
+    const json = await res.json();
+    assert.equal(res.status, expected, `${path} -> expected ${expected}, got ${res.status} (${json.error || ''})`);
+    return json;
+  };
+  const setup = async (sub, email, handle, name) => {
+    const reg = await call('auth/register', {
+      issuer: 'https://idp.synthetic.invalid/realms/manfund',
+      audience: 'manfund-web-synthetic', subject: sub, email,
+    }, null, 201);
+    const tok = reg.session.token;
+    await call('auth/email/verify', { token: reg.challenge.token }, tok, 200);
+    const { code } = await call('auth/otp/issue', { phone: '+910000000091', purpose: 'REGISTRATION' }, tok, 201);
+    await call('auth/otp/verify', { code, purpose: 'REGISTRATION' }, tok, 200);
+    await call('auth/consent', {
+      isAdultConfirmed: true, ageYears: 28,
+      consents: [
+        { purpose: 'terms_of_service', noticeVersion: '2026-12-v1', granted: true },
+        { purpose: 'privacy_notice', noticeVersion: '2026-12-v1', granted: true },
+      ],
+    }, tok, 200);
+    await call('profile/handles/reserve', { handle }, tok, 201);
+    await call('profile/create', { stageName: name, bio: 'Synthetic bio' }, tok, 201);
+    return { id: reg.account.accountId, tok };
+  };
+
+  const owner = await setup('d28-owner', 'o28@example.invalid', 'owner28', 'Owner 28');
+  const coord = await setup('d28-coord', 'c28@example.invalid', 'coord28', 'Coord 28');
+  const inboxDel = await setup('d28-inbox', 'i28@example.invalid', 'inbox28', 'Inbox 28');
+  const cand = await setup('d28-cand', 'k28@example.invalid', 'cand28', 'Cand 28');
+  const rev = await setup('d28-rev', 'r28@example.invalid', 'rev28', 'Rev 28');
+
+  const proj = await call('opportunities/projects', { title: 'Coastal Unit', format: 'film', region: 'Hyderabad', primaryLanguage: 'telugu' }, owner.tok, 201);
+  await runAdminSql(`
+    INSERT INTO mf_profile.badge(id,account_id,tier,issuer,scope,expires_at,disclosure,verification_source)
+    VALUES (gen_random_uuid(),'${cand.id}','PERSONAL_IDENTITY','synthetic-review','identity',now()+interval '1 hour','Synthetic test','syn-case');
+    INSERT INTO mf_profile.admin_capability(account_id,capability,starts_at,expires_at)
+    VALUES ('${rev.id}','opportunities',now()-interval '1 minute',now()+interval '1 hour');
+    INSERT INTO mf_identity.mfa_assertion(id,account_id,session_id,issuer,subject,audience,amr,verified_at,expires_at)
+    SELECT gen_random_uuid(),account_id,id,issuer,subject,audience,ARRAY['totp'],now()-interval '5 seconds',now()+interval '30 minutes'
+    FROM mf_identity.session WHERE account_id='${rev.id}' AND revoked_at IS NULL LIMIT 1;
+  `);
+  await call('opportunities/admin/review', { action: 'APPROVE_PROJECT', projectId: proj.id, expectedVersion: proj.version, evidenceRef: 'syn-28' }, rev.tok, 200);
+  const opp = await call('opportunities/create', {
+    projectId: proj.id, craftId: 'editor', title: 'Lead Editor', duties: 'Cut feature film.',
+    engagementType: 'CONTRACT', payStatus: 'PAID', currency: 'INR', amountMin: 3000, amountMax: 5000, payBasis: 'DAY',
+  }, owner.tok, 201);
+  await call('opportunities/transition', { opportunityId: opp.id, nextStatus: 'REVIEW', expectedVersion: 1 }, owner.tok, 200);
+  await call('opportunities/transition', { opportunityId: opp.id, nextStatus: 'PUBLISHED', expectedVersion: 2 }, owner.tok, 200);
+  const task = await call('opportunities/assessments/tasks', { opportunityId: opp.id, craftId: 'editor', title: 'Cut test', durationMinutes: 15 }, owner.tok, 201);
+  await call('opportunities/assessments/attempt', { taskId: task.id, submissionSummary: 'Submitted cut notes' }, cand.tok, 201);
+
+  const submitted = await call('hiring/applications/submit', {
+    opportunityId: opp.id, coverNote: 'Ready to cut.', qualifyingBasis: 'PROVISIONAL_PENDING_REVIEW', contactConsentEmail: true,
+  }, cand.tok, 201);
+  await call('hiring/applications/decide', {
+    applicationId: submitted.id, nextStatus: 'SHORTLISTED', expectedVersion: 1, internalNotes: 'SECRET_OWNER_NOTE_28',
+  }, owner.tok, 200);
+
+  // REC-13: Direct mf_auth SELECT on internal_notes MUST fail 42501, while SECURITY DEFINER list_my_applications works for owner.
+  const cAuth = await db.authPool.connect();
+  try {
+    await cAuth.query('BEGIN');
+    await cAuth.query("SELECT set_config('manfund.account_id',$1,true)", [owner.id]);
+    await assert.rejects(() => cAuth.query('SELECT internal_notes FROM mf_hiring.application WHERE id=$1', [submitted.id]), { code: '42501' });
+  } finally {
+    await cAuth.query('ROLLBACK');
+    cAuth.release();
+  }
+  const ownerApps = await call('hiring/applications', null, owner.tok, 200);
+  assert.equal(ownerApps.applications[0].internalNotes, 'SECRET_OWNER_NOTE_28');
+
+  // REC-08: Self-delegation denied; grant distinct COORDINATOR & INBOX_RESPONDER delegates.
+  await call('hiring/delegates/grant', { projectId: proj.id, delegateId: owner.id, scope: 'COORDINATOR', ttlMinutes: 60 }, owner.tok, 400);
+  const coordGrant = await call('hiring/delegates/grant', { projectId: proj.id, delegateId: coord.id, scope: 'COORDINATOR', ttlMinutes: 60 }, owner.tok, 201);
+  const inboxGrant = await call('hiring/delegates/grant', { projectId: proj.id, delegateId: inboxDel.id, scope: 'INBOX_RESPONDER', ttlMinutes: 60 }, owner.tok, 201);
+
+  // Delegates CANNOT read internalNotes, email, or make consequential hiring decisions!
+  const coordApps = await call('hiring/applications', null, coord.tok, 200);
+  assert.equal(coordApps.applications.length, 1);
+  assert.equal(coordApps.applications[0].isDelegate, true);
+  assert.equal(coordApps.applications[0].canCoordinate, true);
+  assert.equal(coordApps.applications[0].internalNotes, undefined);
+  assert.equal(coordApps.applications[0].applicantEmail, undefined);
+  await call('hiring/applications/decide', { applicationId: submitted.id, nextStatus: 'REJECTED', expectedVersion: 2, respectfulMessage: 'No thanks' }, coord.tok, 403);
+
+  // Cal.com availability window: reject outside window, accept inside window.
+  const nextMon = new Date();
+  nextMon.setUTCDate(nextMon.getUTCDate() + ((8 - nextMon.getUTCDay()) % 7 || 7));
+  nextMon.setUTCHours(5, 30, 0, 0); // 11:00 IST on Monday
+  const outsideMon = new Date(nextMon.getTime());
+  outsideMon.setUTCHours(15, 0, 0, 0); // 20:30 IST (outside 10:00–18:00 IST)
+  await call('hiring/availability', { dayOfWeek: 1, startMinute: 600, endMinute: 1080, timezone: 'Asia/Kolkata' }, owner.tok, 201);
+  const outsideRes = await call('hiring/interviews/schedule', {
+    applicationId: submitted.id, roundNumber: 1, title: 'Too late', scheduledAt: outsideMon.toISOString(), durationMinutes: 30, coordinatorId: owner.id,
+  }, coord.tok, 409);
+  assert.equal(outsideRes.error, 'OUTSIDE_AVAILABILITY_WINDOW');
+
+  // Dual-coordinator race: owner & delegated coordinator race overlapping slots on host=owner.id -> exactly 201 + 409 INTERVIEW_SLOT_CONFLICT!
+  const baseUrl = await app.getUrl();
+  const raceRes = await Promise.all([
+    fetch(`${baseUrl}/api/v1/hiring/interviews/schedule`, {
+      method: 'POST', headers: { authorization: `Bearer ${owner.tok}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ applicationId: submitted.id, roundNumber: 1, title: 'Owner slot', scheduledAt: nextMon.toISOString(), durationMinutes: 30, coordinatorId: owner.id }),
+    }).then(async r => ({ status: r.status, body: await r.json() })),
+    fetch(`${baseUrl}/api/v1/hiring/interviews/schedule`, {
+      method: 'POST', headers: { authorization: `Bearer ${coord.tok}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ applicationId: submitted.id, roundNumber: 1, title: 'Coord slot', scheduledAt: new Date(nextMon.getTime() + 15 * 60_000).toISOString(), durationMinutes: 30, coordinatorId: owner.id }),
+    }).then(async r => ({ status: r.status, body: await r.json() })),
+  ]);
+  const statuses = raceRes.map(r => r.status).sort();
+  assert.deepEqual(statuses, [201, 409]);
+  const winner = raceRes.find(r => r.status === 201).body;
+  const loser = raceRes.find(r => r.status === 409).body;
+  assert.equal(winner.planVersion, 1);
+  assert.match(loser.error, /INTERVIEW_SLOT_CONFLICT|DUPLICATE_RECORD/);
+
+  // Revoke coordinator delegate -> RLS hides round completely (404 INTERVIEW_NOT_FOUND, zero info leak).
+  await call('hiring/delegates/revoke', { delegateGrantId: coordGrant.id }, owner.tok, 200);
+  await call('hiring/interviews/reschedule', { roundId: winner.id, planVersion: 1, scheduledAt: new Date(nextMon.getTime() + 60 * 60_000).toISOString() }, coord.tok, 404);
+
+  // REC-09 & REC-14: Delegated inbox reply, delivery/read separation, keyset pagination, revoke -> old notification 403 DELEGATE_REVOKED.
+  const m1 = await call('hiring/messages/send', { applicationId: submitted.id, body: 'Hello from applicant' }, cand.tok, 201);
+  assert.ok(m1.deliveredAt);
+  assert.equal(m1.readAt, null);
+  const m2 = await call('hiring/messages/send', { applicationId: submitted.id, body: 'Hello from inbox delegate' }, inboxDel.tok, 201);
+  assert.equal(m2.senderId, inboxDel.id);
+  await call('hiring/messages/read', { applicationId: submitted.id }, cand.tok, 200);
+  const p1 = await call(`hiring/messages?applicationId=${submitted.id}&limit=1`, null, cand.tok, 200);
+  assert.equal(p1.messages.length, 1);
+  assert.equal(p1.messages[0].id, m2.id);
+  assert.ok(p1.messages[0].readAt);
+  assert.ok(p1.nextCursor);
+  const p2 = await call(`hiring/messages?applicationId=${submitted.id}&limit=1&cursor=${encodeURIComponent(p1.nextCursor)}`, null, cand.tok, 200);
+  assert.equal(p2.messages.length, 1);
+  assert.equal(p2.messages[0].id, m1.id);
+  await call(`hiring/messages?applicationId=${submitted.id}&cursor=bad`, null, cand.tok, 400);
+
+  // Seed a notification targeting inboxDel for this inquiry, verify open=200 before revoke and 403 DELEGATE_REVOKED after!
+  await runAdminSql(`
+    INSERT INTO mf_hiring.notification_inbox(id,recipient_id,event_type,title,summary,resource_ref,idempotency_key)
+    VALUES ('82000000-0000-4000-8000-000000000099','${inboxDel.id}','INQUIRY_MESSAGE','Delegate alert','Check thread','${submitted.id}','del-open-test-28');
+  `);
+  await call('hiring/notifications/open?notificationId=82000000-0000-4000-8000-000000000099', null, inboxDel.tok, 200);
+  await call('hiring/delegates/revoke', { delegateGrantId: inboxGrant.id }, owner.tok, 200);
+  const revOpen = await call('hiring/notifications/open?notificationId=82000000-0000-4000-8000-000000000099', null, inboxDel.tok, 403);
+  assert.equal(revOpen.error, 'DELEGATE_REVOKED');
+  await call(`hiring/messages?applicationId=${submitted.id}`, null, inboxDel.tok, 403);
+
+  // MF-166: Transactional email outbox outage -> recovery -> single logical email & dedup!
+  const deadPortSrv = createServer().listen(0, '127.0.0.1');
+  await once(deadPortSrv, 'listening');
+  const deadPort = deadPortSrv.address().port;
+  await new Promise(resolve => deadPortSrv.close(resolve));
+  const deadTransport = createLoopbackSmtpTransport({ host: '127.0.0.1', port: deadPort });
+  const failTick = await processNextEmailOutbox(db.workerPool, deadTransport, { maxAttempts: 3 });
+  assert.equal(failTick.processed, true);
+  assert.equal(failTick.status, 'PENDING');
+  deadTransport.close();
+
+  // Recovery via minimal local loopback SMTP sink (zero external emails, exact message count asserted).
+  const received = [];
+  const smtpSrv = createServer(sock => {
+    let buf = '';
+    let inData = false;
+    let msg = '';
+    sock.write('220 localhost ESMTP synthetic\r\n');
+    sock.on('data', chunk => {
+      buf += chunk.toString('utf8');
+      if (inData) {
+        msg += chunk.toString('utf8');
+        if (msg.includes('\r\n.\r\n')) {
+          received.push(msg);
+          inData = false;
+          sock.write('250 2.0.0 OK\r\n');
+        }
+        return;
+      }
+      const line = buf; buf = '';
+      if (/^(EHLO|HELO)/i.test(line)) sock.write('250 localhost\r\n');
+      else if (/^(MAIL FROM|RCPT TO)/i.test(line)) sock.write('250 OK\r\n');
+      else if (/^DATA/i.test(line)) { inData = true; msg = ''; sock.write('354 End data\r\n'); }
+      else if (/^QUIT/i.test(line)) sock.end('221 Bye\r\n');
+    });
+  }).listen(0, '127.0.0.1');
+  await once(smtpSrv, 'listening');
+  t.after(() => smtpSrv.close());
+  const okTransport = createLoopbackSmtpTransport({ host: '127.0.0.1', port: smtpSrv.address().port });
+  const okTick = await processNextEmailOutbox(db.workerPool, okTransport, { maxAttempts: 3 });
+  assert.equal(okTick.processed, true);
+  assert.equal(okTick.status, 'SENT');
+  assert.equal(okTick.deduplicated, false);
+  assert.equal(received.length, 1);
+  assert.match(received[0], /X-Entity-Ref-ID:/);
+
+  // Forced duplicate replay of the same event_id MUST deduplicate (0 second email sent).
+  await db.workerPool.query("UPDATE mf_platform.outbox_event SET status='PENDING' WHERE event_id=$1", [okTick.eventId]);
+  const replayTick = await processNextEmailOutbox(db.workerPool, okTransport, { maxAttempts: 3 });
+  assert.equal(replayTick.status, 'SENT');
+  assert.equal(replayTick.deduplicated, true);
+  assert.equal(received.length, 1);
+  okTransport.close();
 });

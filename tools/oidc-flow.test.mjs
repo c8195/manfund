@@ -14,6 +14,7 @@ async function route(path){
   const source=readFileSync(new URL('../apps/web/app/api/auth/'+path+'/route.ts',import.meta.url),'utf8');
   const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
     .replace(/from ['"][.\/]+packages\/identity\/provider-mfa.mjs['"]/g,'from '+JSON.stringify(new URL('../packages/identity/provider-mfa.mjs',import.meta.url).href))
+    .replace(/from ['"][.\/]+packages\/identity\/provider-recovery.mjs['"]/g,'from '+JSON.stringify(new URL('../packages/identity/provider-recovery.mjs',import.meta.url).href))
     .replaceAll("'next/server'",JSON.stringify(nextServer))
     .replace(/from ['"][.\/]+lib\/oidc-server['"]/g,'from '+JSON.stringify(new URL('../apps/web/lib/oidc-server.ts',import.meta.url).href))
     .replace(/from ['"][.\/]+lib\/onboarding-machine['"]/g,'from '+JSON.stringify(new URL('../apps/web/lib/onboarding-machine.ts',import.meta.url).href));
@@ -89,6 +90,8 @@ test('OIDC callback reads authoritative saved stage before choosing the landing 
   assert.match((await GET(request(bound))).headers.get('location'),/mfa_error=verification_required/);
   assert.match((await GET(request({...bound,expectedSubject:'another-user'}))).headers.get('location'),/mfa_error=account_changed/);
   assert.match((await GET(request({...bound,sessionHash:'changed'}))).headers.get('location'),/mfa_error=session_changed/);
+  assert.match((await GET(request({...bound,purpose:'setup-recovery',expectedSubject:'another-user'}))).headers.get('location'),/mfa_error=account_changed/);
+  assert.match((await GET(request({...bound,purpose:'setup-recovery',sessionHash:'changed'}))).headers.get('location'),/mfa_error=session_changed/);
 });
 
 test('logout clears app and OIDC cookies and returns provider logout without accepting cross-origin requests',async()=>{
@@ -108,17 +111,19 @@ test('MFA start binds the intended account/session and does not treat enrollment
   t.mock.method(globalThis,'fetch',async()=>Response.json({authorization_endpoint:issuer+'/protocol/openid-connect/auth'}));
   const {GET}=await route('oidc/start');
   const user=signCookiePayload({issuer,subject:'expected-user',expiresAt:Date.now()+60000});
-  for(const purpose of ['setup-mfa','verify-mfa']){
+  for(const purpose of ['setup-mfa','verify-mfa','setup-recovery']){
     const request=new NextRequest('http://127.0.0.1:3000/api/auth/oidc/start?purpose='+purpose,{headers:{host:'127.0.0.1:3000',cookie:'mf_session=test-session; mf_oidc_session='+user}});
     const response=await GET(request);const target=new URL(response.headers.get('location'));
-    assert.equal(target.searchParams.get('kc_action'),purpose==='setup-mfa'?'CONFIGURE_TOTP':null);
+    assert.equal(target.searchParams.get('kc_action'),purpose==='setup-mfa'?'CONFIGURE_TOTP':purpose==='setup-recovery'?'CONFIGURE_RECOVERY_AUTHN_CODES':null);
     assert.equal(target.searchParams.get('prompt'),'login');
     const tx=verifyCookiePayload(response.cookies.get('mf_oidc_tx').value);
     assert.equal(tx.expectedSubject,'expected-user');assert.equal(tx.purpose,purpose);
     assert.equal(tx.sessionHash,createHash('sha256').update('test-session').digest('hex'));
   }
-  const missing=await GET(new NextRequest('http://127.0.0.1:3000/api/auth/oidc/start?purpose=verify-mfa'));
-  assert.match(missing.headers.get('location'),/session_required/);
+  for (const purpose of ['verify-mfa','setup-recovery']) {
+    const missing=await GET(new NextRequest('http://127.0.0.1:3000/api/auth/oidc/start?purpose='+purpose));
+    assert.match(missing.headers.get('location'),/session_required/);
+  }
 });
 
 test('MFA start preserves google provider hint so Google-only users are not sent to a Keycloak password form',async t=>{

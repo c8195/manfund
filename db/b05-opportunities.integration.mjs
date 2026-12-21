@@ -135,15 +135,27 @@ test('AT-B05-PG projects, episodes, role calls, RLS, assessments, sharp watermar
   const detail = await call('opportunities/detail?id=' + opp1.id, null, b.tok, 200);
   assert.equal(detail.opportunity.title, 'Director of Photography');
   const savedDraft = await call('opportunities/drafts', { opportunityId: opp1.id, coverNote: 'My draft reel note' }, b.tok, 200);
+  const edited = await call('opportunities/drafts', { opportunityId: opp1.id, coverNote: 'Newer draft', expectedVersion: savedDraft.version }, b.tok, 200);
+  assert.equal(edited.version, savedDraft.version + 1);
+  await call('opportunities/drafts', { opportunityId: opp1.id, coverNote: 'Stale tab overwrite', expectedVersion: savedDraft.version }, b.tok, 409);
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PAUSED', expectedVersion: 3 }, a.tok, 200);
   await call('opportunities/drafts/submit', { draftId: savedDraft.id }, b.tok, 409);
   const reloadedDrafts = await call('opportunities/drafts', null, b.tok, 200);
-  assert.equal(reloadedDrafts.drafts[0].coverNote, 'My draft reel note');
+  assert.equal(reloadedDrafts.drafts[0].coverNote, 'Newer draft');
   // Resume PUBLISHED so search tests see both calls
   await call('opportunities/transition', { opportunityId: opp1.id, nextStatus: 'PUBLISHED', expectedVersion: 4 }, a.tok, 200);
 
   // DEF-011: double-submit on a live draft MUST return 409 ALREADY_SUBMITTED
   const subDraft = await call('opportunities/drafts', { opportunityId: opp2.id, coverNote: 'Editor pitch' }, b.tok, 200);
+  const concurrentEdits = await Promise.all(['Tab one', 'Tab two'].map(async coverNote => {
+    const response = await fetch(await app.getUrl() + '/api/v1/opportunities/drafts', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + b.tok },
+      body: JSON.stringify({ opportunityId: opp2.id, coverNote, expectedVersion: subDraft.version }),
+    });
+    await response.json();
+    return response.status;
+  }));
+  assert.deepEqual(concurrentEdits.sort(), [200, 409]);
   await call('opportunities/drafts/submit', { draftId: subDraft.id }, b.tok, 200);
   await call('opportunities/drafts/submit', { draftId: subDraft.id }, b.tok, 409);
 
