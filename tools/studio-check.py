@@ -51,7 +51,7 @@ with sync_playwright() as pw:
         check_a11y(page, f'/ ({width})')
 
         # 1b. Server-side middleware redirect: unauthenticated hits to protected URLs redirect straight to /login?next=...
-        for protected in ('/projects', '/opportunities', '/onboarding', '/profile/edit', '/portfolio', '/assessments', '/search'):
+        for protected in ('/projects', '/opportunities', '/onboarding', '/profile/edit', '/portfolio', '/assessments', '/search', '/applications', '/vault', '/settings/notifications'):
             page.goto(base + protected, wait_until='networkidle')
             assert '/login' in page.url and 'next=' in page.url, f'Expected redirect to /login?next= from {protected}, got {page.url}'
 
@@ -215,8 +215,11 @@ with sync_playwright() as pw:
         page.goto(base + '/safety', wait_until='networkidle')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /safety ({width})'
 
-        # 8b. B05 end-to-end: /projects (series + episode) -> /opportunities -> /search -> /assessments (sharp watermarks)
-        page.goto(base + '/projects', wait_until='networkidle')
+        # 8b. B05 progressive gate: typing /opportunities with 0 projects redirects to /projects!
+        page.goto(base + '/opportunities', wait_until='networkidle')
+        page.wait_for_url(f'{base}/projects?reason=create_project_first')
+
+        # /projects (series + episode) -> unlocks /opportunities?step=draft -> /opportunities?step=manage -> /search -> /assessments
         page.get_by_label('Project title').fill(f'Studio Series {width}')
         page.get_by_label('Production format').select_option('series')
         with page.expect_response(lambda r: '/api/proxy/opportunities/projects' in r.url and r.request.method == 'POST') as pr_res:
@@ -230,6 +233,7 @@ with sync_playwright() as pw:
         with page.expect_response(lambda r: '/api/proxy/opportunities/create' in r.url) as op_res:
             page.get_by_role('button', name='Save draft role call').click()
         assert op_res.value.status == 201
+        page.wait_for_url(f'{base}/opportunities?step=manage')
         check_a11y(page, f'/opportunities ({width})')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /opportunities ({width})'
 
@@ -243,9 +247,11 @@ with sync_playwright() as pw:
         expect(page.get_by_text('Review permission required')).to_be_visible()
         check_a11y(page, f'/reviews ({width})')
 
-        # Authenticated / shows Guided Workspace readiness progress bar
+        # Authenticated / shows Guided Workspace readiness progress bar + Live community feeds
         page.goto(base + '/', wait_until='networkidle')
         expect(page.get_by_text('Account readiness:')).to_be_visible()
+        expect(page.get_by_role('heading', name='Live role calls')).to_be_visible()
+        expect(page.get_by_role('heading', name='Community creators')).to_be_visible()
         check_a11y(page, f'/ dashboard ({width})')
 
         page.goto(base + '/assessments', wait_until='networkidle')
@@ -255,6 +261,25 @@ with sync_playwright() as pw:
         expect(page.locator('main img')).to_have_count(2)
         check_a11y(page, f'/assessments ({width})')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on /assessments ({width})'
+
+        # 8c. B06 progressive URL guards + UI routes: /applications, /vault, /settings/notifications
+        # Jumping straight to /vault?step=grants with 0 verified projects redirects cleanly back to /vault locked gate!
+        page.goto(base + '/vault?step=grants', wait_until='networkidle')
+        page.wait_for_url(f'{base}/vault')
+        expect(page.get_by_role('heading', name='Verify a project first to unlock Studio Vault')).to_be_visible()
+
+        for b06_route, heading in (
+            ('/applications', 'Applications & Interviews'),
+            ('/vault', 'Studio Vault'),
+            ('/settings/notifications', 'Notifications & Alerts'),
+        ):
+            page.goto(base + b06_route, wait_until='networkidle')
+            expect(page.get_by_role('heading', name=heading, exact=True)).to_be_visible()
+            check_a11y(page, f'{b06_route} ({width})')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'overflow on {b06_route} ({width})'
+        # Verify mandatory security alerts stay locked checked & disabled in /settings/notifications
+        expect(page.locator('#pref-inapp-VAULT_SECURITY')).to_be_disabled()
+        expect(page.locator('#pref-inapp-SECURITY_ALERT')).to_be_disabled()
 
         # DEF-006: mismatched Origin MUST be denied even if x-mf-csrf: 1 is present
         csrf_proxy = context.request.post(

@@ -1,7 +1,7 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Clapperboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
+import { Bell, Clapperboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
@@ -48,7 +48,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         { href: '/search', label: t('navSearch') },
         { href: '/projects', label: t('navProjects') },
         { href: '/opportunities', label: t('navOpportunities') },
+        { href: '/applications', label: t('navApplications') },
         { href: '/assessments', label: t('navAssessments') },
+        { href: '/vault', label: t('navVault') },
         { href: '/portfolio', label: t('navPortfolio') },
         { href: '/profile/edit', label: t('navProfile') },
         { href: '/settings/security', label: t('navSecurity') },
@@ -111,6 +113,16 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {account ? (
               <>
+                {isReady && (
+                  <Link
+                    href="/settings/notifications"
+                    className="mf-btn mf-btn-outline-light mf-btn-sm mf-hide-sm"
+                    aria-label={t('navAlerts')}
+                    title={t('navAlerts')}
+                  >
+                    <Bell size={15} />
+                  </Link>
+                )}
                 {isReady && handle && (
                   <Link href={`/u/${encodeURIComponent(handle)}`} className="mf-hide-sm" style={{ textDecoration: 'none' }}>
                     <Badge tone="success">
@@ -193,6 +205,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                         {item.label}
                       </Link>
                     ))}
+                    {isReady && (
+                      <Link
+                        href="/settings/notifications"
+                        className="mf-nav-link"
+                        aria-current={pathname === '/settings/notifications' ? 'page' : undefined}
+                        onClick={() => setDrawerOpen(false)}
+                      >
+                        {t('navAlerts')}
+                      </Link>
+                    )}
                     {stepMeta && (
                       <div className="mf-step-pill" style={{ justifyContent: 'center', marginBottom: '0.25rem' }}>
                         Step {stepMeta.stepNumber} of {stepMeta.totalSteps} · {stepMeta.label}
@@ -246,6 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="mf-footer-links">
             <Link href="/help">{t('navHelp')}</Link>
             <Link href="/safety">{t('navSafety')}</Link>
+            {isReady && <Link href="/settings/notifications">{t('navAlerts')}</Link>}
             {isReady && <Link href="/settings/security">{t('navSecurity')}</Link>}
             <Link href="/studio">{t('navStudio')}</Link>
           </div>

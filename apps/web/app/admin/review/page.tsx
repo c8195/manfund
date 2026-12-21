@@ -114,6 +114,7 @@ export default function OpportunityAdminReviewPage() {
           <p className="mf-muted" style={{ margin: 0 }}>
             Review access is a permission assigned to a user, separate from their creator profile. It must be active, with current MFA. You can create and submit projects without this permission. Project owners cannot approve their own verification, and no Vault is needed for this review.
           </p>
+          <Link href="/settings/security" className="mf-btn mf-btn-primary">Set up or verify MFA</Link>
         </div>
       )}
 

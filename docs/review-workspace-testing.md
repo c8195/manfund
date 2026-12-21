@@ -1,5 +1,7 @@
 # Test the review workspace locally
 
+For manual login, password generation and authenticator setup, follow [Local reviewer login](local-reviewer-login.md). The automated test below does not provision your application account.
+
 Reviewers are users with an assigned, active review permission and current MFA. No global administrator role or Studio Vault is required. Project owners submit projects; an independent permitted user reviews them. A reviewer cannot approve their own project. An account without permission correctly receives an access explanation.
 
 1. Open Windows PowerShell.

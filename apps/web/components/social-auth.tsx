@@ -13,7 +13,8 @@ export function GoogleMark() {
   );
 }
 
-export function SocialAuthButtons({ mode = 'signin' }: { mode?: 'signin' | 'signup' }) {
+export function SocialAuthButtons({ mode = 'signin', next }: { mode?: 'signin' | 'signup'; next?: string }) {
+  const suffix = next ? '&next=' + encodeURIComponent(next) : '';
   const googleLabel = mode === 'signup' ? 'Sign up with Google' : 'Continue with Google';
   const keycloakLabel =
     mode === 'signup'
@@ -23,7 +24,7 @@ export function SocialAuthButtons({ mode = 'signin' }: { mode?: 'signin' | 'sign
   return (
     <div className="mf-stack-sm">
       <a
-        href="/api/auth/oidc/start?provider=google"
+        href={'/api/auth/oidc/start?provider=google'+suffix}
         className="mf-btn mf-btn-secondary"
         style={{ width: '100%', justifyContent: 'center', fontWeight: 600 }}
       >
@@ -31,7 +32,7 @@ export function SocialAuthButtons({ mode = 'signin' }: { mode?: 'signin' | 'sign
         <span>{googleLabel}</span>
       </a>
       <a
-        href="/api/auth/oidc/start?provider=keycloak"
+        href={'/api/auth/oidc/start?provider=keycloak'+suffix}
         className="mf-btn mf-btn-primary"
         style={{ width: '100%', justifyContent: 'center' }}
       >

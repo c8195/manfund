@@ -40,10 +40,12 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const { createAuthHttpHandler } = await import('../../../packages/identity/auth-http.mjs');
   const { createProfileHttpHandler } = await import('../../../packages/profile/profile-http.mjs');
   const { createOpportunitiesHttpHandler } = await import('../../../packages/opportunities/opportunities-http.mjs');
+  const { createHiringHttpHandler } = await import('../../../packages/hiring/hiring-http.mjs');
   const health = healthHandler(pool ? postgresReadiness(pool) : undefined);
   const authHandler = createAuthHttpHandler({ authPool: authPool ?? null });
   const profileHandler = createProfileHttpHandler({ authPool: authPool ?? null });
   const opportunitiesHandler = createOpportunitiesHttpHandler({ authPool: authPool ?? null });
+  const hiringHandler = createHiringHttpHandler({ authPool: authPool ?? null });
   let closed = false;
   const idleError = () => { /* Readiness handles the next connection attempt. */ };
   pool?.on?.('error', idleError);
@@ -80,6 +82,10 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
     }
     if (req.url?.startsWith('/api/v1/opportunities/')) {
       runSafe(() => opportunitiesHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/hiring/')) {
+      runSafe(() => hiringHandler(req, res));
       return;
     }
     next();

@@ -87,6 +87,13 @@ const m17 = readDb('migrations/0017_b05_assessments.sql');
 const m18 = readDb('migrations/0018_b05_search.sql');
 const m19 = readDb('migrations/0019_b05_review_and_profile_search.sql');
 const m20 = readDb('migrations/0020_audit_hardening.sql');
+const m21 = readDb('migrations/0021_provider_mfa_reviewer.sql');
+const m22 = readDb('migrations/0022_b06_applications.sql');
+const m25 = readDb('migrations/0025_application_evidence.sql');
+const m26 = readDb('migrations/0026_interview_plans.sql');
+const m27 = readDb('migrations/0027_b06_hardening.sql');
+const m24 = readDb('migrations/0024_vault_readiness.sql');
+const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
 
 let started = false;
@@ -253,8 +260,70 @@ try {
   psql("SET ROLE mf_auth; UPDATE mf_opportunities.project SET publisher_verified=true;", { expectError: 'permission denied' });
   assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_opportunities.public_search_opportunities;').split('\n').pop(), '0');
 
+  // 8. B06 migrations 0021-0025 idempotent replay + RLS + integrity CHECK parity
+  for (const mig of [m21, m22, m23, m24, m25, m26, m27]) {
+    psql(mig);
+    psql(mig);
+  }
+  assert.equal(psql('SELECT count(*) = 27 AND max(version) = 27 FROM mf_meta.schema_version;'), 't');
+  const b06Rls = psql(`SET ROLE mf_auth;
+    SELECT bool_and(row_security_active(name::regclass)) FROM unnest(ARRAY[
+      'mf_hiring.application','mf_hiring.interview_round','mf_hiring.inquiry_message',
+      'mf_hiring.notification_preference','mf_hiring.notification_inbox',
+      'mf_vault.studio_vault','mf_vault.vault_grant'
+    ]) AS name;`).split('\n').pop();
+  assert.equal(b06Rls, 't', 'Expected RLS active on all 7 B06 mf_hiring/mf_vault tables');
+  psql(`INSERT INTO mf_opportunities.project(id,owner_id,title,format,region,primary_language,publisher_verified,photo_id_live_match,evidence_status)
+    VALUES ('81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','Docker Film','film','Hyderabad','te',true,true,'APPROVED');
+    INSERT INTO mf_opportunities.opportunity(id,project_id,owner_id,department,craft_id,title,language,region,engagement_type,pay_status,status)
+    VALUES ('81000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','Camera','cinematographer','DP Call','te','Hyderabad','CONTRACT','UNPAID','PUBLISHED');`);
+  // Automated consequential decision without human_actor_id MUST fail CHECK
+  psql(`INSERT INTO mf_hiring.application(id,opportunity_id,project_id,owner_id,applicant_id,qualifying_basis,status,human_actor_id)
+    VALUES ('81000000-0000-4000-8000-000000000010','81000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','PROVISIONAL_PENDING_REVIEW','REJECTED',NULL);`,
+    { expectError: 'check constraint' });
+  // Duplicate active application MUST fail partial unique index uq_active_application
+  psql(`INSERT INTO mf_hiring.application(id,opportunity_id,project_id,owner_id,applicant_id,qualifying_basis,status)
+    VALUES ('81000000-0000-4000-8000-000000000011','81000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','PROVISIONAL_PENDING_REVIEW','SUBMITTED');`);
+  psql(`INSERT INTO mf_hiring.application(id,opportunity_id,project_id,owner_id,applicant_id,qualifying_basis,status)
+    VALUES ('81000000-0000-4000-8000-000000000012','81000000-0000-4000-8000-000000000002','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','PROVISIONAL_PENDING_REVIEW','SUBMITTED');`,
+    { expectError: 'duplicate key' });
+  // Unapproved meeting URL rejected by regex CHECK
+  psql(`INSERT INTO mf_hiring.interview_round(id,application_id,owner_id,applicant_id,round_number,title,meeting_url)
+    VALUES ('81000000-0000-4000-8000-000000000020','81000000-0000-4000-8000-000000000011','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002',1,'Screen','https://evil.example/call');`,
+    { expectError: 'check constraint' });
+  // Mandatory security notification cannot be muted
+  psql(`INSERT INTO mf_hiring.notification_preference(account_id,event_type,in_app,email,mandatory)
+    VALUES ('80000000-0000-4000-8000-000000000001','VAULT_SECURITY',false,true,true);`,
+    { expectError: 'check constraint' });
+  // Vault cannot be READY without both policy checks; candidate membership blocked on vault_grant
+  psql(`INSERT INTO mf_vault.studio_vault(id,project_id,owner_id,status,storage_policy_ok,access_policy_ok)
+    VALUES ('81000000-0000-4000-8000-000000000030','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','READY',true,false);`,
+    { expectError: 'check constraint' });
+  psql(`INSERT INTO mf_vault.studio_vault(id,project_id,owner_id,status,storage_policy_ok,access_policy_ok)
+    VALUES ('81000000-0000-4000-8000-000000000030','81000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','READY',true,true);`);
+  psql(`INSERT INTO mf_vault.vault_grant(id,vault_id,owner_id,grantee_id,scope,is_candidate_membership,expires_at)
+    VALUES ('81000000-0000-4000-8000-000000000031','81000000-0000-4000-8000-000000000030','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','READ_METADATA',true,now()+interval '1 hour');`,
+    { expectError: 'check constraint' });
+  // Unscoped mf_auth sees zero applications and zero vaults
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_hiring.application;').split('\n').pop(), '0');
+  assert.equal(psql('SET ROLE mf_auth; SELECT count(*) FROM mf_vault.studio_vault;').split('\n').pop(), '0');
+  // 0027: Overlapping interview ranges MUST fail tstzrange exclusion trigger; plan revision ledger immutable
+  psql(`SELECT set_config('manfund.account_id','80000000-0000-4000-8000-000000000001',false);
+    UPDATE mf_hiring.application SET status='SHORTLISTED', human_actor_id='80000000-0000-4000-8000-000000000001', version=version+1 WHERE id='81000000-0000-4000-8000-000000000011';
+    INSERT INTO mf_hiring.interview_round(id,application_id,owner_id,applicant_id,coordinator_id,round_number,title,scheduled_at,duration_minutes,status)
+    VALUES ('81000000-0000-4000-8000-000000000021','81000000-0000-4000-8000-000000000011','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000001',1,'Slot A',now()+interval '2 days',30,'SCHEDULED');`);
+  psql(`INSERT INTO mf_hiring.interview_round(id,application_id,owner_id,applicant_id,coordinator_id,round_number,title,scheduled_at,duration_minutes,status)
+    VALUES ('81000000-0000-4000-8000-000000000022','81000000-0000-4000-8000-000000000011','80000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000002','80000000-0000-4000-8000-000000000001',2,'Overlap',now()+interval '2 days'+interval '15 minutes',30,'SCHEDULED');`,
+    { expectError: 'INTERVIEW_SLOT_CONFLICT' });
+  psql(`INSERT INTO mf_hiring.interview_plan_revision(id,application_id,round_id,version,coordinator_id,snapshot)
+    VALUES ('81000000-0000-4000-8000-000000000025','81000000-0000-4000-8000-000000000011','81000000-0000-4000-8000-000000000021',1,'80000000-0000-4000-8000-000000000001','{}'::jsonb);`);
+  psql(`UPDATE mf_hiring.interview_plan_revision SET snapshot='{"tampered":true}'::jsonb WHERE id='81000000-0000-4000-8000-000000000025';`,
+    { expectError: 'IMMUTABLE_REVISION_LEDGER' });
+  psql(`DELETE FROM mf_hiring.interview_plan_revision WHERE id='81000000-0000-4000-8000-000000000025';`,
+    { expectError: 'IMMUTABLE_REVISION_LEDGER' });
+
   const evidence = {
-    check: 'B02/B03/B04 Docker postgres:19 container parity with RLS (R23/R60)',
+    check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
     result: 'PASS',
     image,
@@ -281,6 +350,8 @@ try {
       'public_card_by_handle security-barrier view deployed for /u/[handle]',
       '0016-0020 B05 + audit hardening idempotent replay (schema_version count=20, max=20)',
       'mf_auth denied UPDATE on project.publisher_verified; revoked MFA rejected; expectedVersion enforced; attempt RLS split + immutability trigger active',
+      '0021-0027 provider MFA + B06 hiring/vault/interview hardening idempotent replay (schema_version count=27, max=27)',
+      'RLS active on all 7 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, and IMMUTABLE_REVISION_LEDGER all enforced',
     ],
   };
 

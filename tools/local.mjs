@@ -104,6 +104,7 @@ try {
     console.log('Synthetic local data is retained across restarts. Press Ctrl+C to stop.');
   }
 } catch (error) {
+  if (error instanceof Error && /Saved local database|locked|in use|incompatible|postmaster\.pid/i.test(error.message)) console.error(error.message);
   if (process.argv.includes('--studio-check')) console.error('Studio check failed', error.name);
   await close().catch(() => {});
   console.error('Local startup failed. Check build outputs, PG_BIN and available local ports.');

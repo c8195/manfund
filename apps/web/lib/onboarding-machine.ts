@@ -182,6 +182,8 @@ const PROTECTED_WORKSPACE_PREFIXES = [
   '/projects',
   '/opportunities',
   '/assessments',
+  '/applications',
+  '/vault',
   '/portfolio',
   '/admin',
   '/reviews',

@@ -1,3 +1,26 @@
+# Recovery checkpoint on fe25faf working tree
+
+The historical proposed remediation order below is superseded. Slice `0027_b06_hardening.sql` (2026-12-21T03:47Z) verified interview overlap/immutability/planVersion concurrency and expanded the auth matrix (56 tables, 432 columns, 16 definers, 0 exceptions; Docker `postgres:19` `0001`–`0027` PASS). DEF-001/002/003/008–013 have local regression evidence in db/b05-opportunities.integration.mjs, including revoked review MFA, version checks, tamper denial, task ownership, duplicate submit and appeal assignment. DEF-006 repeated at two widths. DEF-007 stage and correlation cases exercised, production key custody untested. DEF-014 runner renamed and DEF-015 service removed in source. DEF-004 global timed pool remains a local decision only. DEF-005 tracker accuracy synced through `0027`; see `TESTS.csv` (honest `NOT RUN`/`BLOCKED` retained for incomplete full scenarios). No inference of full ASVS compliance.
+
+| ID | Risk | Observation and disposition | Evidence or next test |
+|---|---|---|---|
+| REC-01 | P1 | Logout retained in-flight transaction. Malformed expiry and coerced timestamps passed. Cleared cookie, stricter claims and authorized-party checks. | oidc-flow and reviewer-mfa |
+| REC-02 | P0 | Non-ready Vault grant returned 201. Retry never progressed. Fixed grant guard, retry and suspension revocation in 0024. | b06-hiring-vault |
+| REC-03 | P1 | Scheduling ignored shortlist and accepted past dates. UI fabricated tomorrow. Explicit local date, private outcome projection and stage check added. | multi-account and b06-hiring-vault |
+| REC-04 | P1 | Duplicate message and notification possible on retry. Optional UUID bound to sender, application and text. UI reuses it while unchanged. | concurrent retry, conflict and outsider tests |
+| REC-05 | P0 | Self-declared eligibility returned 201. Require identity and database evidence. No reusable pass issuer available. | no proof 403, pending assessment 201 |
+| REC-06 | P0 | Direct restricted-role applicant update could shortlist itself. Migration 0025 limits changed fields and stages and binds interview and message parties. | direct update now 42501 |
+| REC-07 | P1 | Login lost intended screen. Signed allowlisted read-only resume for ready sessions. | OIDC suite |
+| REC-08 | P1 partial | `0027_b06_hardening.sql` adds `duration_minutes` (15–180), advisory-lock + `tstzrange` overlap guard (`23P01` `INTERVIEW_SLOT_CONFLICT`), append-only `interview_plan_revision` immutability trigger (`42501` `IMMUTABLE_REVISION_LEDGER`), server-owned initial `plan_version = 1` (ignores forged client `planVersion`), required integer `planVersion` on `interviews/cancel`, and `/applications` reschedule/cancel/duration/history UI. **Open:** delegated non-owner coordinator identity and interviewer availability windows. | MF-087/088, delegated coordinator identity & availability |
+| REC-09 | P1 open | No delegated inbox revocation or durable mail delivery proof. | MF-097/166, revoke before notification open |
+| REC-10 | P1 open | Session-only elevation does not prove approved confidential client or operation-specific authorization. | MF-122 requires design review |
+| REC-11 | P1 open | Vault policy booleans are local assertions. No infrastructure attestation, external compensation or production storage demonstrated. | MF-119 failure injection |
+| REC-12 | P1 partial | `db/auth-matrix.integration.mjs` adds real isolated Keycloak 26.8.3 + PG 19.0 scoped checks (`AUTH-003/010/013/015/018/019/027/030` plus helper/discovery checks for `009`/`017`). **Open:** recovery codes, provider-side TOTP removal, live expired TOTP prompt, live Google linking, password-reset SMTP (Keycloak `VERIFY_EMAIL`/reset requires SMTP → local Mailpit), multi-tab refresh, and refresh-token rotation. | Remaining AUTH matrix rows |
+| REC-13 | P1 open | B06 table access is still broader than the API projection. Current account context is trusted inside the adapter. Legacy evidence needs review. | Review SQL read grants, evidence authenticity, event history and role separation before deployment |
+| REC-14 | P2 open | Draft edit conflicts, long thread pagination and interrupted sends after refresh are incomplete. | Race two tabs, inspect message 201 and resume after timeout |
+
+---
+
 # MAN-FUND Defect Register (`B01`–`B05` Audit & Remediation @ `fc953b2-wt-hardening`)
 
 **Last Updated:** `2026-12-20T12:29:30Z` · **Evidence:** `docs/evidence/B05-hardening.json`, `docs/evidence/B02-docker-parity.json`  

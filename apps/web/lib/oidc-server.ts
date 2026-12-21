@@ -55,3 +55,24 @@ export interface OidcSessionUser {
   authenticatedAt: number;
   expiresAt: number;
 }
+
+// Retain only known read-only screens. Never put arbitrary query data in a transaction cookie.
+export function resumeScreen(input?: string | null): string | undefined {
+  if (!input || input.length > 512) return;
+  const [path, search] = input.split('?');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!['/applications','/projects','/opportunities','/assessments','/portfolio','/vault','/search',
+    '/settings/security','/settings/notifications','/profile/edit','/reviews','/reviews/profile'].includes(path)
+    && !(path.startsWith('/opportunities/') && uuid.test(path.slice('/opportunities/'.length)))) return;
+  const params = new URLSearchParams(search);
+  const safe = new URLSearchParams();
+  if (path === '/applications') {
+    const tab = params.get('tab');
+    if (tab === 'owner' || tab === 'candidate') safe.set('tab', tab);
+    const id = params.get('app');
+    if (id && uuid.test(id)) safe.set('app', id);
+    const step = params.get('step');
+    if (step && ['review','interviews','messages'].includes(step)) safe.set('step', step);
+  }
+  return safe.size ? path+'?'+safe.toString() : path;
+}

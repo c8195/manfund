@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { normalizeEmail } from './email-verification.mjs';
 import { createConsentGate } from './age-consent.mjs';
+import { providerMfa } from './provider-mfa.mjs';
 
 const digest = value => createHash('sha256').update(value).digest();
 const secret = () => randomBytes(24).toString('base64url');
@@ -158,6 +159,13 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       new Date(expiresAt), digest(sessToken), deviceId, account.revocation_epoch,
     );
     await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'login.succeeded');
+    await query('SELECT mf_identity.apply_local_reviewer($1)',digest(sessToken));
+    const mfa=providerMfa({amr:body.mfa?.amr,auth_time:body.mfa?.verifiedAt/1000});
+    if(mfa) {
+      await query(`INSERT INTO mfa_assertion(id,account_id,session_id,issuer,subject,audience,amr,verified_at,expires_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,randomUUID(),id,sessionId,binding.issuer,binding.subject,binding.audience,mfa.amr,new Date(mfa.verifiedAt),new Date(Math.min(expiresAt,mfa.verifiedAt+300000)));
+      await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)',id,'mfa.verified');
+    }
     return [200, {
       account: await accountProgress(client, account, binding),
       session: { sessionId, accountId: id, deviceId, token: sessToken, expiresAt, elevated: false, epoch: account.revocation_epoch },
@@ -221,6 +229,9 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
         ORDER BY created_at DESC LIMIT 20`, id);
       return [200, {
         ...await accountProgress(client, account, binding),
+        reviewAccess: await one(`SELECT
+          (SELECT max(expires_at) FROM mf_profile.admin_capability WHERE account_id=$1 AND capability='opportunities' AND starts_at<=clock_timestamp() AND expires_at>clock_timestamp()) AS "grantExpiresAt",
+          (SELECT max(expires_at) FROM mfa_assertion WHERE account_id=$1 AND session_id=$2 AND revoked_at IS NULL AND verified_at<=clock_timestamp() AND expires_at>clock_timestamp() AND amr && ARRAY['totp','mfa']) AS "mfaExpiresAt"`,id,binding.id),
         currentSessionId: binding.id,
         sessions: sessions.rows.map(s => ({
           sessionId: s.id,

@@ -1,3 +1,15 @@
+# B01 through B06 recovery baseline, 21 December 2026
+
+Local main at fe25fafb0e487db86078d2ee1188dbd007fd534b plus uncommitted MFA, local tooling, B06, UI and package changes. HEAD alone cannot reproduce this work. No files staged or committed. B07 remains closed. The report below is historical.
+
+The Downloads PDF and the archived copy identified below both hash to SHA-256 1DACFB936FBCD9B1923013E42850C03957E71FD412D5EF1498FEF8CAC1594B5C. No PDF is tracked in Git. Extracted B06 delivery order, pending review, concurrency and empty Vault language agree with MASTER.md Edition 01. This is a scope check, not page-by-page equivalence. The supplied brief's collaboration acceptance extends past B06 under the master. No candidate membership, offer or acceptance added.
+
+[Inventory](B06_SYSTEM_INVENTORY.md) · [82-row crosswalk](B06_TRACEABILITY_MATRIX.md) · [architecture](B06_ARCHITECTURE_REVIEW.md) · [defects](DEFECT_REGISTER.md) · [readiness](B06_PRODUCTION_READINESS.md)
+
+Default node was v27.0.0-alpha.0.4.0. Local tests use installed Node 26.15.1 and pnpm 12.30.1, PostgreSQL 19, Python 3.14 and cached Docker images. Configuration examples include identity, mail, SMS, scanning and object storage. Local secrets were not inventoried. GitHub Actions declares frozen install, audit, lint, build, typecheck, tests and Docker parity. No hosted run. No dependency or lockfile change by this repair.
+
+---
+
 # MAN-FUND Baseline Audit Report (`B01`–`B05`)
 
 **Audit UTC:** `2026-12-20T11:25:00Z`  

@@ -142,6 +142,8 @@ test('sanitizeNextPath prevents open redirects and auth loops', () => {
   assert.equal(resolveAccountStage(null), 'UNAUTHENTICATED');
   assert.equal(isProtectedRoutePath('/projects'), true);
   assert.equal(isProtectedRoutePath('/opportunities/123'), true);
+  assert.equal(isProtectedRoutePath('/applications'), true);
+  assert.equal(isProtectedRoutePath('/vault'), true);
   assert.equal(isProtectedRoutePath('/u/priyadp'), false);
   assert.equal(isProtectedRoutePath('/'), false);
 });

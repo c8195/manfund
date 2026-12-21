@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './design-system.css';
 import { AppShell } from '../components/app-shell';
+import { QueryProvider } from '../components/query-provider';
 import { AuthProvider } from '../lib/auth-context';
 import { I18nProvider } from '../lib/i18n';
 
@@ -14,9 +15,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         <I18nProvider>
-          <AuthProvider>
-            <AppShell>{children}</AppShell>
-          </AuthProvider>
+          <QueryProvider>
+            <AuthProvider>
+              <AppShell>{children}</AppShell>
+            </AuthProvider>
+          </QueryProvider>
         </I18nProvider>
       </body>
     </html>

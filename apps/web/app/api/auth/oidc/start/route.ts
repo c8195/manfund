@@ -1,16 +1,31 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getOidcConfig, OIDC_TX_COOKIE, signCookiePayload } from '../../../../../lib/oidc-server';
+import { getOidcConfig, resumeScreen, OIDC_TX_COOKIE, OIDC_SESSION_COOKIE, signCookiePayload, verifyCookiePayload, type OidcSessionUser } from '../../../../../lib/oidc-server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const { issuer, clientId } = getOidcConfig();
-  const provider = req.nextUrl.searchParams.get('provider') === 'google' ? 'google' : 'keycloak';
+  const explicitProvider = req.nextUrl.searchParams.get('provider');
+  const purpose = req.nextUrl.searchParams.get('purpose');
+  const mfaAction = purpose === 'setup-mfa' || purpose === 'verify-mfa';
+  const activeUser = verifyCookiePayload<OidcSessionUser>(req.cookies.get(OIDC_SESSION_COOKIE)?.value);
+  const activeToken = req.cookies.get('mf_session')?.value;
+  // Preserve the user's original federated provider (e.g. google) during MFA actions
+  // so Google-only accounts are never dropped into a Keycloak password prompt they don't have.
+  const provider =
+    explicitProvider === 'google'
+      ? 'google'
+      : explicitProvider === 'keycloak'
+        ? 'keycloak'
+        : mfaAction && activeUser?.provider === 'google'
+          ? 'google'
+          : 'keycloak';
   const requestUrl = new URL(req.url);
   requestUrl.host = req.headers.get('host') ?? requestUrl.host;
   const origin = requestUrl.origin;
   const callbackUrl = `${origin}/api/auth/callback`;
+  if(mfaAction && (!activeUser || activeUser.issuer!==issuer || activeUser.expiresAt<=Date.now() || !activeToken)) return NextResponse.redirect(`${origin}/login?oidc_error=session_required`);
 
   try {
     const discRes = await fetch(`${issuer}/.well-known/openid-configuration`, {
@@ -45,12 +60,16 @@ export async function GET(req: NextRequest) {
     if (provider === 'google') {
       authUrl.searchParams.set('kc_idp_hint', 'google');
     }
+    if (mfaAction) authUrl.searchParams.set('prompt', 'login');
+    if (purpose === 'setup-mfa') authUrl.searchParams.set('kc_action', 'CONFIGURE_TOTP');
 
     const res = NextResponse.redirect(authUrl.href);
     const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
     res.cookies.set(
       OIDC_TX_COOKIE,
-      signCookiePayload({ state, nonce, codeVerifier, callbackUrl, provider, exp: Date.now() + 600_000 }),
+      signCookiePayload({ state, nonce, codeVerifier, callbackUrl, provider, next: mfaAction ? undefined : resumeScreen(req.nextUrl.searchParams.get('next')), purpose:mfaAction?purpose:undefined,
+        expectedSubject:mfaAction?activeUser?.subject:undefined,
+        sessionHash:mfaAction?createHash('sha256').update(activeToken!).digest('hex'):undefined, exp: Date.now() + 600_000 }),
       { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/', maxAge: 600 },
     );
     return res;

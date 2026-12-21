@@ -21,7 +21,7 @@ interface BlockedEntry {
 }
 
 export default function SecuritySettingsPage() {
-  const { account, loading, refresh, signOut } = useAuth();
+  const { account, oidcUser, loading, refresh, signOut } = useAuth();
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [blocks, setBlocks] = useState<BlockedEntry[]>([]);
   const [newEmail, setNewEmail] = useState('');
@@ -46,6 +46,34 @@ export default function SecuritySettingsPage() {
       setNewEmail(account.email);
     }
   }, [account, loadData]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mfaErr = params.get('mfa_error');
+    const reason = params.get('reason');
+    if (mfaErr === 'account_changed') {
+      setNotice({ tone: 'danger', text: 'MFA was not activated because you signed in with a different account. Use the exact same account.' });
+    } else if (mfaErr === 'session_changed') {
+      setNotice({ tone: 'danger', text: 'MFA was not activated because your browser session changed during verification. Try again.' });
+    } else if (mfaErr === 'verification_required' && reason === 'missing_amr_otp') {
+      setNotice({
+        tone: 'danger',
+        text: 'Your identity provider did not return a fresh authenticator OTP claim (amr: otp). Google-only accounts have no Keycloak password — use the local reviewer Keycloak account (from .\\tools\\setup-local-reviewer.ps1) for TOTP-gated review actions.',
+      });
+    } else if (mfaErr === 'verification_required' && reason === 'stale_auth_time') {
+      setNotice({ tone: 'danger', text: 'Your authenticator verification was older than 5 minutes. Select Verify MFA and enter a fresh code.' });
+    } else if (mfaErr) {
+      setNotice({ tone: 'danger', text: 'MFA was not activated. Use the same account and verify a fresh authenticator code.' });
+    } else if (params.get('mfa') === 'verified') {
+      setNotice({ tone: 'success', text: 'MFA verified for this session.' });
+    } else if (params.get('mfa') === 'setup_returned') {
+      setNotice({ tone: 'info', text: 'Authenticator setup returned. Select Verify MFA to activate it for this session.' });
+    }
+  }, []);
+  useEffect(()=>{
+    if(!account?.reviewAccess?.mfaExpiresAt) return;
+    const timer=setTimeout(()=>void refresh(),Math.max(0,new Date(account.reviewAccess.mfaExpiresAt).getTime()-Date.now()+100));
+    return ()=>clearTimeout(timer);
+  },[account?.reviewAccess?.mfaExpiresAt,refresh]);
 
   async function handleRevoke(deviceId: string, isCurrent: boolean) {
     if (isCurrent) {
@@ -145,6 +173,44 @@ export default function SecuritySettingsPage() {
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+
+      <section className="mf-card mf-stack">
+        <h2 className="mf-h2">Authenticator &amp; review access</h2>
+        <p className="mf-muted">Set up an authenticator with your identity provider, then verify a fresh code to activate MFA for this session. Review permission is assigned separately.</p>
+        <div className="mf-row">
+          <Badge tone={account.reviewAccess?.grantExpiresAt ? 'success' : 'warning'}>{account.reviewAccess?.grantExpiresAt ? 'Project-review permission assigned' : 'No project-review permission'}</Badge>
+          <Badge tone={account.reviewAccess?.mfaExpiresAt ? 'success' : 'warning'}>{account.reviewAccess?.mfaExpiresAt ? 'MFA verified for this session' : 'MFA verification required'}</Badge>
+        </div>
+        {account.reviewAccess?.mfaExpiresAt && <p className="mf-hint">MFA expires {new Date(account.reviewAccess.mfaExpiresAt).toLocaleTimeString()}. Verify again after expiry.</p>}
+        {oidcUser ? (
+          <div className="mf-stack-sm">
+            {oidcUser.provider === 'google' && (
+              <Alert tone="info">
+                <strong>Signed in with Google:</strong> Your Google account has <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). Manage your Google password &amp; 2-Step Verification inside Google Account. For TOTP-gated project reviews or Vault creation in local dev, sign in with the separate <code>local-reviewer</code> Keycloak account created by <code>.\tools\setup-local-reviewer.ps1</code>.
+              </Alert>
+            )}
+            {oidcUser.provider === 'keycloak' && (
+              <p className="mf-hint" style={{ margin: 0 }}>
+                For the local <code>local-reviewer</code> account, the password is shown once when you run <code>.\tools\setup-local-reviewer.ps1</code>. If you forgot it, run <code>.\tools\setup-local-reviewer.ps1 -ResetPassword</code> (no email reset needed locally).
+              </p>
+            )}
+            <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+              <a className="mf-btn mf-btn-secondary" href={`/api/auth/oidc/start?purpose=setup-mfa&provider=${encodeURIComponent(oidcUser.provider === 'google' ? 'google' : 'keycloak')}`}>
+                Set up authenticator
+              </a>
+              <a className="mf-btn mf-btn-primary" href={`/api/auth/oidc/start?purpose=verify-mfa&provider=${encodeURIComponent(oidcUser.provider === 'google' ? 'google' : 'keycloak')}`}>
+                Verify MFA
+              </a>
+              <Link className="mf-btn mf-btn-secondary" href="/reviews">Open review workspace</Link>
+            </div>
+          </div>
+        ) : (
+          <div className="mf-stack-sm">
+            <p className="mf-muted">Sign in through Keycloak to enroll an authenticator. Synthetic registration alone cannot enroll provider MFA.</p>
+            <a className="mf-btn mf-btn-secondary" href="/api/auth/oidc/start?provider=keycloak">Sign in with Keycloak</a>
+          </div>
+        )}
+      </section>
 
       <div className="mf-grid-2">
         <section className="mf-card mf-stack">

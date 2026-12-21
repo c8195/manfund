@@ -1,0 +1,36 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND B06 Hiring & Studio Vault API (Synthetic Local)",
+    "version": "0.6.0",
+    "description": "Applications (provisional pending-review entry), multi-stage interviews, two-party inquiries, notification preferences/inbox, and owner-only MFA-gated Studio Vault creation with zero premature candidate membership."
+  },
+  "paths": {
+    "/api/v1/hiring/openapi.json": { "get": { "summary": "Hiring OpenAPI specification", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/applications": { "get": { "summary": "List caller applications (owner or applicant; notes/contacts filtered)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/applications/submit": { "post": { "summary": "Submit application with explicit contact consent (MF-083/096)", "responses": { "201": { "description": "Created" }, "403": { "description": "Missing verified identity or qualifying evidence, or self-application" }, "409": { "description": "Duplicate or closed" } } } },
+    "/api/v1/hiring/applications/consent": { "post": { "summary": "Update or revoke per-application contact-sharing consent", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/applications/withdraw": { "post": { "summary": "Applicant withdraws application (MF-085)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/applications/decide": { "post": { "summary": "Owner human decision with expectedVersion (MF-086/098)", "responses": { "200": { "description": "OK" }, "403": { "description": "Automated or unauthorized denied" }, "409": { "description": "Version conflict" } } } },
+    "/api/v1/hiring/interviews": { "get": { "summary": "List interview rounds (MF-087)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/interviews/revisions": { "get": { "summary": "List immutable interview plan revisions (MF-087)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/interviews/schedule": { "post": { "summary": "Schedule interview round with approved HTTPS meeting link (MF-088)", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/hiring/messages": { "get": { "summary": "Read scoped two-party inquiry messages (MF-097)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/messages/send": { "post": { "summary": "Send scoped inquiry message (MF-097)",
+      "requestBody": { "required": true, "content": { "application/json": { "schema": {
+        "type": "object", "required": ["applicationId", "body"], "properties": {
+          "applicationId": { "type": "string", "format": "uuid" },
+          "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "requestId": { "type": "string", "format": "uuid", "description": "Optional lowercase UUID v4 for one send. Reuse unchanged on retry." }
+        }
+      } } } },
+      "responses": { "201": { "description": "Stored or same sender and content replayed" }, "409": { "description": "Request ID conflict" } } } },
+    "/api/v1/hiring/notifications": { "get": { "summary": "Read notification preferences and inbox (MF-052/166)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/notifications/preferences": { "post": { "summary": "Update event notification preference (mandatory events locked)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/notifications/read": { "post": { "summary": "Mark inbox notification read", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/vault": { "get": { "summary": "List owner or granted Studio Vaults (zero candidate membership)", "responses": { "200": { "description": "OK" } } } },
+    "/api/v1/hiring/vault/create": { "post": { "summary": "Idempotent owner-only MFA-gated Vault creation (MF-119/122)", "responses": { "201": { "description": "Created or existing single Vault" }, "403": { "description": "MFA or verified project required" } } } },
+    "/api/v1/hiring/vault/grant": { "post": { "summary": "Issue temporary non-candidate Vault grant (MF-037/121)", "responses": { "201": { "description": "Created" }, "403": { "description": "Candidate membership forbidden in B06" } } } },
+    "/api/v1/hiring/vault/revoke": { "post": { "summary": "Immediately revoke temporary Vault grant (MF-037)", "responses": { "200": { "description": "Revoked" } } } }
+  }
+}

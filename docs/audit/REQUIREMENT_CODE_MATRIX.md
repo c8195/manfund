@@ -1,3 +1,20 @@
+# Current B06 traceability supplement
+
+Use the [82-row crosswalk](B06_TRACEABILITY_MATRIX.md) and [defect register](DEFECT_REGISTER.md) over historical statuses below. Crosswalk references are navigation hints, not proof. [Workflow paths](B06_WORKFLOW_DIAGRAMS.md) cover the changes. TESTS.csv distinguishes full acceptance from focused checks. B01–B05 individual human acceptance was not repeated.
+
+| Requirements | Role, screen, action | API and enforcement | Persistence, feedback and gaps |
+|---|---|---|---|
+| 083–085, 096 | Applicant, opportunity detail, submit task and draft then consent. Applications shows status and withdrawal. | opportunities/detail, assessments/attempt, drafts, hiring/applications/submit, consent, withdraw. Active session, verified contacts, identity, qualifying evidence, RLS. | application_draft, attempt, application, owner inbox. Saved basis and opportunity version. Missing reusable qualification issuer and full terms snapshot. |
+| 086, 098 | Owner, Applications review | applications/decide, version, human actor, state and role guard | Row lock, private note, candidate notice and reload. No separate immutable decision history or two delegated reviewers proven. |
+| 087–088 | Shortlisted applicant and owner, interview view | interviews/schedule, owner, sequence, future time and meeting URL | interview_round and inbox. No plan migration, conflict reservation or change and cancellation journey. |
+| 097 | Applicant or owner, Messages | messages/send with optional requestId and party check | inquiry_message and inbox, re-fetch thread. No delegate, receipt or message-read assertion. |
+| 052, 166 | Account holder, notification preferences | notifications, preferences and read, own rows, mandatory lock | notification_preference and notification_inbox. Mail failure path untested. |
+| 037, 119, 121, 122, 124 | Project owner and scoped advisor, Vault | vault/create, grant, revoke. Session, MFA, owner, approved project at create, readiness, active grant and candidate exclusion. | studio_vault, vault_grant. Suspended grant closed. Metadata only. Protected script, file, roster and operation-specific proof unverified. |
+
+The following B01–B05 matrix is historical.
+
+---
+
 # MAN-FUND `B01`–`B05` Requirement-to-Code Traceability Matrix
 
 **Baseline Revision:** `fc953b2` (`2026-12-20`)  

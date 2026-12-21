@@ -1,7 +1,8 @@
-import { createPublicKey, verify, type JsonWebKey } from 'node:crypto';
+import { createHash, createPublicKey, verify, type JsonWebKey } from 'node:crypto';
+import { providerMfa } from '../../../../../../packages/identity/provider-mfa.mjs';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  getOidcConfig,
+  getOidcConfig, resumeScreen,
   OIDC_SESSION_COOKIE,
   OIDC_TX_COOKIE,
   signCookiePayload,
@@ -12,12 +13,16 @@ import {
 export const dynamic = 'force-dynamic';
 
 interface TxCookie {
+  next?: string;
   state: string;
   nonce: string;
   codeVerifier: string;
   callbackUrl: string;
   provider: string;
   exp: number;
+  purpose?: 'setup-mfa' | 'verify-mfa';
+  expectedSubject?: string;
+  sessionHash?: string;
 }
 
 export async function GET(req: NextRequest) {
@@ -38,6 +43,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { issuer, clientId } = getOidcConfig();
+  if(tx.purpose && tx.sessionHash!==createHash('sha256').update(req.cookies.get('mf_session')?.value ?? '').digest('hex')) return NextResponse.redirect(`${origin}/settings/security?mfa_error=session_changed`);
   try {
     const disc = (await (await fetch(`${issuer}/.well-known/openid-configuration`, {
       cache: 'no-store',
@@ -72,8 +78,9 @@ export async function GET(req: NextRequest) {
     const [hdrB64, payB64, sigB64] = parts;
     const header = JSON.parse(Buffer.from(hdrB64, 'base64url').toString('utf8')) as { kid?: string; alg?: string };
     const payload = JSON.parse(Buffer.from(payB64, 'base64url').toString('utf8')) as {
-      iss?: string; aud?: string | string[]; sub?: string; nonce?: string; exp?: number;
+      iss?: string; azp?: string; aud?: string | string[]; sub?: string; nonce?: string; exp?: number;
       email?: string; email_verified?: boolean; name?: string; preferred_username?: string;
+      amr?: unknown; auth_time?: number;
     };
 
     const jwks = (await (await fetch(disc.jwks_uri, {
@@ -92,20 +99,34 @@ export async function GET(req: NextRequest) {
       !sigOk ||
       payload.iss !== issuer ||
       !audList.includes(clientId) ||
+      audList.some(aud => typeof aud !== 'string' || !aud) ||
+      ((audList.length > 1 || payload.azp !== undefined) && payload.azp !== clientId) ||
       payload.nonce !== tx.nonce ||
-      !payload.sub ||
-      (payload.exp ?? 0) * 1000 < Date.now()
+      typeof payload.sub !== 'string' || !payload.sub.trim() ||
+      typeof payload.exp !== 'number' || !Number.isSafeInteger(payload.exp) || payload.exp <= Date.now() / 1000
     ) {
       return NextResponse.redirect(`${origin}/login?oidc_error=token_verification_failed`);
     }
 
+    if (tx.purpose && payload.sub !== tx.expectedSubject) return NextResponse.redirect(`${origin}/settings/security?mfa_error=account_changed`);
+    const mfa = providerMfa(payload);
+    if (tx.purpose === 'verify-mfa' && !mfa) {
+      const hasOtpAmr = Array.isArray(payload.amr) && payload.amr.some((m) => m === 'otp' || m === 'totp');
+      const reason = hasOtpAmr ? 'stale_auth_time' : 'missing_amr_otp';
+      return NextResponse.redirect(`${origin}/settings/security?mfa_error=verification_required&reason=${reason}`);
+    }
+    const existingOidc = verifyCookiePayload<OidcSessionUser>(req.cookies.get(OIDC_SESSION_COOKIE)?.value);
+    const preservedProvider =
+      tx.purpose && existingOidc && existingOidc.subject === payload.sub && existingOidc.provider
+        ? existingOidc.provider
+        : tx.provider;
     const sessionUser: OidcSessionUser = {
       issuer,
       subject: payload.sub,
       email: payload.email ?? payload.preferred_username ?? payload.sub,
       name: payload.name ?? payload.preferred_username ?? payload.email ?? 'MAN-FUND Creator',
       emailVerified: Boolean(payload.email_verified),
-      provider: tx.provider,
+      provider: preservedProvider,
       authenticatedAt: Date.now(),
       expiresAt: Date.now() + 3600_000,
     };
@@ -130,6 +151,7 @@ export async function GET(req: NextRequest) {
           email: sessionUser.email,
           emailVerified: sessionUser.emailVerified,
           subjectExpiresAt: (payload.exp ?? 0) * 1000,
+          mfa,
           deviceId: tx.provider === 'google' ? 'google-oidc' : 'keycloak-oidc',
         }),
         cache: 'no-store',
@@ -153,7 +175,7 @@ export async function GET(req: NextRequest) {
       if (!accountRes.ok) return NextResponse.redirect(`${origin}/login?oidc_error=account_state_unavailable`);
       const savedAccount = (await accountRes.json()) as { stage?: string };
       const stageRedirect: Record<string, string> = {
-        READY: '/',
+        READY: resumeScreen(tx.next) ?? '/',
         NEEDS_PROFILE: '/profile/edit',
         NEEDS_ONBOARDING: '/onboarding',
         NEEDS_CONSENT: '/signup?step=consent',
@@ -162,6 +184,7 @@ export async function GET(req: NextRequest) {
       };
       if (!savedAccount.stage || !Object.hasOwn(stageRedirect,savedAccount.stage)) return NextResponse.redirect(`${origin}/login?oidc_error=account_state_unavailable`);
       redirectPath = stageRedirect[savedAccount.stage];
+      if(tx.purpose) redirectPath='/settings/security?mfa='+ (mfa?'verified':'setup_returned');
     } else {
       redirectPath = '/login?oidc_status=connected';
     }

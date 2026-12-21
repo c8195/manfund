@@ -73,24 +73,25 @@ a:hover { color: var(--mf-primary-hover); }
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .mf-header-inner {
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 0.75rem 1.25rem;
+  padding: 0.7rem 1rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.6rem;
 }
 .mf-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   color: #fff;
   text-decoration: none;
   font-weight: 800;
-  letter-spacing: 0.1em;
-  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  font-size: 0.9rem;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .mf-brand:hover { color: #d6e4df; }
 .mf-brand-mark {
@@ -105,14 +106,15 @@ a:hover { color: var(--mf-primary-hover); }
 .mf-nav {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.1rem;
+  min-width: 0;
 }
 .mf-nav-link {
   color: #d2dfdb;
   text-decoration: none;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  padding: 0.45rem 0.7rem;
+  padding: 0.36rem 0.42rem;
   border-radius: 7px;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s;
@@ -126,7 +128,7 @@ a:hover { color: var(--mf-primary-hover); }
 .mf-header-actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.35rem;
   flex-shrink: 0;
 }
 .mf-step-pill {

@@ -17,15 +17,23 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'danger'; text: string } | null>(null);
 
+  const [next, setNext] = useState<string>();
+  const [bridgeMissing, setBridgeMissing] = useState(false);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    setNext(params.get('next') ?? undefined);
     const err = params.get('oidc_error');
     const status = params.get('oidc_status');
     if (err) {
       setNotice({ tone: 'danger', text: `Sign-in failed (${err.replaceAll('_', ' ')}). Check Keycloak/Google settings and try again.` });
     } else if (status === 'connected') {
-      setNotice({ tone: 'success', text: 'Signed in via Keycloak OIDC + PKCE (S256). RS256 ID token verified against live JWKS.' });
+      setBridgeMissing(true);
+      setNotice({
+        tone: 'danger',
+        text: 'Keycloak verified your identity, but the local PostgreSQL session bridge is disabled because OIDC_ISSUER is missing from .env.local.',
+      });
     }
   }, []);
 
@@ -55,8 +63,12 @@ export default function LoginPage() {
       <div className="mf-page-head">
         <div>
           <p className="mf-eyebrow">Account Access</p>
-          <h1 className="mf-h1">Sign in</h1>
-          <p className="mf-lead">Continue with Google or single sign-on to pick up right where you left off.</p>
+          <h1 className="mf-h1">{oidcUser && account ? 'Account connected' : oidcUser ? 'Finish connecting account' : 'Sign in'}</h1>
+          <p className="mf-lead">
+            {oidcUser && account
+              ? 'Your single sign-on and PostgreSQL profile session are both active.'
+              : 'Continue with Google or single sign-on to pick up right where you left off.'}
+          </p>
         </div>
       </div>
 
@@ -96,19 +108,28 @@ export default function LoginPage() {
                 </Link>
                 <Link href="/profile/edit" className="mf-btn mf-btn-secondary">Profile workspace</Link>
               </div>
+            ) : bridgeMissing ? (
+              <Alert tone="danger">
+                Your identity was verified by Keycloak, but <code>OIDC_ISSUER</code> is not set in <code>.env.local</code>, so the app cannot create a PostgreSQL profile session yet. Add <code>OIDC_ISSUER=http://127.0.0.1:18080/realms/manfund</code> to <code>.env.local</code> and restart <code>.\tools\studio.ps1</code>, or create a synthetic account below.
+              </Alert>
             ) : (
               <Alert tone="info">
-                Your Google / Keycloak identity is verified. Click below to finish linking your PostgreSQL profile session and continue to Mobile OTP, Onboarding, Profile, Portfolio, Security &amp; Help.
+                Your Google / Keycloak identity is verified, but your local PostgreSQL session is missing or expired. Click below to re-link your session cleanly.
                 <div style={{ marginTop: '0.6rem' }}>
                   <a href={`/api/auth/oidc/start?provider=${oidcUser.provider === 'google' ? 'google' : 'keycloak'}`} className="mf-btn mf-btn-primary mf-btn-sm">
-                    Continue account setup <ArrowRight size={14} />
+                    Re-link session <ArrowRight size={14} />
                   </a>
                 </div>
               </Alert>
             )}
           </div>
         ) : (
-          <SocialAuthButtons mode="signin" />
+          <div className="mf-stack-sm">
+            <SocialAuthButtons mode="signin" next={next} />
+            <div className="mf-card-subtle" style={{ fontSize: '0.84rem' }}>
+              <strong>Password &amp; MFA tip:</strong> Google accounts have <strong>no Keycloak password</strong> (do not use &ldquo;Forgot password&rdquo; in Keycloak). For the local reviewer account (<code>local-reviewer</code>), run <code>.\tools\setup-local-reviewer.ps1 -ResetPassword</code> to print a fresh password without needing email.
+            </div>
+          </div>
         )}
       </section>
 

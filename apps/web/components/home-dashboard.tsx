@@ -1,50 +1,100 @@
 'use client';
 
-import { ArrowRight, CheckCircle2, Circle, Search, ShieldCheck } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowRight,
+  Bell,
+  Briefcase,
+  CheckCircle2,
+  Circle,
+  Search,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { Badge } from './ui';
 
-interface ProgressState {
-  hasHandle: boolean;
-  handle: string | null;
-  hasProfile: boolean;
-  portfolioCount: number;
-  projectCount: number;
-  oppCount: number;
+interface FeedRoleCall {
+  id: string;
+  projectTitle: string;
+  projectFormat: string;
+  craftLabel: string;
+  title: string;
+  duties: string;
+  region: string;
+  language: string;
+  engagementType: string;
+  payStatus: string;
+  currency: string | null;
+  amountMin: number | null;
+  amountMax: number | null;
+  payBasis: string | null;
+}
+
+interface FeedProfile {
+  accountId: string;
+  handle: string;
+  stageName: string;
+  bio: string | null;
+  craftLabel: string | null;
+  craftId: string;
+  region: string | null;
+  clearedPortfolioCount: number;
+}
+
+const CURRENCY_SYM: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
+function formatPay(i: FeedRoleCall) {
+  if (i.payStatus === 'UNPAID') return `UNPAID · ${i.engagementType}`;
+  const sym = CURRENCY_SYM[i.currency ?? 'INR'] ?? `${i.currency ?? ''} `;
+  const fmt = (n: number | null) => new Intl.NumberFormat('en-IN').format(Number(n ?? 0));
+  return `${sym}${fmt(i.amountMin)}–${fmt(i.amountMax)} / ${(i.payBasis ?? 'DAY').toLowerCase()}`;
 }
 
 export function HomeDashboard() {
   const { account, loading } = useAuth();
   const router = useRouter();
   const [quickQuery, setQuickQuery] = useState('');
-  const [prog, setProg] = useState<ProgressState>({
-    hasHandle: false, handle: null, hasProfile: false, portfolioCount: 0, projectCount: 0, oppCount: 0,
-  });
+  const ready = Boolean(account && account.status === 'CONTACTS_VERIFIED' && account.ageEligible);
+  const accountId = account?.accountId ?? 'anon';
 
-  useEffect(() => {
-    if (!account || account.status !== 'CONTACTS_VERIFIED' || !account.ageEligible) return;
-    let active = true;
-    void Promise.all([
-      apiFetch<{ handle?: string | null; portfolio?: unknown[] }>('profile/me'),
-      apiFetch<{ projects?: unknown[] }>('opportunities/projects'),
-      apiFetch<{ opportunities?: unknown[] }>('opportunities/list'),
-    ]).then(([me, pr, op]) => {
-      if (!active) return;
-      setProg({
+  const progressQuery = useQuery({
+    queryKey: ['dashboard-progress', accountId],
+    enabled: ready,
+    queryFn: async () => {
+      const [me, pr, op, notifs] = await Promise.all([
+        apiFetch<{ handle?: string | null; portfolio?: unknown[] }>('profile/me'),
+        apiFetch<{ projects?: unknown[] }>('opportunities/projects'),
+        apiFetch<{ opportunities?: unknown[] }>('opportunities/list'),
+        apiFetch<{ inbox?: Array<{ readAt: number | null }> }>('hiring/notifications'),
+      ]);
+      const inbox = notifs.ok ? (notifs.data.inbox ?? []) : [];
+      return {
         hasHandle: Boolean(me.ok && me.data.handle),
         handle: me.ok ? (me.data.handle ?? null) : null,
         hasProfile: me.ok,
         portfolioCount: me.ok ? (me.data.portfolio?.length ?? 0) : 0,
         projectCount: pr.ok ? (pr.data.projects?.length ?? 0) : 0,
         oppCount: op.ok ? (op.data.opportunities?.length ?? 0) : 0,
-      });
-    });
-    return () => { active = false; };
-  }, [account]);
+        unreadAlerts: inbox.filter((n) => !n.readAt).length,
+      };
+    },
+  });
+
+  const feedQuery = useQuery({
+    queryKey: ['community-feed', accountId],
+    enabled: ready,
+    queryFn: async () => {
+      const res = await apiFetch<{ items?: FeedRoleCall[]; profiles?: FeedProfile[] }>('opportunities/search');
+      return {
+        items: res.ok ? (res.data.items ?? []).slice(0, 6) : [],
+        profiles: res.ok ? (res.data.profiles ?? []).slice(0, 6) : [],
+      };
+    },
+  });
 
   function onQuickSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -53,7 +103,7 @@ export function HomeDashboard() {
   }
 
   const searchBar = (
-    <form className="mf-card" onSubmit={onQuickSearch} style={{ marginBottom: '1.25rem' }}>
+    <form className="mf-card" onSubmit={onQuickSearch}>
       <div className="mf-row">
         <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
           <Search size={16} style={{ position: 'absolute', left: 11, top: 12, color: '#5a6d69' }} />
@@ -63,7 +113,7 @@ export function HomeDashboard() {
             style={{ paddingLeft: 36 }}
             placeholder="Search published role calls or film crew (try: DP, editor, Telugu, Hyderabad)…"
             value={quickQuery}
-            onChange={e => setQuickQuery(e.target.value)}
+            onChange={(e) => setQuickQuery(e.target.value)}
           />
         </div>
         <button type="submit" className="mf-btn mf-btn-primary">Search platform</button>
@@ -72,6 +122,13 @@ export function HomeDashboard() {
   );
 
   if (loading || !account) return searchBar;
+
+  const prog = progressQuery.data ?? {
+    hasHandle: false, handle: null, hasProfile: false,
+    portfolioCount: 0, projectCount: 0, oppCount: 0, unreadAlerts: 0,
+  };
+  const feedItems = feedQuery.data?.items ?? [];
+  const feedProfiles = feedQuery.data?.profiles ?? [];
 
   const steps = [
     { done: Boolean(account.emailVerifiedAt), label: 'Email address verified', href: '/signup' },
@@ -83,20 +140,24 @@ export function HomeDashboard() {
     { done: prog.projectCount > 0, label: `First project created (${prog.projectCount})`, href: '/projects' },
     { done: prog.oppCount > 0, label: `First role call drafted (${prog.oppCount})`, href: '/opportunities' },
   ];
-  const doneCount = steps.filter(s => s.done).length;
+  const doneCount = steps.filter((s) => s.done).length;
   const pct = Math.round((doneCount / steps.length) * 100);
-  const nextStep = steps.find(s => !s.done);
+  const nextStep = steps.find((s) => !s.done);
 
   return (
     <div className="mf-stack" style={{ marginBottom: '1.5rem' }}>
       {searchBar}
+
       <section className="mf-card mf-stack">
-        <div className="mf-row-between">
+        <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
           <div>
             <p className="mf-eyebrow">Your Guided Workspace</p>
             <h2 className="mf-h2" style={{ margin: 0 }}>Account readiness: {doneCount} of {steps.length} complete</h2>
           </div>
           <div className="mf-row">
+            <Link href="/settings/notifications" className="mf-btn mf-btn-secondary mf-btn-sm">
+              <Bell size={14} /> {prog.unreadAlerts > 0 ? `${prog.unreadAlerts} unread` : 'Alerts'}
+            </Link>
             {prog.handle && (
               <Link href={`/u/${encodeURIComponent(prog.handle)}`} className="mf-btn mf-btn-secondary mf-btn-sm">
                 View /u/{prog.handle}
@@ -118,12 +179,12 @@ export function HomeDashboard() {
         </div>
 
         <div className="mf-grid-2">
-          {steps.map(s => (
+          {steps.map((s) => (
             <Link
               key={s.label}
               href={s.href}
               className="mf-card-subtle mf-row-between"
-              style={{ textDecoration: 'none', color: 'inherit', padding: '0.65rem 0.85rem' }}
+              style={{ textDecoration: 'none', color: 'inherit', padding: '0.6rem 0.85rem' }}
             >
               <span className="mf-row" style={{ gap: '0.5rem' }}>
                 {s.done ? <CheckCircle2 size={17} color="#0f6b53" /> : <Circle size={17} color="#8a9690" />}
@@ -134,7 +195,7 @@ export function HomeDashboard() {
           ))}
         </div>
 
-        <div className="mf-row-between">
+        <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           {nextStep ? (
             <Link href={nextStep.href} className="mf-btn mf-btn-primary mf-btn-sm">
               Next: {nextStep.label} <ArrowRight size={14} />
@@ -145,15 +206,79 @@ export function HomeDashboard() {
             </Link>
           )}
           <div className="mf-row">
+            <Link href="/applications" className="mf-btn mf-btn-ghost mf-btn-sm">Applications</Link>
             <Link href="/assessments" className="mf-btn mf-btn-ghost mf-btn-sm">
               <ShieldCheck size={14} /> Assessments
             </Link>
-            <Link href="/portfolio" className="mf-btn mf-btn-ghost mf-btn-sm">
-              Portfolio
-            </Link>
+            <Link href="/portfolio" className="mf-btn mf-btn-ghost mf-btn-sm">Portfolio</Link>
           </div>
         </div>
       </section>
+
+      <div className="mf-grid-2" style={{ alignItems: 'start' }}>
+        <section className="mf-card mf-stack-sm" aria-label="Live role calls feed">
+          <div className="mf-row-between">
+            <h2 className="mf-h2" style={{ margin: 0 }}><Briefcase size={17} style={{ verticalAlign: '-3px' }} /> Live role calls</h2>
+            <Link href="/search" className="mf-btn mf-btn-ghost mf-btn-sm">See all</Link>
+          </div>
+          {feedQuery.isLoading ? (
+            <div className="mf-muted">Loading public role calls…</div>
+          ) : feedItems.length === 0 ? (
+            <div className="mf-card-subtle mf-muted">No verified role calls published yet. Once a reviewer approves a project and a creator publishes a role call, it appears here for every account.</div>
+          ) : (
+            <div className="mf-stack-sm">
+              {feedItems.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/opportunities/${encodeURIComponent(item.id)}`}
+                  className="mf-card-subtle mf-stack-sm"
+                  style={{ textDecoration: 'none', color: 'inherit', gap: '0.25rem' }}
+                >
+                  <div className="mf-row-between">
+                    <strong>{item.title}</strong>
+                    <Badge tone={item.payStatus === 'PAID' ? 'success' : 'warning'}>{item.payStatus}</Badge>
+                  </div>
+                  <div className="mf-hint">{item.projectTitle} · {item.craftLabel} · {item.region}</div>
+                  <div className="mf-row-between">
+                    <span style={{ fontWeight: 600, fontSize: '0.86rem' }}>{formatPay(item)}</span>
+                    <span className="mf-hint">View &amp; apply →</span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="mf-card mf-stack-sm" aria-label="Community creators feed">
+          <div className="mf-row-between">
+            <h2 className="mf-h2" style={{ margin: 0 }}><Users size={17} style={{ verticalAlign: '-3px' }} /> Community creators</h2>
+            <Link href="/search?tab=creators" className="mf-btn mf-btn-ghost mf-btn-sm">Directory</Link>
+          </div>
+          {feedQuery.isLoading ? (
+            <div className="mf-muted">Loading public creators…</div>
+          ) : feedProfiles.length === 0 ? (
+            <div className="mf-card-subtle mf-muted">No public creator profiles yet. Verified profiles with handles appear here for discovery across accounts.</div>
+          ) : (
+            <div className="mf-stack-sm">
+              {feedProfiles.map((p) => (
+                <Link
+                  key={p.accountId}
+                  href={`/u/${encodeURIComponent(p.handle)}`}
+                  className="mf-card-subtle mf-stack-sm"
+                  style={{ textDecoration: 'none', color: 'inherit', gap: '0.2rem' }}
+                >
+                  <div className="mf-row-between">
+                    <strong>{p.stageName} {p.accountId === account.accountId ? '(You)' : ''}</strong>
+                    <Badge tone="info">{p.craftLabel ?? p.craftId}</Badge>
+                  </div>
+                  <div className="mf-hint">@{p.handle}{p.region ? ` · ${p.region}` : ''} · {p.clearedPortfolioCount} cleared items</div>
+                  {p.bio && <div className="mf-muted" style={{ fontSize: '0.86rem' }}>{p.bio}</div>}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createActor } from 'xstate';
 import { apiFetch } from './api';
+import { clearAccountQueryCache } from '../components/query-provider';
 import { logoutSessions } from './logout-session';
 import {
   onboardingMachine,
@@ -29,6 +30,7 @@ export interface AuthAccount {
   hasProfile?: boolean;
   stage?: Exclude<AccountStage, 'CHECKING' | 'UNAUTHENTICATED'>;
   currentSessionId: string;
+  reviewAccess?: {grantExpiresAt: string | null; mfaExpiresAt: string | null};
   sessions: ActiveSession[];
   externalIdentity?: {
     issuer: string;
@@ -79,6 +81,7 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const actorRef = useRef<ReturnType<typeof createActor<typeof onboardingMachine>> | null>(null);
+  const lastAccountIdRef = useRef<string | null>(null);
   if (!actorRef.current) {
     actorRef.current = createActor(onboardingMachine);
   }
@@ -133,10 +136,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           };
         }
       }
+      if (lastAccountIdRef.current && lastAccountIdRef.current !== enriched.accountId) {
+        clearAccountQueryCache();
+      }
+      lastAccountIdRef.current = enriched.accountId;
       setAccount(enriched);
       actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: enriched });
       setLoading(false);
       return enriched;
+    }
+    if (lastAccountIdRef.current) {
+      clearAccountQueryCache();
+      lastAccountIdRef.current = null;
     }
     setAccount(null);
     actorRef.current?.send({ type: 'SYNC_ACCOUNT', account: null });
@@ -149,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const clearLocal = useCallback(() => {
+    clearAccountQueryCache();
+    lastAccountIdRef.current = null;
     setAccount(null);
     actorRef.current?.send({ type: 'SIGN_OUT' });
   }, []);
@@ -171,6 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return res?.ok === true;
     });
     if (ok) {
+      clearAccountQueryCache();
+      lastAccountIdRef.current = null;
       setAccount(null);
       setOidcUser(null);
       actorRef.current?.send({ type: 'SIGN_OUT' });

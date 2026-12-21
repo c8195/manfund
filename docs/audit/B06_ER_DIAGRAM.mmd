@@ -1,0 +1,635 @@
+erDiagram
+  %% FK edges by column. Check DDL for composite keys and partial indexes.
+  mf_assessments_assessment_task {
+    uuid id PK
+    uuid owner_id FK
+    uuid opportunity_id FK
+    text title
+    text craft_id FK
+    int4 duration_minutes
+    bool paid
+    bool confidential
+    bool requires_assessment_room
+    bool production_use_disallowed
+    text permitted_materials
+    bool grants_reusable_credential
+    text status
+    text hold_reason
+    timestamptz created_at
+  }
+  mf_assessments_attempt {
+    uuid id PK
+    uuid task_id FK
+    uuid applicant_id FK
+    text submission_summary
+    uuid original_evaluator_id FK
+    text status
+    timestamptz created_at
+    int4 human_score
+    text human_notes
+    text advisory_suggestion
+    uuid[] recused_evaluator_ids
+  }
+  mf_assessments_evaluation_appeal {
+    uuid id PK
+    uuid attempt_id FK
+    uuid applicant_id FK
+    uuid reviewer_id FK
+    text reason
+    text status
+    timestamptz created_at
+  }
+  mf_assessments_room_invite {
+    uuid id PK
+    uuid task_id FK
+    uuid owner_id FK
+    uuid applicant_id FK
+    text[] assigned_asset_ids
+    timestamptz expires_at
+    bool confers_vault_membership
+    timestamptz created_at
+  }
+  mf_assessments_watermarked_sample {
+    uuid id PK
+    uuid attempt_id FK
+    uuid owner_id FK
+    text evaluator_alias
+    text derivative_sha256
+    timestamptz created_at
+  }
+  mf_fixture_sample {
+    text label PK
+  }
+  mf_hiring_application {
+    uuid id PK
+    uuid opportunity_id FK
+    uuid project_id FK
+    uuid owner_id FK
+    uuid applicant_id FK
+    text cover_note
+    text qualifying_basis
+    bool contact_consent_email
+    bool contact_consent_phone
+    timestamptz consent_updated_at
+    text status
+    text respectful_message
+    text internal_notes
+    text advisory_suggestion
+    uuid human_actor_id FK
+    int4 version
+    timestamptz submitted_at
+    timestamptz decided_at
+    timestamptz created_at
+    timestamptz updated_at
+    uuid evidence_id
+    int4 opportunity_version
+  }
+  mf_hiring_inquiry_message {
+    uuid id PK
+    uuid application_id FK
+    uuid sender_id FK
+    uuid owner_id FK
+    uuid applicant_id FK
+    text body
+    timestamptz created_at
+  }
+  mf_hiring_interview_plan_revision {
+    uuid id PK
+    uuid application_id FK
+    uuid round_id FK
+    int4 version
+    uuid coordinator_id FK
+    jsonb snapshot
+    timestamptz created_at
+  }
+  mf_hiring_interview_round {
+    uuid id PK
+    uuid application_id FK
+    uuid owner_id FK
+    uuid applicant_id FK
+    int4 round_number
+    text title
+    text interviewer_label
+    timestamptz scheduled_at
+    text timezone
+    text meeting_url
+    text status
+    text outcome_notes
+    timestamptz created_at
+    timestamptz updated_at
+    int4 plan_version
+    uuid coordinator_id FK
+    int4 duration_minutes
+  }
+  mf_hiring_notification_inbox {
+    uuid id PK
+    uuid recipient_id FK
+    text event_type
+    text title
+    text summary
+    text resource_ref
+    timestamptz read_at
+    text idempotency_key UK
+    timestamptz created_at
+  }
+  mf_hiring_notification_preference {
+    uuid account_id PK, FK
+    text event_type PK
+    bool in_app
+    bool email
+    bool mandatory
+    timestamptz updated_at
+  }
+  mf_identity_account {
+    uuid id PK
+    text email_normalized
+    timestamptz email_verified_at
+    timestamptz phone_verified_at
+    timestamptz created_at
+    int4 revocation_epoch
+    text lifecycle_status
+    bool age_eligible
+    int8 upload_bytes
+  }
+  mf_identity_consent_event {
+    uuid id PK
+    uuid account_id FK
+    text purpose
+    text notice_version
+    bool granted
+    timestamptz recorded_at
+  }
+  mf_identity_draft {
+    uuid id PK
+    uuid owner_id FK
+    text step
+    text title
+    jsonb payload
+    text return_path
+    int4 revision
+    timestamptz updated_at
+  }
+  mf_identity_email_challenge {
+    uuid id PK
+    uuid account_id FK
+    text email_normalized
+    bytea token_sha256 UK
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_external_identity {
+    text issuer PK
+    text subject PK
+    uuid account_id FK
+    text audience
+    timestamptz subject_expires_at
+    timestamptz created_at
+  }
+  mf_identity_local_reviewer_assignment {
+    text issuer PK
+    text subject PK
+    timestamptz expires_at
+  }
+  mf_identity_mfa_assertion {
+    uuid id PK
+    uuid account_id FK
+    uuid session_id FK
+    text issuer FK
+    text subject FK
+    text audience
+    text[] amr
+    timestamptz verified_at
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_officer_grant {
+    text case_id PK, FK
+    uuid account_id PK, FK
+    text purpose
+    timestamptz starts_at
+    timestamptz expires_at
+  }
+  mf_identity_phone_challenge {
+    uuid id PK
+    uuid account_id FK
+    text phone_sha256
+    text purpose
+    bytea code_sha256
+    int4 attempts
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_review_case {
+    text id PK
+    text sensitivity
+    uuid subject_id FK
+    text assigned_officer_id
+    text purpose
+    timestamptz grant_expires_at
+    text trace_id
+    timestamptz created_at
+  }
+  mf_identity_security_event {
+    int8 seq PK
+    uuid account_id FK
+    text event_type
+    text summary
+    jsonb metadata
+    timestamptz occurred_at
+  }
+  mf_identity_session {
+    uuid id PK
+    uuid account_id FK
+    text issuer FK
+    text subject FK
+    text audience
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+    bytea token_sha256
+    text device_id
+    int4 epoch
+  }
+  mf_meta_schema_version {
+    int4 version PK
+    timestamptz applied_at
+  }
+  mf_opportunities_application_draft {
+    uuid id PK
+    uuid opportunity_id FK
+    uuid applicant_id FK
+    text cover_note
+    text status
+    timestamptz updated_at
+    text qualifying_basis
+  }
+  mf_opportunities_episode {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    int4 episode_number
+    text title
+    timestamptz created_at
+  }
+  mf_opportunities_opportunity {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    text department
+    text craft_id FK
+    text title
+    text duties
+    text language
+    text region
+    text engagement_type
+    text pay_status
+    text currency
+    numeric amount_min
+    numeric amount_max
+    text pay_basis
+    text compensation_period
+    text expenses_note
+    text status
+    int4 version
+    timestamptz published_at
+    timestamptz created_at
+    timestamptz updated_at
+    tsvector search_vector
+  }
+  mf_opportunities_opportunity_version {
+    uuid id PK
+    uuid opportunity_id FK
+    uuid owner_id FK
+    int4 version
+    text status
+    jsonb snapshot
+    timestamptz recorded_at
+  }
+  mf_opportunities_project {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    text format
+    text region
+    text primary_language
+    text summary
+    bool publisher_verified
+    bool photo_id_live_match
+    text evidence_status
+    text evidence_ref
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_platform_audit_event {
+    int8 seq PK
+    uuid id UK
+    text actor_id
+    text scope
+    text action
+    text result
+    text reason
+    uuid corrects_event_id FK
+    text prev_hash
+    text entry_hash
+    timestamptz created_at
+  }
+  mf_platform_event_delivery {
+    text consumer PK
+    text event_id PK, FK
+    timestamptz delivered_at
+  }
+  mf_platform_idempotency_key {
+    text actor_id PK
+    text route PK
+    text idempotency_key PK
+    text request_digest
+    int4 response_status
+    jsonb response_body
+    timestamptz created_at
+  }
+  mf_platform_outbox_event {
+    text event_id PK
+    text event_type
+    jsonb payload
+    text status
+    int4 attempts
+    timestamptz lease_until
+    text last_error
+    timestamptz created_at
+  }
+  mf_platform_versioned_record {
+    text id PK
+    int4 version
+    jsonb payload
+    timestamptz deleted_at
+    timestamptz blob_purged_at
+  }
+  mf_profile_account_skill {
+    uuid account_id PK, FK
+    text craft_id PK, FK
+    text language PK
+  }
+  mf_profile_admin_capability {
+    uuid account_id PK, FK
+    text capability PK
+    timestamptz starts_at
+    timestamptz expires_at
+  }
+  mf_profile_admin_event {
+    uuid id PK
+    uuid actor_id
+    text capability
+    text action
+    text target
+    timestamptz created_at
+  }
+  mf_profile_availability {
+    uuid account_id PK, FK
+    text city
+    text work_mode
+    text timezone
+    jsonb intervals
+  }
+  mf_profile_badge {
+    uuid id PK
+    uuid account_id FK
+    text tier
+    text issuer
+    text scope
+    timestamptz expires_at
+    text disclosure
+    timestamptz revoked_at
+    text verification_source
+  }
+  mf_profile_badge_review_event {
+    uuid id PK
+    uuid badge_id FK
+    uuid reviewer_id FK
+    text case_id
+    text action
+    timestamptz created_at
+  }
+  mf_profile_coordinator {
+    uuid account_id PK, FK
+    text project_id PK
+    bool has_certificate
+    bool owner_approved
+    bool project_verified
+  }
+  mf_profile_credential {
+    uuid id PK
+    uuid account_id FK
+    text title
+    text tier
+    bool establishes_identity
+    text verified_by
+    timestamptz created_at
+  }
+  mf_profile_handle_reservation {
+    uuid account_id PK, FK
+    text handle_canonical UK
+    timestamptz last_renamed_at
+    int4 cooldown_seconds
+  }
+  mf_profile_onboarding_step {
+    uuid account_id PK, FK
+    text step PK
+    jsonb data
+    bool skipped
+  }
+  mf_profile_person_profile {
+    uuid account_id PK, FK
+    text stage_name
+    text legal_name_private
+    text pronouns
+    text bio
+    bool bio_public
+    text active_persona
+    timestamptz updated_at
+    text[] links
+  }
+  mf_profile_portfolio_item {
+    uuid id PK
+    uuid account_id FK
+    text title
+    bool rights_declared
+    text scan_status
+    bool preview_allowed
+    timestamptz created_at
+    text reel_url
+    text reference_status
+  }
+  mf_profile_profile_craft_detail {
+    uuid account_id PK, FK
+    text craft_id PK, FK
+    jsonb attributes
+    text[] public_fields
+    timestamptz updated_at
+    int4 catalogue_revision
+  }
+  mf_profile_retired_handle {
+    text handle_canonical PK
+    uuid former_account_id FK
+    timestamptz retired_at
+  }
+  mf_profile_safety_block {
+    uuid blocker_id PK, FK
+    uuid blocked_id PK, FK
+    timestamptz created_at
+  }
+  mf_profile_support_request {
+    uuid id PK
+    uuid account_id FK
+    text kind
+    jsonb details
+    timestamptz created_at
+  }
+  mf_profile_taxonomy_history {
+    text node_id PK
+    int4 revision PK
+    jsonb snapshot
+  }
+  mf_profile_taxonomy_node {
+    text id PK
+    text label
+    int4 revision
+    bool retired
+    text successor_id FK
+    text department
+    jsonb localized_labels
+    text[] aliases
+    jsonb attribute_schema
+  }
+  mf_uploads_media_object {
+    uuid id PK
+    uuid owner_id FK
+    text bucket
+    text object_key UK
+    text original_sha256
+    text derivative_sha256
+    text scan_status
+    bool metadata_stripped
+    int8 byte_size
+    timestamptz created_at
+    bytea private_bytes
+    uuid portfolio_id FK, UK
+    bytea derivative_bytes
+  }
+  mf_vault_studio_vault {
+    uuid id PK
+    uuid project_id FK, UK
+    uuid owner_id FK
+    text status
+    bool storage_policy_ok
+    bool access_policy_ok
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_vault_vault_grant {
+    uuid id PK
+    uuid vault_id FK
+    uuid owner_id FK
+    uuid grantee_id FK
+    text scope
+    bool is_candidate_membership
+    timestamptz starts_at
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_account ||--o{ mf_assessments_assessment_task : owner_id
+  mf_opportunities_opportunity ||--o{ mf_assessments_assessment_task : opportunity_id
+  mf_profile_taxonomy_node ||--o{ mf_assessments_assessment_task : craft_id
+  mf_assessments_assessment_task ||--o{ mf_assessments_attempt : task_id
+  mf_identity_account ||--o{ mf_assessments_attempt : applicant_id
+  mf_identity_account |o--o{ mf_assessments_attempt : original_evaluator_id
+  mf_assessments_attempt ||--o{ mf_assessments_evaluation_appeal : attempt_id
+  mf_identity_account ||--o{ mf_assessments_evaluation_appeal : applicant_id
+  mf_identity_account |o--o{ mf_assessments_evaluation_appeal : reviewer_id
+  mf_assessments_assessment_task ||--o{ mf_assessments_room_invite : task_id
+  mf_identity_account ||--o{ mf_assessments_room_invite : owner_id
+  mf_identity_account ||--o{ mf_assessments_room_invite : applicant_id
+  mf_assessments_attempt ||--o{ mf_assessments_watermarked_sample : attempt_id
+  mf_identity_account ||--o{ mf_assessments_watermarked_sample : owner_id
+  mf_opportunities_opportunity ||--o{ mf_hiring_application : opportunity_id
+  mf_opportunities_project ||--o{ mf_hiring_application : project_id
+  mf_identity_account ||--o{ mf_hiring_application : owner_id
+  mf_identity_account ||--o{ mf_hiring_application : applicant_id
+  mf_identity_account |o--o{ mf_hiring_application : human_actor_id
+  mf_hiring_application ||--o{ mf_hiring_inquiry_message : application_id
+  mf_identity_account ||--o{ mf_hiring_inquiry_message : sender_id
+  mf_identity_account ||--o{ mf_hiring_inquiry_message : owner_id
+  mf_identity_account ||--o{ mf_hiring_inquiry_message : applicant_id
+  mf_hiring_application ||--o{ mf_hiring_interview_plan_revision : application_id
+  mf_hiring_interview_round ||--o{ mf_hiring_interview_plan_revision : round_id
+  mf_identity_account ||--o{ mf_hiring_interview_plan_revision : coordinator_id
+  mf_hiring_application ||--o{ mf_hiring_interview_round : application_id
+  mf_identity_account ||--o{ mf_hiring_interview_round : owner_id
+  mf_identity_account ||--o{ mf_hiring_interview_round : applicant_id
+  mf_identity_account |o--o{ mf_hiring_interview_round : coordinator_id
+  mf_identity_account ||--o{ mf_hiring_notification_inbox : recipient_id
+  mf_identity_account ||--o{ mf_hiring_notification_preference : account_id
+  mf_identity_account ||--o{ mf_identity_consent_event : account_id
+  mf_identity_account ||--o{ mf_identity_draft : owner_id
+  mf_identity_account ||--o{ mf_identity_email_challenge : account_id
+  mf_identity_account ||--o{ mf_identity_external_identity : account_id
+  mf_identity_account ||--o{ mf_identity_mfa_assertion : account_id
+  mf_identity_session ||--o{ mf_identity_mfa_assertion : session_id
+  mf_identity_external_identity ||--o{ mf_identity_mfa_assertion : issuer
+  mf_identity_external_identity ||--o{ mf_identity_mfa_assertion : subject
+  mf_identity_review_case ||--o{ mf_identity_officer_grant : case_id
+  mf_identity_account ||--o{ mf_identity_officer_grant : account_id
+  mf_identity_account ||--o{ mf_identity_phone_challenge : account_id
+  mf_identity_account ||--o{ mf_identity_review_case : subject_id
+  mf_identity_account ||--o{ mf_identity_security_event : account_id
+  mf_identity_account ||--o{ mf_identity_session : account_id
+  mf_identity_external_identity ||--o{ mf_identity_session : issuer
+  mf_identity_external_identity ||--o{ mf_identity_session : subject
+  mf_opportunities_opportunity ||--o{ mf_opportunities_application_draft : opportunity_id
+  mf_identity_account ||--o{ mf_opportunities_application_draft : applicant_id
+  mf_opportunities_project ||--o{ mf_opportunities_episode : project_id
+  mf_identity_account ||--o{ mf_opportunities_episode : owner_id
+  mf_opportunities_project ||--o{ mf_opportunities_opportunity : project_id
+  mf_identity_account ||--o{ mf_opportunities_opportunity : owner_id
+  mf_profile_taxonomy_node ||--o{ mf_opportunities_opportunity : craft_id
+  mf_opportunities_opportunity ||--o{ mf_opportunities_opportunity_version : opportunity_id
+  mf_identity_account ||--o{ mf_opportunities_opportunity_version : owner_id
+  mf_identity_account ||--o{ mf_opportunities_project : owner_id
+  mf_platform_audit_event |o--o{ mf_platform_audit_event : corrects_event_id
+  mf_platform_outbox_event ||--o{ mf_platform_event_delivery : event_id
+  mf_identity_account ||--o{ mf_profile_account_skill : account_id
+  mf_profile_taxonomy_node ||--o{ mf_profile_account_skill : craft_id
+  mf_identity_account ||--o{ mf_profile_admin_capability : account_id
+  mf_identity_account ||--o| mf_profile_availability : account_id
+  mf_identity_account |o--o{ mf_profile_badge : account_id
+  mf_profile_badge ||--o{ mf_profile_badge_review_event : badge_id
+  mf_identity_account ||--o{ mf_profile_badge_review_event : reviewer_id
+  mf_identity_account ||--o{ mf_profile_coordinator : account_id
+  mf_identity_account |o--o{ mf_profile_credential : account_id
+  mf_identity_account ||--o| mf_profile_handle_reservation : account_id
+  mf_identity_account ||--o{ mf_profile_onboarding_step : account_id
+  mf_identity_account ||--o| mf_profile_person_profile : account_id
+  mf_identity_account ||--o{ mf_profile_portfolio_item : account_id
+  mf_identity_account ||--o{ mf_profile_profile_craft_detail : account_id
+  mf_profile_taxonomy_node ||--o{ mf_profile_profile_craft_detail : craft_id
+  mf_identity_account ||--o{ mf_profile_retired_handle : former_account_id
+  mf_identity_account ||--o{ mf_profile_safety_block : blocker_id
+  mf_identity_account ||--o{ mf_profile_safety_block : blocked_id
+  mf_identity_account ||--o{ mf_profile_support_request : account_id
+  mf_profile_taxonomy_node |o--o{ mf_profile_taxonomy_node : successor_id
+  mf_identity_account ||--o{ mf_uploads_media_object : owner_id
+  mf_profile_portfolio_item ||--o{ mf_uploads_media_object : owner_id
+  mf_profile_portfolio_item |o--o| mf_uploads_media_object : portfolio_id
+  mf_profile_portfolio_item |o--o| mf_uploads_media_object : portfolio_id
+  mf_opportunities_project ||--o| mf_vault_studio_vault : project_id
+  mf_identity_account ||--o{ mf_vault_studio_vault : owner_id
+  mf_vault_studio_vault ||--o{ mf_vault_vault_grant : vault_id
+  mf_identity_account ||--o{ mf_vault_vault_grant : owner_id
+  mf_identity_account ||--o{ mf_vault_vault_grant : grantee_id

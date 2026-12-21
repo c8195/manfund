@@ -1,12 +1,14 @@
 'use client';
 
-import { ArrowLeft, CheckCircle2, Save, Send, ShieldCheck } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, CheckCircle2, Save, Send, ShieldCheck, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Field } from '../../../components/ui';
+import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
+import { resolveApplyWizardStep } from '../../../lib/workflow-machine';
 
 interface DetailOpportunity {
   id: string; projectId: string; projectTitle: string; projectFormat: string;
@@ -16,10 +18,12 @@ interface DetailOpportunity {
   amountMin: number | null; amountMax: number | null; payBasis: string | null;
   compensationPeriod: string | null; expensesNote: string;
   status: string; version: number; publisherVerified: boolean;
+  assessmentTasks: { id: string; title: string; minutes: number; materials: string; submitted: boolean }[];
   projectEvidenceStatus: string; isOwner: boolean;
 }
 
-interface DraftState { id: string; coverNote: string; status: string; updatedAt: number }
+interface DraftState { qualifyingBasis?: string; id: string; coverNote: string; status: string; updatedAt: number }
+interface ExistingApp { id: string; opportunityId: string; status: string; qualifyingBasis: string }
 
 const CURRENCY_SYM: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
 const BASIS_TEXT: Record<string, string> = { HOUR: 'per hour', DAY: 'per day', WEEK: 'per week', MONTH: 'per month', PROJECT: 'per project' };
@@ -35,36 +39,74 @@ export default function OpportunityDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? '';
   const { account } = useAuth();
+  const queryClient = useQueryClient();
+
   const [opp, setOpp] = useState<DetailOpportunity | null>(null);
   const [draft, setDraft] = useState<DraftState | null>(null);
+  const [existingApp, setExistingApp] = useState<ExistingApp | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [coverNote, setCoverNote] = useState('');
+  const [qualifyingBasis, setQualifyingBasis] = useState('PROVISIONAL_PENDING_REVIEW');
+  const [consentEmail, setConsentEmail] = useState(false);
+  const [consentPhone, setConsentPhone] = useState(false);
+  const [requestedStep, setRequestedStep] = useState<'draft' | 'consent'>('draft');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{ opportunity: DetailOpportunity; draft: DraftState | null }>(`opportunities/detail?id=${encodeURIComponent(id)}`);
+    const [detailRes, appsRes] = await Promise.all([
+      apiFetch<{ opportunity: DetailOpportunity; draft: DraftState | null }>(`opportunities/detail?id=${encodeURIComponent(id)}`),
+      account ? apiFetch<{ applications?: ExistingApp[] }>('hiring/applications') : Promise.resolve(null),
+    ]);
     setLoading(false);
-    if (res.ok) {
-      setOpp(res.data.opportunity);
-      setDraft(res.data.draft);
-      if (res.data.draft?.coverNote) setCoverNote(res.data.draft.coverNote);
+    if (detailRes.ok) {
+      setOpp(detailRes.data.opportunity);
+      setDraft(detailRes.data.draft);
+      if (detailRes.data.draft?.coverNote) setCoverNote(detailRes.data.draft.coverNote);
+      if (detailRes.data.draft?.qualifyingBasis) {
+        setQualifyingBasis(detailRes.data.draft.qualifyingBasis);
+        setRequestedStep('consent');
+      }
     } else {
       setOpp(null);
     }
-  }, [id]);
+    if (appsRes?.ok) {
+      const match = (appsRes.data.applications ?? []).find(
+        (a) => a.opportunityId === id && a.status !== 'WITHDRAWN',
+      );
+      setExistingApp(match ?? null);
+    }
+  }, [id, account]);
 
   useEffect(() => {
     if (id) void load();
   }, [id, load]);
 
-  async function saveDraft() {
+  async function submitAssessment(taskId: string) {
+    if (busy || !answers[taskId]?.trim()) return;
+    setBusy(true);
+    const res = await apiFetch('opportunities/assessments/attempt', {
+      method: 'POST', body: { taskId, submissionSummary: answers[taskId].trim() },
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+      return;
+    }
+    setNotice(null);
+    setOpp(current => current && ({ ...current, assessmentTasks: current.assessmentTasks.map(
+      task => task.id === taskId ? { ...task, submitted: true } : task,
+    ) }));
+  }
+
+  async function saveDraftAndContinue() {
     setBusy(true);
     setNotice(null);
     const res = await apiFetch<DraftState>('opportunities/drafts', {
       method: 'POST',
-      body: { opportunityId: id, coverNote },
+      body: { opportunityId: id, coverNote, qualifyingBasis },
     });
     setBusy(false);
     if (!res.ok) {
@@ -72,24 +114,34 @@ export default function OpportunityDetailPage() {
       return;
     }
     setDraft(res.data);
-    setNotice({ tone: 'success', text: 'Application draft saved. Refreshing keeps your draft safe.' });
+    setRequestedStep('consent');
+    setNotice({ tone: 'success', text: 'Draft saved safely. Now confirm contact-sharing consent and submit.' });
   }
 
-  async function submitDraft() {
+  async function submitFormalApplication() {
     if (!draft) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch<DraftState>('opportunities/drafts/submit', {
+    // Submit formal B06 hiring application (creates mf_hiring.application + notifies project owner!).
+    const res = await apiFetch<ExistingApp>('hiring/applications/submit', {
       method: 'POST',
-      body: { draftId: draft.id },
+      body: {
+        opportunityId: id,
+        coverNote: coverNote.trim(),
+        qualifyingBasis,
+        contactConsentEmail: consentEmail,
+        contactConsentPhone: consentPhone,
+      },
     });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
       return;
     }
-    setDraft(res.data);
-    setNotice({ tone: 'success', text: 'Application submitted cleanly!' });
+    setExistingApp(res.data);
+    await queryClient.invalidateQueries({ queryKey: ['dashboard-progress'] });
+    await queryClient.invalidateQueries({ queryKey: ['applications'] });
+    setNotice({ tone: 'success', text: 'Formal application submitted! The project owner has been notified.' });
   }
 
   if (loading) return <div className="mf-card">Loading role call…</div>;
@@ -105,21 +157,28 @@ export default function OpportunityDetailPage() {
     );
   }
 
+  const wizardStep = resolveApplyWizardStep(Boolean(draft), Boolean(existingApp), requestedStep);
+
   return (
     <div style={{ maxWidth: 860, margin: '0 auto' }} className="mf-stack">
       <div className="mf-row-between">
         <Link href="/search" className="mf-btn mf-btn-ghost mf-btn-sm"><ArrowLeft size={14} /> Back to search</Link>
         {opp.isOwner && (
-          <Link href={`/assessments?opportunityId=${encodeURIComponent(opp.id)}`} className="mf-btn mf-btn-secondary mf-btn-sm">
-            + Add skill task
-          </Link>
+          <div className="mf-row">
+            <Link href="/applications?tab=owner" className="mf-btn mf-btn-primary mf-btn-sm">
+              <Users size={14} /> Incoming candidates
+            </Link>
+            <Link href={`/assessments?opportunityId=${encodeURIComponent(opp.id)}`} className="mf-btn mf-btn-secondary mf-btn-sm">
+              + Add skill task
+            </Link>
+          </div>
         )}
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       <section className="mf-card mf-stack">
-        <div className="mf-row-between">
+        <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
             <p className="mf-eyebrow">{opp.projectTitle} · {opp.projectFormat}</p>
             <h1 className="mf-h1">{opp.title}</h1>
@@ -162,37 +221,121 @@ export default function OpportunityDetailPage() {
         )}
       </section>
 
-      <section className="mf-card mf-stack">
-        <div className="mf-row-between">
-          <h2 className="mf-h2" style={{ margin: 0 }}>Application draft (MF-080)</h2>
-          {draft && <Badge tone={draft.status === 'SUBMITTED' ? 'success' : 'info'}>{draft.status}</Badge>}
-        </div>
-        {!account ? (
-          <div className="mf-row">
-            <span className="mf-muted">Sign in to save or submit an application draft.</span>
-            <Link href="/login" className="mf-btn mf-btn-primary mf-btn-sm">Sign in</Link>
+      {opp.isOwner ? (
+        <section className="mf-card mf-row-between">
+          <div>
+            <h2 className="mf-h3" style={{ margin: 0 }}>You own this role call</h2>
+            <p className="mf-muted" style={{ margin: '0.2rem 0 0' }}>Manage incoming applicants, shortlist decisions, interviews, and inquiries from your Applications workspace.</p>
           </div>
-        ) : draft?.status === 'SUBMITTED' ? (
-          <div className="mf-card-subtle mf-row">
-            <CheckCircle2 size={20} color="#0f6b53" />
-            <div><strong>Application submitted!</strong><div className="mf-muted">{draft.coverNote}</div></div>
+          <Link href="/applications?tab=owner" className="mf-btn mf-btn-primary mf-btn-sm">
+            Open inbox <ArrowRight size={14} />
+          </Link>
+        </section>
+      ) : (
+        <section className="mf-card mf-stack">
+          <div className="mf-row-between">
+            <h2 className="mf-h2" style={{ margin: 0 }}>Apply step-by-step</h2>
+            {existingApp && <Badge tone="success">{existingApp.status}</Badge>}
           </div>
-        ) : (
-          <div className="mf-stack">
-            <Field htmlFor="app-note" label="Cover note / relevant reel context" hint="If the role call pauses while you write, submission fails safely with your saved draft intact.">
-              <textarea id="app-note" className="mf-textarea" value={coverNote} onChange={e => setCoverNote(e.target.value)} placeholder="Share why you fit this production…" />
-            </Field>
+
+          {!account ? (
             <div className="mf-row">
-              <button type="button" className="mf-btn mf-btn-secondary" disabled={busy || !coverNote.trim()} onClick={saveDraft}>
-                <Save size={15} /> Save draft
-              </button>
-              <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !draft} onClick={submitDraft}>
-                <Send size={15} /> Submit application
-              </button>
+              <span className="mf-muted">Sign in to save a draft and submit a formal application.</span>
+              <Link href={`/login?next=${encodeURIComponent(`/opportunities/${id}`)}`} className="mf-btn mf-btn-primary mf-btn-sm">Sign in</Link>
             </div>
-          </div>
-        )}
-      </section>
+          ) : opp.isOwner ? (
+            <Link href="/applications?tab=owner">Review incoming applications</Link>
+          ) : wizardStep === 'submitted' && existingApp ? (
+            <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div className="mf-row">
+                <CheckCircle2 size={20} color="#0f6b53" />
+                <div>
+                  <strong>Application submitted ({existingApp.status})</strong>
+                  <div className="mf-hint">Qualifying basis: {existingApp.qualifyingBasis}. The project owner can review it in Applications.</div>
+                </div>
+              </div>
+              <Link href={`/applications?tab=candidate&app=${encodeURIComponent(existingApp.id)}&step=review`} className="mf-btn mf-btn-primary mf-btn-sm">
+                Manage application <ArrowRight size={14} />
+              </Link>
+            </div>
+          ) : (
+            <div className="mf-stack">
+              <Stepper steps={['1. Draft & basis', '2. Consent & submit']} currentIndex={wizardStep === 'draft' ? 0 : 1} />
+
+              {wizardStep === 'draft' ? (
+                <div className="mf-stack">
+                  <Field htmlFor="app-basis" label="Qualifying basis" hint="You need verified identity and either cleared work or a submitted assessment awaiting expert review.">
+                    <select id="app-basis" className="mf-select" value={qualifyingBasis} onChange={(e) => setQualifyingBasis(e.target.value)}>
+                      <option value="PROVISIONAL_PENDING_REVIEW">Provisional pending review</option>
+                      <option value="CLEARED_PORTFOLIO">Cleared portfolio item</option>
+
+                    </select>
+                  </Field>
+                  {qualifyingBasis === 'PROVISIONAL_PENDING_REVIEW' && (
+                    opp.assessmentTasks.length === 0 ? (
+                      <p>No public assessment is available for this role. You can save a draft or use cleared work.</p>
+                    ) : opp.assessmentTasks.map(task => (
+                      <section className="mf-card-subtle mf-stack-sm" key={task.id}>
+                        <strong>{task.title} · {task.minutes} minutes</strong>
+                        {task.materials && <p>{task.materials}</p>}
+                        {task.submitted ? <p role="status">Submitted for expert review.</p> : (
+                          <>
+                            <Field htmlFor={task.id} label="Assessment submission">
+                              <textarea id={task.id} className="mf-textarea" disabled={busy}
+                                value={answers[task.id] ?? ''} onChange={e => setAnswers({ ...answers, [task.id]: e.target.value })} />
+                            </Field>
+                            <button type="button" className="mf-btn mf-btn-secondary"
+                              disabled={busy || !answers[task.id]?.trim()} onClick={() => submitAssessment(task.id)}>
+                              Submit for expert review
+                            </button>
+                          </>
+                        )}
+                      </section>
+                    ))
+                  )}
+                  <Field htmlFor="app-note" label="Cover note / relevant reel context" hint="If the role call pauses while you write, your saved draft stays intact.">
+                    <textarea id="app-note" className="mf-textarea" value={coverNote} onChange={(e) => setCoverNote(e.target.value)} placeholder="Share why you fit this production…" />
+                  </Field>
+                  <div className="mf-row">
+                    <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !coverNote.trim()} onClick={saveDraftAndContinue}>
+                      <Save size={15} /> Save draft &amp; continue
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mf-stack">
+                  <div className="mf-card-subtle">
+                    <div className="mf-hint">Saved draft ({qualifyingBasis})</div>
+                    <p style={{ margin: '0.25rem 0 0' }}>{coverNote}</p>
+                  </div>
+                  <ToggleSwitch
+                    id="apply-consent-email"
+                    label="Share my verified email with this project owner"
+                    hint="Optional — stays hidden unless you turn this on."
+                    checked={consentEmail}
+                    onCheckedChange={setConsentEmail}
+                  />
+                  <ToggleSwitch
+                    id="apply-consent-phone"
+                    label="Share my verified phone with this project owner"
+                    hint="Optional — you can revoke sharing anytime in Applications."
+                    checked={consentPhone}
+                    onCheckedChange={setConsentPhone}
+                  />
+                  <div className="mf-row">
+                    <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={() => setRequestedStep('draft')}>
+                      <ArrowLeft size={14} /> Edit draft
+                    </button>
+                    <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !draft} onClick={submitFormalApplication}>
+                      <Send size={15} /> Submit formal application
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

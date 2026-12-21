@@ -40,6 +40,8 @@ export const config = {
     '/projects/:path*',
     '/opportunities/:path*',
     '/assessments/:path*',
+    '/applications/:path*',
+    '/vault/:path*',
     '/search/:path*',
     '/settings/:path*',
     '/admin/:path*',

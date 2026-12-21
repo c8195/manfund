@@ -282,8 +282,18 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       if (row) isOwner = true;
     }
     if (!row) throw new Denied('OPPORTUNITY_NOT_FOUND', 404);
+    if (auth && !isOwner) {
+      isOwner = Boolean(await one('SELECT id FROM mf_opportunities.opportunity WHERE id=$1 AND owner_id=$2', oppId, auth.id));
+    }
+    const assessmentTasks = auth && !isOwner ? await run(`
+      SELECT t.id,t.title,t.duration_minutes AS "minutes", t.permitted_materials AS "materials",
+        EXISTS (SELECT FROM mf_assessments.attempt a WHERE a.task_id=t.id AND a.applicant_id=$2
+          AND a.status='SUBMITTED' AND btrim(a.submission_summary)<>'') AS submitted
+      FROM mf_assessments.assessment_task t
+      WHERE t.opportunity_id=$1 AND t.status='OPEN' AND NOT t.confidential
+      ORDER BY t.created_at, t.id`, oppId, auth.id) : [];
     const draft = auth
-      ? await one('SELECT id, cover_note, status, updated_at FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 ORDER BY updated_at DESC LIMIT 1', oppId, auth.id)
+      ? await one('SELECT id, cover_note, qualifying_basis, status, updated_at FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 ORDER BY updated_at DESC LIMIT 1', oppId, auth.id)
       : null;
     return [200, {
       opportunity: {
@@ -308,12 +318,12 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         expensesNote: row.expenses_note,
         status: row.status ?? 'PUBLISHED',
         version: row.version,
-        publisherVerified: isOwner ? Boolean(row.publisher_verified && row.photo_id_live_match) : true,
-        projectEvidenceStatus: isOwner ? row.evidence_status : 'APPROVED',
+        publisherVerified: isOwner && row.publisher_verified !== undefined ? Boolean(row.publisher_verified && row.photo_id_live_match) : true,
+        projectEvidenceStatus: isOwner && row.evidence_status !== undefined ? row.evidence_status : 'APPROVED',
         requiresVault: false,
-        isOwner,
+        isOwner, assessmentTasks,
       },
-      draft: draft ? { id: draft.id, coverNote: draft.cover_note, status: draft.status, updatedAt: draft.updated_at.getTime() } : null,
+      draft: draft ? { id: draft.id, qualifyingBasis: draft.qualifying_basis, coverNote: draft.cover_note, status: draft.status, updatedAt: draft.updated_at.getTime() } : null,
     }];
   }
 
@@ -594,22 +604,26 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const oppId = String(body.opportunityId ?? '').trim();
     const coverNote = String(body.coverNote ?? '').trim();
     if (!oppId) throw new Denied('OPPORTUNITY_REQUIRED', 400);
+    const basis = body.qualifyingBasis ?? null;
+    if (basis !== null && !['PROVISIONAL_PENDING_REVIEW','CLEARED_PORTFOLIO'].includes(basis)) {
+      throw new Denied('INVALID_QUALIFYING_BASIS', 400);
+    }
     const existing = await one('SELECT id FROM mf_opportunities.application_draft WHERE opportunity_id=$1 AND applicant_id=$2 AND status=$3', oppId, id, 'DRAFT');
     let saved;
     if (existing) {
       saved = await one(
-        'UPDATE mf_opportunities.application_draft SET cover_note=$2, updated_at=clock_timestamp() WHERE id=$1 RETURNING *',
-        existing.id, coverNote,
+        'UPDATE mf_opportunities.application_draft SET cover_note=$2, qualifying_basis=coalesce($3,qualifying_basis), updated_at=clock_timestamp() WHERE id=$1 RETURNING *',
+        existing.id, coverNote, basis,
       );
     } else {
       const visible = await one('SELECT id FROM mf_opportunities.published_role_calls WHERE id=$1', oppId);
       if (!visible) throw new Denied('OPPORTUNITY_NOT_OPEN', 409);
       saved = await one(
-        'INSERT INTO mf_opportunities.application_draft(id, opportunity_id, applicant_id, cover_note) VALUES ($1,$2,$3,$4) RETURNING *',
-        randomUUID(), oppId, id, coverNote,
+        'INSERT INTO mf_opportunities.application_draft(id, opportunity_id, applicant_id, cover_note, qualifying_basis) VALUES ($1,$2,$3,$4,$5) RETURNING *',
+        randomUUID(), oppId, id, coverNote, basis,
       );
     }
-    return [200, { id: saved.id, opportunityId: saved.opportunity_id, coverNote: saved.cover_note, status: saved.status, updatedAt: saved.updated_at.getTime() }];
+    return [200, { id: saved.id, opportunityId: saved.opportunity_id, qualifyingBasis: saved.qualifying_basis, coverNote: saved.cover_note, status: saved.status, updatedAt: saved.updated_at.getTime() }];
   }
 
   if (route === 'drafts/submit' && method === 'POST') {

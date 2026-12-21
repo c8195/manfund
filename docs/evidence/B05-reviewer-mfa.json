@@ -1,0 +1,104 @@
+{
+  "ticket": "B05",
+  "requirement": "MF-004",
+  "utc": "2026-12-20T14:16:35.729985+00:00",
+  "revision": "fe25fafb0e487db86078d2ee1188dbd007fd534b-working-tree",
+  "scope": "provider authenticator UI, session-bound MFA and owner-provisioned local review tester",
+  "results": [
+    {
+      "command": "node --test tools/reviewer-mfa.test.mjs tools/oidc-flow.test.mjs db/provider-mfa.integration.mjs db/local-reviewer-upgrade.integration.mjs",
+      "result": "PASS",
+      "exitCode": 0,
+      "tests": 7
+    },
+    {
+      "command": "node --test db/reviewer-mfa.integration.mjs",
+      "result": "PASS",
+      "exitCode": 0,
+      "tests": 1,
+      "observed": [
+        "real Keycloak enrollment",
+        "wrong code rejection",
+        "fresh provider MFA bound to new app session",
+        "independent project approval"
+      ],
+      "durationMs": 125125.6824
+    },
+    {
+      "command": "pnpm verify:b021",
+      "result": "PASS",
+      "exitCode": 0,
+      "unit": 173,
+      "postgres": 14,
+      "contract": 4,
+      "client": 3,
+      "scaffold": 5,
+      "e2e": 2,
+      "log": "C:\\Users\\Admin\\AppData\\Local\\Temp\\manfund-mfa-final-632c201a-969b-4162-af59-30f5b2790124.log"
+    },
+    {
+      "command": "node tools/local.mjs --studio-check",
+      "result": "PASS",
+      "exitCode": 0,
+      "observed": [
+        "Studio PASS 1280",
+        "Studio PASS 375"
+      ]
+    },
+    {
+      "command": "node --check tools/setup-local-reviewer.mjs; node --check tools/local-reviewer-provider.mjs; PowerShell Parser.ParseFile setup-local-reviewer.ps1",
+      "result": "PASS",
+      "exitCode": 0
+    }
+  ],
+  "sourceHashes": {
+    "apps/web/app/admin/review/page.tsx": "38fa24977f4bfd91c5fad63fd37eba24c463ed05ce2cfc0a517ad3ff590d29cd",
+    "apps/web/app/api/auth/callback/route.ts": "f7a3f5027673e93a6a9e3c7be2a9c57d1cb843c58952c49fafb399885f928ddc",
+    "apps/web/app/api/auth/oidc/start/route.ts": "8f6c37a79de27cbb006b24089bb32dc4bb07d22d8e07e7cfe51d654677aad014",
+    "apps/web/app/settings/security/page.tsx": "702d69205fb6339d0fc68e3f22ad7efbc1301f472c7c73b2741b6a8706ae036c",
+    "apps/web/lib/auth-context.tsx": "f0e91e0a29c684acfa6472aa6a28584f4202c6d5e69d0c186b0a1e8be9127182",
+    "packages/identity/postgres-auth.mjs": "cdd108e03a997481d3e4cec37266008610d61605b9476bcede8c620c1262c350",
+    "packages/identity/provider-mfa.mjs": "108211fbd494d5d81e2b774d35ebcc587124ff40a239b696666eb3b0dd9c2824",
+    "packages/identity/provider-mfa.d.mts": "7ad281e2cbf337abe6d44beb7cfc7bae7a11f4d3dcf2e08a190b214c0202c0c1",
+    "db/migrations/0021_provider_mfa_reviewer.sql": "571c4e902fd54a62d1583e0f1703ca4e58cd001cf2145e52d4efba6717d3ce44",
+    "db/local-postgres.mjs": "473eedc0233b73a4c997a64f2b37e65dc12c767e056dd40ab467556c10901f5c",
+    "db/b04-browser.mjs": "65184a95d1ad917d5073d9ded609c149e7948d6bb1b371f3109bebfa6c673499",
+    "tools/local.mjs": "b2c0a506e632c53bf814a771cd73467ff194be1139c680cbe26e06a9f8a91974",
+    "tools/oidc-flow.test.mjs": "6fb6018ea3ab64fe7619a53777969c7d8dbb99e79f4d5230e0d81e83043624c8",
+    "tools/reviewer-mfa.test.mjs": "928de729c0a3e300ba623995c3b56a5cf62153872302b82c3876313235612932",
+    "db/provider-mfa.integration.mjs": "ed655915a398411d33bf241bf896373a92231c88d09cd61ac3440088c498f28e",
+    "db/local-reviewer-upgrade.integration.mjs": "1fdba4c8a9463ae6f202b7dd8131e8977f31e52aee2383647ff61a627f056e24",
+    "db/reviewer-mfa.integration.mjs": "feb096a637f2f60c23073e58b56f7ab05e103d6e5a9fa61ea9295c1f3b0d3dba",
+    "tools/local-reviewer-provider.mjs": "25f2878c21a7eacd88e9258fbacbf94f1fbc36acf795491b5bc7f2d24cd6f1e0",
+    "tools/setup-local-reviewer.mjs": "9cb88a37de8f0b1d96bcf6b3e18dadf7345e3a592121e3adbf3c8a081ac64c95",
+    "tools/setup-local-reviewer.ps1": "217479e2743007ce92148a557f1042f634693710ccccf86d32942bc9aa7e8c76",
+    "tools/test-reviewer-mfa.ps1": "1f89e8715e6d742c4ce1f995295a0afca686ba01a2ee746e5a399bf143afaace",
+    "tools/reviewer-mfa-browser.py": "0e33b923ed92fcab1a804c97e3cb8c39814b0d6e95fbf32898ca7ff42fc57be8",
+    "docs/local-reviewer-login.md": "2be566eed2a952839f30e6f43bb150e838079f438f0ff4f9945c93769aaf7ad9",
+    "docs/review-workspace-testing.md": "25e8e64a6acfb10421e970c5480ca906e9bae4febee06e7d8492fd1adad41c63"
+  },
+  "credentials": {
+    "username": "local-reviewer",
+    "password": "generated and shown only by owner-run setup; never recorded here",
+    "actualOwnerProvisioning": "NOT RUN",
+    "physicalAuthenticator": "NOT RUN"
+  },
+  "migrationAdded": "0021_provider_mfa_reviewer.sql",
+  "dependenciesChanged": false,
+  "dependencyScope": "No dependency changed by this MFA slice. Concurrent user UI/dependency changes were observed; final scanner inventory contains 308 components.",
+  "existingOwnerDataModified": false,
+  "concurrentWork": "User B06 additions and fe25faf preserved; no B07 started",
+  "notRun": [
+    "actual owner setup and physical-phone enrollment",
+    "Google/production provider acceptance",
+    "hosted CI user-deferred",
+    "separate Windows VM",
+    "regenerated offline bundle"
+  ],
+  "earlierFailure": "Concurrent build removed .next production output during scaffold check; final full verification rerun passed",
+  "officialSources": [
+    "https://www.keycloak.org/docs/26.7.3/server_admin/#con-aia_server_administration_guide",
+    "https://github.com/keycloak/keycloak/blob/26.8.3/services/src/main/java/org/keycloak/protocol/oidc/mappers/AmrProtocolMapper.java",
+    "https://github.com/keycloak/keycloak/blob/26.8.3/services/src/main/java/org/keycloak/protocol/oidc/utils/AmrUtils.java"
+  ]
+}

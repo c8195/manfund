@@ -1,3 +1,114 @@
+# B06 recovery checkpoint — BLOCKED (HOLD / NOT READY for beta or production)
+
+## Current recovery slice — 2026-12-21T03:47:21Z (`0027_b06_hardening.sql` + `auth-matrix.integration.mjs` verified locally)
+
+- Active ticket: `B06` only. Current Git revision: `fe25fafb0e487db86078d2ee1188dbd007fd534b` plus uncommitted working tree (5 untracked seed refs preserved). **B07 remains closed.**
+- Status: `0027_b06_hardening.sql` and full local regression rerun are **complete and verified locally**; **`B06` overall remains `BLOCKED` (`HOLD / NOT READY` for production or controlled beta)** pending delegated coordinator identity, `REC-09`–`REC-14`, `DEF-004`, remaining `15/30` `AUTH-*` scenarios, and manual/live/CI gates.
+- Changed in this slice: `db/migrations/0027_b06_hardening.sql`, `packages/hiring/postgres-hiring.mjs`, `db/local-postgres.mjs`, `db/docker-parity.mjs`, `apps/web/lib/api.ts`, `apps/web/app/applications/page.tsx`, `db/b06-hiring-vault.integration.mjs`, `db/auth-matrix.integration.mjs`, `docs/audit/B06_ER_DIAGRAM.mmd`, `docs/evidence/B02-docker-parity.json`, `docs/evidence/B06-acceptance.json`, `docs/audit/DEFECT_REGISTER.md`, `docs/audit/B06_TEST_MATRIX.md`, `docs/audit/B06_REGRESSION_RESULTS.md`, `docs/audit/B06_PRODUCTION_READINESS.md`, `TESTS.csv`, `DEVELOPER_NOTES.md`, `SESSION_HANDOFF.md`. (Prior uncommitted OIDC/MFA/B06 recovery files preserved.)
+- Exact commands and results (Node `v26.15.1`, PG `19.0`, Docker `postgres:19`, `quay.io/keycloak/keycloak:26.8.3`):
+  - `node --test db/b06-hiring-vault.integration.mjs db/local-reviewer-upgrade.integration.mjs tools/local-lock.test.mjs` → PASS `4/4`
+  - `node tools/audit-schema.mjs` → PASS (`56 tables, 432 columns, 16 definers, 0 exceptions`)
+  - `WRITE_EVIDENCE=1 node db/docker-parity.mjs` → PASS (`0001`–`0027` + RLS + `INTERVIEW_SLOT_CONFLICT` + `IMMUTABLE_REVISION_LEDGER`)
+  - `node --test db/auth-matrix.integration.mjs` → PASS `1/1` (`56.5s`, scoped `AUTH-003/010/013/015/018/019/027/030` + helper/discovery `009`/`017`)
+  - `pnpm verify:b021` (clean `apps/web/.next`) → PASS exit `0` (`eslint`, 3 builds / 30 Next.js route entries, `typecheck`, `183/183` unit, `14/14` PG `19.0`, `4/4` contract, `3/3` client, `5/5` scaffold, `2/2` E2E, `test:local`, `check-tracker`)
+  - `node --test db/multi-account.integration.mjs` → PASS `1/1` (`32.4s`, 3 Chromium contexts)
+  - `node tools/local.mjs --studio-check` → PASS (`Studio PASS 1280` & `375`)
+  - `pnpm security:scan` → PASS (`0` findings, `SBOM components=308`); `pnpm check:asvs` → PASS (`11` controls); `pnpm audit --audit-level=low` → PASS (`0` vulns)
+- Known NOT RUN / BLOCKED: `db/reviewer-mfa.integration.mjs` not re-executed in this final pass (prior `2026-12-21` pass `72.35s`), `15/30` remaining `AUTH-*` scenarios (recovery codes, live Google linking, provider-side TOTP removal, live expired TOTP prompt, browser provider-side logout completion, multi-tab refresh, refresh-token rotation, SMTP email delivery — Keycloak `VERIFY_EMAIL`/forgot-password needs SMTP pointed at `manfund-mailpit` port `1025`), `REC-09`–`REC-14`, `DEF-004`, hosted CI (user-deferred), clean Windows VM, physical devices, load/backup restore, manual acceptance.
+- Local DB / migration risk: `%LOCALAPPDATA%\MAN-FUND\local-db` was **not** modified. Applying `0027` requires stopping `studio.ps1` and running `.\tools\setup-local-reviewer.ps1 -UpgradeOnly` (backup-first, forward-repair only).
+- Next safe action (inside `B06`, do **NOT** start `B07`): design and test delegated non-owner coordinator identity + interviewer availability windows for `MF-087`/`MF-088` (`REC-08` remainder), or review & commit the verified `0021`–`0027` working tree checkpoint (keeping the 5 seed refs untracked). Exact next command: `node --test db/b06-hiring-vault.integration.mjs`.
+
+## Previous recovery slice — 2026-12-21T03:01:25Z
+
+- Active ticket: B06 only. Current Git revision: `fe25fafb0e487db86078d2ee1188dbd007fd534b` plus uncommitted working tree. B07 remains closed.
+- Status: interrupted/partial, not a release approval. The stale-lock failure is fixed and local interview scheduling controls are implemented and tested. The revision-ledger API population and provider-owned/manual production gates remain incomplete.
+- Changed in this slice: `tools/local-lock.mjs`, `tools/local-lock.test.mjs`, `tools/setup-local-reviewer.mjs`, `db/migrations/0026_interview_plans.sql`, `db/local-postgres.mjs`, `db/docker-parity.mjs`, `packages/hiring/postgres-hiring.mjs`, `apps/web/app/api/proxy/[...path]/route.ts`, `apps/web/lib/api.ts`, `db/b06-hiring-vault.integration.mjs`, `FEATURE_TRACKER.csv`, `TESTS.csv`, `DEVELOPER_NOTES.md`, `SESSION_HANDOFF.md`.
+- Last commands and exact results: `.\tools\setup-local-reviewer.ps1 -UpgradeOnly` → `Saved local database upgraded with backup. No reviewer or credential created.` / exit 0; `node --test tools/local-lock.test.mjs db/b06-hiring-vault.integration.mjs db/local-reviewer-upgrade.integration.mjs` → 4 pass, 0 fail; `node tools/check-tracker.mjs` → PASS; `node tools/check-handoff.mjs` → PASS; `pnpm lint` → exit 0; `git diff --check` → exit 0. The earlier aggregate `pnpm verify:b021` also passed (183 unit, 14 PostgreSQL, 4 contract, 3 client, 5 scaffold, 2 E2E).
+- Tests not run in this slice: hosted CI, live Google/Keycloak provider switching, clean Windows VM, owner physical-authenticator enrollment, full restore, load/performance and manual acceptance. Marked BLOCKED/NOT RUN rather than PASS.
+- Current known failure/gap: the 0026 revision-ledger table/function exists, but API insertion is deliberately not active after the local grant boundary rejected it; `plan_version` on the interview round is authoritative and tested. No external services or credentials were used.
+- Current known gap: the 0026 revision-ledger API is now active and tested; schedule/reschedule/cancel write immutable snapshots and the party-scoped revisions endpoint returns them. No external services or credentials were used.
+- Exact next command: `node --test db/b06-hiring-vault.integration.mjs`.
+- Migration/generated-file risk: 0026 must follow synthetic schema v25 and is backup-first on a stopped saved cluster. Preserve the generated stopped-cluster backup; use forward repair for the revision ledger, never a destructive downgrade. No generated client or lockfile changes were made by this slice.
+
+UTC 2026-12-21T02:42:31Z. Active B06. Local main fe25fafb0e487db86078d2ee1188dbd007fd534b plus uncommitted working tree. No B07. Preserve prior B05 MFA and B06 changes and the unrelated five reference files. No staging, reset or owner database update.
+
+Changed files are listed individually in docs/audit/B06_RECOVERY_SHA256.txt plus docs/audit reports, FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md and SESSION_HANDOFF.md. New migrations 0024 and 0025 need a stopped saved database and explicit backup upgrade. Never run setup against shared data. Application qualifications now require reviewed evidence. No passwords in Git.
+
+Last browser command node tools/local.mjs --studio-check exited 0, Studio PASS 1280 and Studio PASS 375. Final pnpm verify:b021 exit 0, 181 unit, 14 database, 4 contract, 3 client, 5 scaffold and 2 E2E. Real Keycloak, multi-account, Docker 19 parity through 25, focused 15/15 and expanded hiring 1/1 passed. See docs/audit/B06_REGRESSION_RESULTS.md. Earlier failed direct applicant update denial and provider timeout resolved locally. Final metadata checks on 2026-12-21T02:42:39Z passed. pnpm lint exited 0, node tools/check-tracker.mjs reported PASS FEATURE_TRACKER.csv and TESTS.csv, node tools/check-handoff.mjs reported PASS with activeTicket B06, pnpm security:scan found 0 patterns and 308 SBOM components, pnpm check:asvs passed 11 controls. Last validation command git diff --check exited 0.
+
+NOT RUN or BLOCKED: remaining auth cases in docs/audit/B06_TEST_MATRIX.md, delegated reviewer plans and overlaps, reusable credentials, inbox delegation, protected client, mail recovery, live providers, owner physical enrollment, clean VM and bundle, hosted CI, load testing, full restore, manual acceptance. Read docs/audit/B06_PRODUCTION_READINESS.md. No release approval.
+
+Next action: use the pinned environment from docs/audit/B06_REGRESSION_RESULTS.md and run node --test db/b06-hiring-vault.integration.mjs first. Next failing case MF-087/088 should preserve the original interview plan and reject competing coordinator reservations for the same reviewer. Review reviewer identity and scheduling rules before schema changes. Do not advance to B07.
+
+Historical records follow.
+
+# B05 / MF-004 MFA and reviewer setup follow-up verified locally
+
+Operational recovery UTC 2026-12-20T14:27:31Z: reviewer setup was blocked by a stale launcher.lock for PID 16860. That process was absent; PostgreSQL 19 pg_ctl status against the saved data directory printed "no server running"; no postmaster.pid existed. Archived only the lock to launcher.lock.stale-20261220T142731413Z in the same local data directory. Verified active lock absent and data/PG_VERSION retained. No SQL, credentials, account creation or database reset performed. Next exact owner command: .\tools\setup-local-reviewer.ps1. Owner manual acceptance remains BLOCKED / NOT RUN until setup and authenticator enrollment complete. No application code changed or regression tests rerun for this operational repair.
+
+UTC 2026-12-20T14:16:35.729985+00:00. Active ticket for this session B05 / MF-004. Current Git revision fe25fafb0e487db86078d2ee1188dbd007fd534b, uncommitted working tree. Concurrent B06 work and its REVIEW checkpoint below are preserved. User committed fe25faf during this work; inspect its intervening changes before any commit. This session did not stage/commit, implement B06 or start B07. Preserve the five unrelated untracked references.
+
+Current change complete locally: Security authenticator setup/verification, account/session-bound OIDC step-up, trusted provider MFA assertion persistence, private timed local reviewer assignment, credential-generation/setup command and safe explicit saved-data upgrade with backup. No global admin account or password is shipped. Owner operational setup remains NOT RUN until the saved launcher is stopped and the owner runs .\tools\setup-local-reviewer.ps1, saves its generated password privately and enrolls their own authenticator. Login username local-reviewer through the app Keycloak button. See docs/local-reviewer-login.md.
+
+Changed files in this slice: apps/web/app/admin/review/page.tsx, apps/web/app/api/auth/callback/route.ts, apps/web/app/api/auth/oidc/start/route.ts, apps/web/app/settings/security/page.tsx, apps/web/lib/auth-context.tsx, packages/identity/postgres-auth.mjs, packages/identity/provider-mfa.mjs, packages/identity/provider-mfa.d.mts, db/migrations/0021_provider_mfa_reviewer.sql, db/local-postgres.mjs, db/b04-browser.mjs, tools/local.mjs, tools/oidc-flow.test.mjs, tools/reviewer-mfa.test.mjs, db/provider-mfa.integration.mjs, db/local-reviewer-upgrade.integration.mjs, db/reviewer-mfa.integration.mjs, tools/local-reviewer-provider.mjs, tools/setup-local-reviewer.mjs, tools/setup-local-reviewer.ps1, tools/test-reviewer-mfa.ps1, tools/reviewer-mfa-browser.py, docs/local-reviewer-login.md, docs/review-workspace-testing.md, FEATURE_TRACKER.csv, TESTS.csv, REUSE.csv, DEVELOPER_NOTES.md, SESSION_HANDOFF.md, docs/evidence/B05-reviewer-mfa.json. Preserve all concurrent user B06 files and edits, existing migration 0020 and references CROSSWALK.csv, EARLIER.md, Model.mmd, SOURCES.csv, TEAM.txt. No dependency/lockfile or generated health-client change by this slice.
+
+Last completed functional command node tools/local.mjs --studio-check exited 0, Studio PASS 1280 and Studio PASS 375. Final pnpm verify:b021 exited 0: 173 unit, 14 PostgreSQL, contract/client/scaffold/E2E/local startup, lint/build/typecheck. node --test tools/reviewer-mfa.test.mjs tools/oidc-flow.test.mjs db/provider-mfa.integration.mjs db/local-reviewer-upgrade.integration.mjs exited 0, 7/7. node --test db/reviewer-mfa.integration.mjs exited 0, 1/1, real enrollment/wrong-code rejection/fresh step-up/independent project approval. Setup JavaScript/PowerShell syntax checks passed. No known current local functional failure. Earlier missing .next build during concurrent verification was resolved by a full successful rerun.
+
+Migration risk: new additive 0021. Saved-data setup refuses running launchers, makes a sibling backup before explicit upgrade and does not replay seeds. The shared launcher also has user-authored 0022-0023; preserve those and their checkpoint. No existing owner's database or provider account was changed in this session. Test fixtures were disposable.
+
+NOT RUN / BLOCKED: owner's actual reviewer creation/login/physical authenticator; real Google/production-provider acceptance; hosted CI user-deferred; clean Windows VM and regenerated offline bundle. No external provider contacted. The setup uses existing local bootstrap administration in memory and shows only a newly generated reviewer password; no password, seed, token or real identity evidence is stored in Git.
+
+Next action: owner stops saved launcher, runs .\tools\setup-local-reviewer.ps1, starts .\tools\studio.ps1, signs in with local-reviewer and the terminal-generated password, enrolls authenticator and chooses Security -> Verify MFA -> Open review workspace. Exact recovery test command: node --test tools/reviewer-mfa.test.mjs tools/oidc-flow.test.mjs db/provider-mfa.integration.mjs db/local-reviewer-upgrade.integration.mjs. Do not begin another ticket from this handoff. Review and commit this slice together with the preserved concurrent checkpoint only when appropriate; no reset.
+
+Historical and concurrent handoff follows.
+
+Final metadata checks passed: node tools/check-tracker.mjs, node tools/check-handoff.mjs, pnpm security:scan (0 findings; 308 components in the concurrently changing lockfile), pnpm check:asvs (11 controls), and git diff --check. Concurrent user changes after the functional test snapshot include unrelated UI/dependency work; those are preserved and are not a new acceptance claim by this MFA slice. The complete functional command results and code hashes are recorded in docs/evidence/B05-reviewer-mfa.json. The actual owner's reviewer setup and physical authenticator remain NOT RUN.
+
+# B06 progressive workflow & multi-account social flow complete — REVIEW (fe25faf base)
+
+UTC `2026-12-20T14:25:30Z`. Active ticket **`B06`**. Branch `main`. Base commit **`fe25faf`** (`fe25faf-wt-b06`; preserved pre-existing `0021_provider_mfa_reviewer.sql`/OIDC MFA edits + 5 untracked seed refs). **No `B07` started.**
+- **Major workflow & state-management upgrades (MIT reuse recorded in `REUSE.csv`):**
+  - `@tanstack/react-query@5.108.9` (`QueryProvider` keyed strictly by `accountId`, wiped on sign-out/account switch in `auth-context.tsx`).
+  - `apps/web/lib/workflow-machine.ts` (`XState v5`): strict URL-step guards for `/opportunities` (redirects to `/projects?reason=create_project_first` with 0 projects), `/applications` (`?step=interviews` locked until `SHORTLISTED`/`INTERVIEWING`, redirects to `?step=review`), `/vault` (`?step=grants` locked until owned Vault exists, redirects to `?step=create`), and `/opportunities/[id]` (`1. Draft & basis` → `2. Consent & formal B06 submit` into `mf_hiring.application`).
+  - `apps/web/components/home-dashboard.tsx`: live cross-account **Live role calls** & **Community creators** feeds + live unread notification badge.
+  - Added 3-context Chromium E2E: `db/multi-account.integration.mjs` + `tools/multi-account-e2e.py`.
+- **Tracker hygiene:** verified `82/82` `B01`–`B06` rows at `REVIEW` (`0` stale `"Write a failing case..."` entries); `B07`–`B09` untouched; 3 honest external/manual `B05` gates stay `NOT RUN`/`BLOCKED` in `TESTS.csv`.
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `postgres:19`):**
+  - `node --test apps/web/lib/workflow-machine.test.mjs apps/web/lib/onboarding-machine.test.mjs` (`11/11 PASS`)
+  - `STUDIO_PYTHON=... node --test db/multi-account.integration.mjs` (`PASS`, 3 isolated Chromium contexts A/B/C)
+  - `pnpm verify:b021` (`PASS`, `178/178` unit, `14/14` PG 19 RLS, 28 web routes, lint, typecheck, contract/client/scaffold/E2E/`test:local`/`check-tracker`)
+  - `./tools/studio.ps1 -Check` (`Studio PASS 1280` & `375`, full `axe-core`, URL guards, live feeds, `DEF-006` CSRF `403`)
+  - `WRITE_EVIDENCE=1 node db/docker-parity.mjs` (`PASS`, `0001`–`0023` + RLS + B06 `CHECK`/unique)
+  - `pnpm security:scan` (`0` findings, `SBOM components=308`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns).
+- **Evidence:** `docs/evidence/B06-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **NOT RUN / Human Gates:** commit `B06` checkpoint, separate review of pre-existing `0021_provider_mfa_reviewer.sql` local-reviewer edits, live external providers, hosted CI (user-deferred), clean Windows VM, physical phones.
+- **Next safe action:** Human review & commit of `B06` over `fe25faf` (keeping the 5 untracked seed refs untracked). Do **NOT** start `B07`.
+
+Historical handoff follows.
+
+# B06 complete locally — REVIEW (fe25faf base; 0022–0023, hiring API, Vault, notifications & UI verified)
+
+UTC `2026-12-20T14:08:00Z`. Active ticket **`B06`**. Branch `main`. Base commit **`fe25faf`** (`fe25faf-wt-b06`; uncommitted `B06` + preserved pre-existing `0021_provider_mfa_reviewer.sql`/OIDC MFA edits + 5 untracked seed refs). **No `B07` started.**
+- **Scope delivered & moved to `REVIEW` (`17` rows: `B06` + `MF-037`, `MF-052`, `MF-083`, `MF-084`, `MF-085`, `MF-086`, `MF-087`, `MF-088`, `MF-096`, `MF-097`, `MF-098`, `MF-119`, `MF-121`, `MF-122`, `MF-124`, `MF-166`):**
+  - Migrations: `db/migrations/0022_b06_applications.sql` & `db/migrations/0023_b06_vault.sql` (preserving pre-existing `0021_provider_mfa_reviewer.sql`). Includes least-privilege `SECURITY DEFINER` helpers `published_opportunity_owner`, `list_my_applications`, `enqueue_notification`, and `list_my_vaults`.
+  - Backend/API: `packages/hiring/{hiring,hiring.test,postgres-hiring,hiring-http}.mjs`, `hiring-http.d.mts`, `openapi/hiring.json`, mounted at `/api/v1/hiring/` in `apps/api/src/bootstrap.ts`, allowlisted in `apps/web/app/api/proxy/[...path]/route.ts`, guarded in `apps/web/proxy.ts` & `apps/web/lib/onboarding-machine.ts`.
+  - Frontend UI: `apps/web/app/applications/page.tsx`, `apps/web/app/vault/page.tsx`, `apps/web/app/settings/notifications/page.tsx`, plus `/opportunities/[id]` link, bell icon & `en`/`te`/`hi` nav labels (`app-shell.tsx`, `i18n.tsx`, `api.ts`, `design-system.css`).
+  - Tests: `db/b06-hiring-vault.integration.mjs` (added to `test:integration`), `db/docker-parity.mjs` (`0001`–`0023`), `tools/studio-check.py` (B06 routes + locked mandatory alerts).
+- **Verification observed (Node `v26.15.1`, PG `19.0`, Docker `postgres:19`):**
+  - `node --test packages/hiring/hiring.test.mjs db/b06-hiring-vault.integration.mjs` (`5/5 PASS`)
+  - `WRITE_EVIDENCE=1 node db/docker-parity.mjs` (`PASS`, `0001`–`0023` + RLS + B06 CHECK/unique)
+  - `pnpm verify:b021` (`PASS`, `173/173` unit, `14/14` PG 19 RLS, 28 web routes, lint, typecheck, contract/client/scaffold/E2E/`test:local`/`check-tracker`)
+  - `./tools/studio.ps1 -Check` (`Studio PASS 1280` & `375`, full `axe-core` incl. `color-contrast` & `aria-valid-attr-value`)
+  - `.\tools\test-reviews.ps1` (`PASS 1280/375`, `AT-B05-PG 1/1 PASS`)
+  - `.\tools\test-returning-users.ps1` (`13/13 PASS 1280/375`; earlier run hit transient `375px` redirect timeout)
+  - `pnpm security:scan` (`0` findings, `components=306`), `pnpm check:asvs` (`11` controls), `pnpm audit --audit-level=low` (`0` vulns).
+- **Evidence:** `docs/evidence/B06-acceptance.json`, `docs/evidence/B02-docker-parity.json`.
+- **Important local DB notice:** Existing `%LOCALAPPDATA%\MAN-FUND\local-db` (pre-`0022`) was left untouched. `db/local-postgres.mjs` supports explicit `upgradeLocal: true` with automatic backup for `0021`–`0023`.
+- **NOT RUN / Human Gates before `B07` or Live:** human review & commit of `B06` (+ separate review of pre-existing uncommitted `0021_provider_mfa_reviewer.sql`/OIDC MFA edits), live external providers (SMTP/SMS/R2/ClamAV/Google OAuth), hosted CI (user-deferred), clean Windows VM, physical phones.
+- **Next safe action:** Human review & commit of `B06` over `fe25faf` (keeping the 5 untracked seed refs untracked). Do **NOT** start `B07` until explicitly authorized.
+
+Historical handoff follows.
+
 # B05 final hardening complete — REVIEW (c1b7978 committed; DEF-007/012/015, MF-023/040 & persistent DB verified)
 
 UTC `2026-12-20T13:40:30Z`. Active ticket **`B05`**. Branch `main`. Base commit **`c1b7978`** (uncommitted `c1b7978-wt-final-hardening`; 5 untracked seed refs preserved). **No `B06` started.**

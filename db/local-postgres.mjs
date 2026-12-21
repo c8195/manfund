@@ -1,13 +1,13 @@
 import { once } from 'node:events';
-import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { writeFileSync, readFileSync, existsSync, readdirSync, cpSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { Pool } from 'pg';
 import { createCluster, fixtureDb, read } from './disposable.mjs';
 
 /** Creates a synthetic database only. The supplied cleanup registrar owns its lifetime. */
-export async function localPostgres(lifecycle, { auth = false, storageRoot } = {}) {
+export async function localPostgres(lifecycle, { auth = false, storageRoot, upgradeLocal = false, reviewerAssignment } = {}) {
   // Saved development data is opt-in here; tests remain disposable by default.
   // An exact setup fingerprint prevents implicit migrations or reseeding on reuse.
   const setupHash=createHash('sha256').update(readFileSync(new URL(import.meta.url)));
@@ -15,10 +15,13 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot } = {
   setupHash.update(read('seeds/synthetic.sql'));
   const fingerprint=setupHash.digest('hex');
   const manifest=storageRoot && join(storageRoot,'manfund-local.json');
+  let upgrading=false;
   if(storageRoot && existsSync(storageRoot)) {
     let previous;
     try { previous=JSON.parse(readFileSync(manifest,'utf8')); } catch { throw new Error('Saved local database manifest missing; preserve this directory and inspect it before recovery.'); }
-    if(previous.fingerprint!==fingerprint || previous.auth!==auth || previous.synthetic!==true || !existsSync(join(storageRoot,'data','PG_VERSION'))) throw new Error('Saved local database is incompatible with this setup; preserve it and review a forward migration.');
+    if(previous.auth!==auth || previous.synthetic!==true || !existsSync(join(storageRoot,'data','PG_VERSION'))) throw new Error('Saved local database manifest is incompatible; preserve it.');
+    upgrading=previous.fingerprint!==fingerprint;
+    if(upgrading && !upgradeLocal) throw new Error('Saved local database is incompatible with this setup; stop the launcher and run the explicit local reviewer setup/upgrade with backup.');
   }
   const { data, run, sql, existing } = createCluster(lifecycle,{storageRoot});
   if(!existing) {
@@ -43,7 +46,8 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot } = {
       '0005_b03_governance', '0006_b03_auth_api', '0007_b04_handles', '0008_b04_profile_uploads',
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
-      '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening']) {
+      '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening', '0021_provider_mfa_reviewer',
+      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -95,6 +99,24 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot } = {
       GRANT EXECUTE ON FUNCTION mf_opportunities.b05_admin(bytea, jsonb) TO mf_auth;
       GRANT EXECUTE ON FUNCTION mf_assessments.submit_appeal(bytea, uuid, text) TO mf_auth;
       GRANT SELECT ON mf_profile.public_search_profiles TO mf_auth;
+      GRANT SELECT ON mf_profile.admin_capability TO mf_auth;
+      GRANT INSERT ON mf_identity.mfa_assertion TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_identity.apply_local_reviewer(bytea) TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_hiring, mf_vault TO mf_auth;
+      GRANT SELECT, INSERT ON mf_hiring.interview_plan_revision TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.record_interview_plan_revision(uuid, uuid, integer, uuid, jsonb) TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON mf_hiring.application, mf_hiring.interview_round,
+        mf_hiring.notification_preference TO mf_auth;
+      GRANT SELECT, UPDATE ON mf_hiring.notification_inbox TO mf_auth;
+      GRANT SELECT, INSERT ON mf_hiring.inquiry_message TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_opportunities.published_opportunity_owner(uuid) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.list_my_applications(bytea) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_hiring.enqueue_notification(uuid, text, text, text, text, text) TO mf_auth;
+      GRANT SELECT ON mf_vault.studio_vault, mf_vault.vault_grant TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_vault.list_my_vaults(bytea) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_vault.create_vault(bytea, uuid, boolean, boolean) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_vault.grant_temp_access(bytea, uuid, uuid, text, integer) TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_vault.revoke_grant(bytea, uuid) TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
@@ -106,6 +128,35 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot } = {
   writeFileSync(join(data, 'pg_hba.conf'), roles.map(role =>
     'host manfund_synthetic ' + role + ' 127.0.0.1/32 trust\n').join(''));
   if(manifest) writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true})+'\n');
+  }
+  if(upgrading) {
+    const backup=storageRoot+'.backup-'+randomUUID();
+    cpSync(storageRoot,backup,{recursive:true,filter:path=>path!==join(storageRoot,'launcher.lock')});
+    sql(read('migrations/0021_provider_mfa_reviewer.sql'));
+    sql(read('migrations/0022_b06_applications.sql'));
+    sql(read('migrations/0023_b06_vault.sql'));
+    sql(read('migrations/0024_vault_readiness.sql'));
+    sql(read('migrations/0025_application_evidence.sql'));
+    sql(read('migrations/0026_interview_plans.sql'));
+    sql(read('migrations/0027_b06_hardening.sql'));
+    writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true,backup})+'\n');
+  }
+  if(reviewerAssignment) {
+    const {issuer,subject,accountId,expiresAt}=reviewerAssignment;
+    if(!/^http:\/\/127\.0\.0\.1:\d+\/realms\/[a-zA-Z0-9_-]+$/.test(issuer) ||
+      !/^[a-f0-9-]{36}$/i.test(subject) || !/^[a-f0-9-]{36}$/i.test(accountId) ||
+      !Number.isSafeInteger(expiresAt) || expiresAt<=Date.now() || expiresAt>Date.now()+86400000) throw new Error('Invalid local reviewer assignment');
+    sql(`BEGIN;
+      DO $identity$ BEGIN IF EXISTS(SELECT FROM mf_identity.external_identity WHERE issuer='${issuer}' AND subject='${subject}' AND account_id<>'${accountId}'::uuid) THEN RAISE EXCEPTION 'Saved reviewer account mapping differs; preserve it and recover the local assignment'; END IF; END $identity$;
+      INSERT INTO mf_identity.account(id,email_normalized,email_verified_at,phone_verified_at,age_eligible)
+      VALUES('${accountId}','reviewer.local@example.invalid',now(),now(),true) ON CONFLICT(id) DO NOTHING;
+      INSERT INTO mf_identity.external_identity(issuer,subject,account_id,audience,subject_expires_at)
+      VALUES('${issuer}','${subject}','${accountId}','manfund-web',now()+interval '1 hour') ON CONFLICT(issuer,subject) DO NOTHING;
+      INSERT INTO mf_profile.handle_reservation(account_id,handle_canonical) VALUES('${accountId}','local-reviewer') ON CONFLICT(account_id) DO NOTHING;
+      INSERT INTO mf_profile.person_profile(account_id,stage_name,bio) VALUES('${accountId}','Local review tester','Fictional local reviewer test account') ON CONFLICT(account_id) DO NOTHING;
+      INSERT INTO mf_identity.local_reviewer_assignment(issuer,subject,expires_at)
+      VALUES('${issuer}','${subject}',to_timestamp(${expiresAt}/1000.0)) ON CONFLICT(issuer,subject) DO UPDATE SET expires_at=EXCLUDED.expires_at;
+      COMMIT;`);
   }
   const reservation = createServer().listen(0, '127.0.0.1');
   await once(reservation, 'listening');
