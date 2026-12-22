@@ -1,6 +1,6 @@
 {
   "check": "B02-B06 Docker postgres:19 container parity with RLS (R23/R60)",
-  "checkedUtc": "2026-12-22T04:19:55.461Z",
+  "checkedUtc": "2026-12-22T05:13:21.156Z",
   "result": "PASS",
   "image": "postgres:19",
   "repoDigest": "postgres@sha256:d11f64f5fe04413b7d4bf43d18aca59096bc6150926f310ee2b2dea9cfea8ba3",

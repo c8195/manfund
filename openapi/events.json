@@ -1,0 +1,13 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "MAN-FUND Free Events, Alerts & Licensed Catalog Gates (Phase L5)", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/events/list": { "get": { "summary": "Privacy-safe public free events list (MF-061/065)" } },
+    "/api/v1/events/catalog-gates": { "get": { "summary": "External license-gate statuses (all default DISABLED, MF-069..077)" } },
+    "/api/v1/events/ics": { "get": { "summary": "Generate .ics calendar invite (MF-064)" } },
+    "/api/v1/events/create": { "post": { "summary": "Create free event (MF-061/068)" } },
+    "/api/v1/events/rsvp": { "post": { "summary": "Capacity-safe RSVP or automatic WAITLIST (MF-062)" } },
+    "/api/v1/events/alerts": { "post": { "summary": "Save search alert (MF-159)" } },
+    "/api/v1/events/takedown": { "post": { "summary": "File attribution correction/takedown request (MF-077)" } }
+  }
+}

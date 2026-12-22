@@ -96,6 +96,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           title: 'Account & privacy',
           links: [
             { href: '/portfolio', label: t('navPortfolio') },
+            { href: '/credits', label: 'Credits & Orgs' },
+            { href: '/marketplace', label: 'Marketplace' },
+            { href: '/community', label: 'Community' },
+            { href: '/events', label: 'Free Events' },
             { href: '/profile/edit', label: t('navProfile') },
             { href: '/settings/notifications', label: t('navAlerts') },
             { href: '/settings/security', label: t('navSecurity') },

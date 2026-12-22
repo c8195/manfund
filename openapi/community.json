@@ -1,0 +1,17 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "MAN-FUND Creator Community (Phase L4)", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/community/feed": { "get": { "summary": "Non-manipulative chronological public feed (MF-060)" } },
+    "/api/v1/community/posts": { "post": { "summary": "Create update, question, review, or news submission (MF-043/046/057/058)" } },
+    "/api/v1/community/follow": { "post": { "summary": "Follow or unfollow creator (MF-041)" } },
+    "/api/v1/community/comments": { "post": { "summary": "Post comment or Q&A answer (MF-045/046)" } },
+    "/api/v1/community/comments/accept": { "post": { "summary": "Author accepts Q&A answer (MF-047)" } },
+    "/api/v1/community/dm/request": { "post": { "summary": "Request consent-gated DM thread (MF-050)" } },
+    "/api/v1/community/dm/respond": { "post": { "summary": "Accept/decline DM request (MF-050)" } },
+    "/api/v1/community/dm/send": { "post": { "summary": "Send DM in accepted thread only (MF-051)" } },
+    "/api/v1/community/polls": { "post": { "summary": "Create non-financial creative poll (MF-053)" } },
+    "/api/v1/community/polls/vote": { "post": { "summary": "Vote in creative poll (MF-053)" } },
+    "/api/v1/community/newsletter": { "post": { "summary": "Update opt-in newsletter digest preference (MF-059)" } }
+  }
+}

@@ -44,6 +44,11 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const { createEngagementsHttpHandler } = await import('../../../packages/engagements/engagements-http.mjs');
   const { createGovernanceHttpHandler } = await import('../../../packages/governance/governance-http.mjs');
   const { createPilotHttpHandler } = await import('../../../packages/pilot/pilot-http.mjs');
+  const { createCreditsHttpHandler } = await import('../../../packages/credits/credits-http.mjs');
+  const { createMarketplaceHttpHandler } = await import('../../../packages/marketplace/marketplace-http.mjs');
+  const { createProdopsHttpHandler } = await import('../../../packages/prodops/prodops-http.mjs');
+  const { createCommunityHttpHandler } = await import('../../../packages/community/community-http.mjs');
+  const { createEventsHttpHandler } = await import('../../../packages/events/events-http.mjs');
   const health = healthHandler(pool ? postgresReadiness(pool) : undefined);
   const authHandler = createAuthHttpHandler({ authPool: authPool ?? null });
   const profileHandler = createProfileHttpHandler({ authPool: authPool ?? null });
@@ -52,6 +57,11 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
   const engagementsHandler = createEngagementsHttpHandler({ authPool: authPool ?? null });
   const governanceHandler = createGovernanceHttpHandler({ authPool: authPool ?? null });
   const pilotHandler = createPilotHttpHandler({ authPool: authPool ?? null });
+  const creditsHandler = createCreditsHttpHandler({ authPool: authPool ?? null });
+  const marketplaceHandler = createMarketplaceHttpHandler({ authPool: authPool ?? null });
+  const prodopsHandler = createProdopsHttpHandler({ authPool: authPool ?? null });
+  const communityHandler = createCommunityHttpHandler({ authPool: authPool ?? null });
+  const eventsHandler = createEventsHttpHandler({ authPool: authPool ?? null });
   let closed = false;
   const idleError = () => { /* Readiness handles the next connection attempt. */ };
   pool?.on?.('error', idleError);
@@ -104,6 +114,26 @@ export async function startApi({ port = 3001, pool, authPool }: { port?: number;
     }
     if (req.url?.startsWith('/api/v1/pilot/')) {
       runSafe(() => pilotHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/credits/')) {
+      runSafe(() => creditsHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/marketplace/')) {
+      runSafe(() => marketplaceHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/prodops/')) {
+      runSafe(() => prodopsHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/community/')) {
+      runSafe(() => communityHandler(req, res));
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/events/')) {
+      runSafe(() => eventsHandler(req, res));
       return;
     }
     next();

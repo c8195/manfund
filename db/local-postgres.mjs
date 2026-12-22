@@ -47,7 +47,7 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
       '0009_b04_profile_access', '0010_b04_policy_discovery', '0011_b04_craft_taxonomy',
       '0012_b04_public_handle_view', '0013_local_oidc_lookup', '0014_b04_processing_review', '0015_b04_taxonomy_reels',
       '0016_b05_opportunities', '0017_b05_assessments', '0018_b05_search', '0019_b05_review_and_profile_search', '0020_audit_hardening', '0021_provider_mfa_reviewer',
-      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion', '0031_b07_offers_onboarding', '0032_b07_vault_docs_board', '0033_b08_privacy_safety_ratelimit', '0034_b08_incidents_budgets_release', '0035_b09_pilot_ops', '0036_b07_b09_hardening']) {
+      '0022_b06_applications', '0023_b06_vault', '0024_vault_readiness', '0025_application_evidence', '0026_interview_plans', '0027_b06_hardening', '0028_b06_delegation_outbox', '0029_draft_versions', '0030_phase123_completion', '0031_b07_offers_onboarding', '0032_b07_vault_docs_board', '0033_b08_privacy_safety_ratelimit', '0034_b08_incidents_budgets_release', '0035_b09_pilot_ops', '0036_b07_b09_hardening', '0037_l1_credits_orgs', '0038_l2_marketplace', '0039_l3_vault_ops', '0040_l4_community', '0041_l5_events_catalog']) {
       sql(read('migrations/' + migration + '.sql'));
     }
     sql(`
@@ -207,6 +207,47 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
         mf_engagements.list_project_members(bytea, uuid),
         mf_engagements.get_vacancy_capacity(bytea, uuid)
       TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_orgs TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON
+        mf_orgs.org_profile, mf_orgs.fan_critic_profile, mf_orgs.org_role_group,
+        mf_orgs.org_member, mf_orgs.screen_credit, mf_orgs.credit_dispute,
+        mf_orgs.owner_transfer_request, mf_orgs.passkey_credential_meta
+      TO mf_auth;
+      GRANT SELECT, INSERT ON mf_orgs.org_audit_event TO mf_auth;
+      GRANT USAGE, SELECT ON SEQUENCE mf_orgs.org_audit_event_id_seq TO mf_auth;
+      GRANT SELECT ON mf_orgs.public_project_crew_credits TO mf_auth;
+      GRANT EXECUTE ON FUNCTION
+        mf_orgs.is_org_owner(uuid, uuid),
+        mf_orgs.corroborate_credit(bytea, uuid, text),
+        mf_orgs.finalize_owner_transfer(bytea, uuid)
+      TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_marketplace TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON
+        mf_marketplace.resource_listing, mf_marketplace.resource_hold,
+        mf_marketplace.resource_enquiry, mf_marketplace.resource_dispute
+      TO mf_auth;
+      GRANT SELECT ON mf_marketplace.public_listings TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_prodops TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE ON
+        mf_prodops.production_baseline, mf_prodops.doc_change_approval, mf_prodops.draft_autosave,
+        mf_prodops.budget_line, mf_prodops.expense_claim, mf_prodops.attendance_checkin, mf_prodops.lookbook_item
+      TO mf_auth;
+      GRANT SELECT, INSERT ON mf_prodops.activity_event TO mf_auth;
+      GRANT USAGE, SELECT ON SEQUENCE mf_prodops.activity_event_id_seq TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_prodops.approve_expense_claim(bytea, uuid, integer) TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_community TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON
+        mf_community.follow_edge, mf_community.connection_request, mf_community.feed_post,
+        mf_community.post_comment, mf_community.saved_item, mf_community.dm_thread,
+        mf_community.dm_message, mf_community.creative_poll, mf_community.poll_vote, mf_community.newsletter_pref
+      TO mf_auth;
+      GRANT SELECT ON mf_community.public_feed TO mf_auth;
+      GRANT USAGE ON SCHEMA mf_events TO mf_auth;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON
+        mf_events.community_event, mf_events.event_rsvp, mf_events.saved_search_alert, mf_events.attribution_takedown
+      TO mf_auth;
+      GRANT SELECT ON mf_events.licensed_source_gate, mf_events.public_events TO mf_auth;
+      GRANT EXECUTE ON FUNCTION mf_events.rsvp_event(bytea, uuid) TO mf_auth;
     `);
     sql(`CREATE ROLE mf_processor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
       GRANT USAGE ON SCHEMA mf_uploads,mf_profile TO mf_processor;
@@ -242,6 +283,11 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
     sql(read('migrations/0034_b08_incidents_budgets_release.sql'));
     sql(read('migrations/0035_b09_pilot_ops.sql'));
     sql(read('migrations/0036_b07_b09_hardening.sql'));
+    sql(read('migrations/0037_l1_credits_orgs.sql'));
+    sql(read('migrations/0038_l2_marketplace.sql'));
+    sql(read('migrations/0039_l3_vault_ops.sql'));
+    sql(read('migrations/0040_l4_community.sql'));
+    sql(read('migrations/0041_l5_events_catalog.sql'));
     writeFileSync(manifest,JSON.stringify({fingerprint,auth,synthetic:true,backup})+'\n');
   }
   if(reviewerAssignment) {

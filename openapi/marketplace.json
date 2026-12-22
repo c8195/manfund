@@ -1,0 +1,13 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "MAN-FUND Introductions-Only Marketplace (Phase L2)", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/marketplace/search": { "get": { "summary": "Privacy-safe public resource search (MF-104/113)" } },
+    "/api/v1/marketplace/listings": { "get": { "summary": "List own or published listings" }, "post": { "summary": "Create resource listing draft (MF-101..105)" } },
+    "/api/v1/marketplace/listings/transition": { "post": { "summary": "Transition listing status / inventory state (MF-103/117)" } },
+    "/api/v1/marketplace/holds": { "post": { "summary": "Place concurrency-safe tentative hold (MF-106/107)" } },
+    "/api/v1/marketplace/enquiries": { "get": { "summary": "List enquiries" }, "post": { "summary": "Send structured enquiry (MF-108/110/116)" } },
+    "/api/v1/marketplace/enquiries/respond": { "post": { "summary": "Owner accepts/rejects/closes enquiry (MF-109)" } },
+    "/api/v1/marketplace/disputes": { "post": { "summary": "File listing dispute (MF-112)" } }
+  }
+}

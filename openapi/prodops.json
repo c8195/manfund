@@ -1,0 +1,15 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "MAN-FUND Non-Transactional Vault Ops (Phase L3)", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/prodops/baseline": { "post": { "summary": "Record production lock baseline (MF-135)" } },
+    "/api/v1/prodops/autosave": { "post": { "summary": "Version-checked autosave draft (MF-138)" } },
+    "/api/v1/prodops/budgets": { "post": { "summary": "Create non-transactional budget line (MF-141)" } },
+    "/api/v1/prodops/expenses": { "post": { "summary": "Submit receipt-hashed expense claim (MF-141/154)" } },
+    "/api/v1/prodops/expenses/approve": { "post": { "summary": "Two-person expense approval, zero payout (MF-142)" } },
+    "/api/v1/prodops/attendance": { "post": { "summary": "Consent-first opt-in attendance, zero biometrics (MF-146)" } },
+    "/api/v1/prodops/lookbook": { "post": { "summary": "Add visual lookbook embed (MF-152)" } },
+    "/api/v1/prodops/epk": { "get": { "summary": "Export EPK evidence pack (MF-144)" } },
+    "/api/v1/prodops/graph": { "get": { "summary": "Read activity timeline & graph payload (MF-139/145)" } }
+  }
+}

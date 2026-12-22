@@ -1,0 +1,19 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "MAN-FUND Credits, Orgs & Role Profiles (Phase L1)", "version": "1.0.0" },
+  "paths": {
+    "/api/v1/credits/public": { "get": { "summary": "Verified screen credits bridge (MF-140)" } },
+    "/api/v1/credits/orgs": { "get": { "summary": "List org profiles, members & role groups" }, "post": { "summary": "Create studio/vendor org profile (MF-029/031)" } },
+    "/api/v1/credits/fan-profile": { "post": { "summary": "Upsert limited fan/critic profile (MF-033)" } },
+    "/api/v1/credits/orgs/role-group": { "post": { "summary": "Bulk update role-group permissions (MF-036)" } },
+    "/api/v1/credits/orgs/members/invite": { "post": { "summary": "Invite member to org (MF-035)" } },
+    "/api/v1/credits/orgs/members/respond": { "post": { "summary": "Accept, decline, or revoke org membership (MF-035)" } },
+    "/api/v1/credits/credits": { "get": { "summary": "List screen credits" }, "post": { "summary": "Submit self-reported or project-backed credit (MF-026/027)" } },
+    "/api/v1/credits/credits/corroborate": { "post": { "summary": "Project owner corroborates screen credit (MF-095/143)" } },
+    "/api/v1/credits/credits/dispute": { "post": { "summary": "Open dispute on a screen credit" } },
+    "/api/v1/credits/transfers": { "post": { "summary": "Initiate dual-approval project owner transfer (MF-153)" } },
+    "/api/v1/credits/transfers/accept": { "post": { "summary": "Incoming owner accepts transfer (MF-153)" } },
+    "/api/v1/credits/transfers/finalize": { "post": { "summary": "Independent governance operator finalizes transfer (MF-153)" } },
+    "/api/v1/credits/passkeys": { "get": { "summary": "List passkey metadata (MF-005)" }, "post": { "summary": "Register passkey metadata (MF-005)" } }
+  }
+}

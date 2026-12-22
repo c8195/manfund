@@ -173,8 +173,8 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-// Always accessible regardless of onboarding stage (public cards, support, safety, dev hub).
-const ALWAYS_ALLOWED_PREFIXES = ['/u', '/help', '/safety', '/transparency', '/studio'];
+// Always accessible regardless of onboarding stage (public cards, support, safety, dev hub, public L2/L4/L5 browse).
+const ALWAYS_ALLOWED_PREFIXES = ['/u', '/help', '/safety', '/transparency', '/studio', '/marketplace', '/community', '/events'];
 
 // Strictly requires a completed session + verified contacts + 18+ consent + handle + profile.
 const PROTECTED_WORKSPACE_PREFIXES = [
@@ -187,6 +187,7 @@ const PROTECTED_WORKSPACE_PREFIXES = [
   '/engagements',
   '/vault',
   '/portfolio',
+  '/credits',
   '/admin',
   '/reviews',
 ];

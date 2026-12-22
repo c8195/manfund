@@ -101,6 +101,11 @@ const m33 = readDb('migrations/0033_b08_privacy_safety_ratelimit.sql');
 const m34 = readDb('migrations/0034_b08_incidents_budgets_release.sql');
 const m35 = readDb('migrations/0035_b09_pilot_ops.sql');
 const m36 = readDb('migrations/0036_b07_b09_hardening.sql');
+const m37 = readDb('migrations/0037_l1_credits_orgs.sql');
+const m38 = readDb('migrations/0038_l2_marketplace.sql');
+const m39 = readDb('migrations/0039_l3_vault_ops.sql');
+const m40 = readDb('migrations/0040_l4_community.sql');
+const m41 = readDb('migrations/0041_l5_events_catalog.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -402,6 +407,24 @@ try {
   psql(m36);
   psql(m36);
   assert.equal(psql('SELECT count(*) = 36 AND max(version) = 36 FROM mf_meta.schema_version;'), 't');
+  // 13. 0037 Phase L1 credits, orgs, ownership transfer & passkey metadata replay
+  psql(m37);
+  psql(m37);
+  assert.equal(psql('SELECT count(*) = 37 AND max(version) = 37 FROM mf_meta.schema_version;'), 't');
+  // 14. 0038 Phase L2 introductions-only marketplace replay
+  psql(m38);
+  psql(m38);
+  assert.equal(psql('SELECT count(*) = 38 AND max(version) = 38 FROM mf_meta.schema_version;'), 't');
+  // 15. 0039 Phase L3 non-transactional Vault ops replay
+  psql(m39);
+  psql(m39);
+  assert.equal(psql('SELECT count(*) = 39 AND max(version) = 39 FROM mf_meta.schema_version;'), 't');
+  // 16. 0040-0041 Phase L4 community + Phase L5 free events & catalog gates replay
+  psql(m40);
+  psql(m40);
+  psql(m41);
+  psql(m41);
+  assert.equal(psql('SELECT count(*) = 41 AND max(version) = 41 FROM mf_meta.schema_version;'), 't');
 
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
