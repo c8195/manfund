@@ -49,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         { href: '/opportunities', label: t('navOpportunities'), active: pathname.startsWith('/opportunities') || pathname.startsWith('/assessments') },
         { href: '/applications', label: t('navApplications'), active: pathname.startsWith('/applications') || pathname.startsWith('/offers') || pathname.startsWith('/engagements') },
         { href: '/portfolio', label: t('navPortfolio'), active: pathname.startsWith('/portfolio') || pathname.startsWith('/profile') || pathname.startsWith('/settings') },
+        { href: '/marketplace', label: 'Explore', active: pathname.startsWith('/marketplace') || pathname.startsWith('/community') || pathname.startsWith('/events') || pathname.startsWith('/credits') || pathname.startsWith('/prodops') },
       ]
     : [];
 
@@ -60,7 +61,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname.startsWith('/engagements') ||
     pathname.startsWith('/assessments') ||
     pathname.startsWith('/vault') ||
+    pathname.startsWith('/prodops') ||
     pathname.startsWith('/reviews')
+  );
+
+  const inExplore = (
+    pathname.startsWith('/marketplace') ||
+    pathname.startsWith('/community') ||
+    pathname.startsWith('/events') ||
+    pathname.startsWith('/credits') ||
+    pathname.startsWith('/prodops')
   );
 
   const inAccount = isReady && (
@@ -98,6 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             { href: '/portfolio', label: t('navPortfolio') },
             { href: '/credits', label: 'Credits & Orgs' },
             { href: '/marketplace', label: 'Marketplace' },
+            { href: '/prodops', label: 'Vault Ops' },
             { href: '/community', label: 'Community' },
             { href: '/events', label: 'Free Events' },
             { href: '/profile/edit', label: t('navProfile') },
@@ -311,8 +322,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link href="/engagements" className="mf-subnav-link" aria-current={pathname.startsWith('/engagements') || pathname.startsWith('/offers') ? 'page' : undefined}>5. Offers</Link>
               <span className="mf-subnav-sep" aria-hidden="true">›</span>
               <Link href="/vault" className="mf-subnav-link" aria-current={pathname.startsWith('/vault') ? 'page' : undefined}>6. Vault</Link>
+              <span className="mf-subnav-sep" aria-hidden="true">›</span>
+              <Link href="/prodops" className="mf-subnav-link" aria-current={pathname.startsWith('/prodops') ? 'page' : undefined}>7. Vault Ops</Link>
               <span style={{ flex: 1 }} />
               <Link href="/reviews" className="mf-subnav-link" aria-current={pathname.startsWith('/reviews') ? 'page' : undefined}>Reviewer queue</Link>
+            </div>
+          </nav>
+        )}
+
+        {inExplore && !inProduction && (
+          <nav className="mf-subnav mf-hide-sm" aria-label="Explore post-pilot modules">
+            <div className="mf-subnav-inner">
+              <Link href="/credits" className="mf-subnav-link" aria-current={pathname.startsWith('/credits') ? 'page' : undefined}>Credits &amp; Orgs</Link>
+              <Link href="/marketplace" className="mf-subnav-link" aria-current={pathname.startsWith('/marketplace') ? 'page' : undefined}>Marketplace</Link>
+              <Link href="/prodops" className="mf-subnav-link" aria-current={pathname.startsWith('/prodops') ? 'page' : undefined}>Vault Ops</Link>
+              <Link href="/community" className="mf-subnav-link" aria-current={pathname.startsWith('/community') ? 'page' : undefined}>Community</Link>
+              <Link href="/events" className="mf-subnav-link" aria-current={pathname.startsWith('/events') ? 'page' : undefined}>Free Events</Link>
             </div>
           </nav>
         )}

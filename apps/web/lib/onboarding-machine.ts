@@ -188,6 +188,7 @@ const PROTECTED_WORKSPACE_PREFIXES = [
   '/vault',
   '/portfolio',
   '/credits',
+  '/prodops',
   '/admin',
   '/reviews',
 ];
