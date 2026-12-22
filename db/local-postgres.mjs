@@ -312,7 +312,7 @@ export async function localPostgres(lifecycle, { auth = false, storageRoot, upgr
   const { port } = reservation.address();
   await new Promise(resolve => reservation.close(resolve));
   if (port === 5432) throw new Error('Disposable fixture must not use port 5432');
-  const start = () => run('pg_ctl', ['start', '-D', data, '-w', '-t', '15', '-l', join(data, 'test.log'),
+  const start = () => run('pg_ctl', ['start', '-D', data, '-w', '-t', '30', '-l', join(data, '..', 'postgres.log'),
     '-o', '-h 127.0.0.1 -p ' + port]);
   const stop = () => run('pg_ctl', ['stop', '-D', data, '-m', 'fast', '-w', '-t', '15']);
   start();
