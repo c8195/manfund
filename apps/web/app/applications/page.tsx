@@ -670,43 +670,86 @@ function ApplicationsContent() {
                         </form>
                       </Disclosure>
                       {['SHORTLISTED', 'INTERVIEWING'].includes(selected.status) && (
-                        <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <div>
-                            <strong>Ready to issue an offer? (B07)</strong>
-                            <div className="mf-hint">Requires verified identity + READY Studio Vault. Draft terms stay outside Studio Vault.</div>
+                        <Disclosure summary="Draft / issue offer (B07 — outside Studio Vault)">
+                          <div className="mf-stack-sm">
+                            <p className="mf-hint" style={{ margin: 0 }}>
+                              Requires verified identity + READY Studio Vault before issuing. Negotiate exact paid/unpaid terms here, then refine revisions and set the onboarding deadline on the offer screen.
+                            </p>
+                            <div className="mf-grid-2">
+                              <Field htmlFor={`off-type-${selected.id}`} label="Engagement type">
+                                <select id={`off-type-${selected.id}`} className="mf-select" defaultValue="CONTRACT">
+                                  <option value="CONTRACT">Contract</option>
+                                  <option value="FREELANCE">Freelance</option>
+                                  <option value="EMPLOYEE">Employee</option>
+                                  <option value="INTERNSHIP">Internship</option>
+                                  <option value="VOLUNTEER">Volunteer</option>
+                                </select>
+                              </Field>
+                              <Field htmlFor={`off-pay-${selected.id}`} label="Pay status">
+                                <select id={`off-pay-${selected.id}`} className="mf-select" defaultValue="PAID">
+                                  <option value="PAID">Paid</option>
+                                  <option value="UNPAID">Unpaid / credit</option>
+                                </select>
+                              </Field>
+                            </div>
+                            <div className="mf-grid-2">
+                              <Field htmlFor={`off-amt-${selected.id}`} label="Negotiated amount (if paid)">
+                                <input id={`off-amt-${selected.id}`} type="number" min="0" step="0.01" defaultValue="5000" className="mf-input" />
+                              </Field>
+                              <Field htmlFor={`off-basis-${selected.id}`} label="Pay basis & currency (INR)">
+                                <select id={`off-basis-${selected.id}`} className="mf-select" defaultValue="DAY">
+                                  <option value="HOUR">Per hour</option>
+                                  <option value="DAY">Per day</option>
+                                  <option value="WEEK">Per week</option>
+                                  <option value="MONTH">Per month</option>
+                                  <option value="PROJECT">Per project</option>
+                                </select>
+                              </Field>
+                            </div>
+                            <Field htmlFor={`off-duties-${selected.id}`} label="Duties summary">
+                              <input id={`off-duties-${selected.id}`} className="mf-input" defaultValue={`Engagement for ${selected.opportunityTitle || 'role call'}`} />
+                            </Field>
+                            <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="mf-btn mf-btn-primary mf-btn-sm"
+                                disabled={busy}
+                                onClick={async () => {
+                                  const engagementType = (document.getElementById(`off-type-${selected.id}`) as HTMLSelectElement)?.value || 'CONTRACT';
+                                  const payStatus = (document.getElementById(`off-pay-${selected.id}`) as HTMLSelectElement)?.value || 'PAID';
+                                  const amount = Number((document.getElementById(`off-amt-${selected.id}`) as HTMLInputElement)?.value || 0);
+                                  const payBasis = (document.getElementById(`off-basis-${selected.id}`) as HTMLSelectElement)?.value || 'DAY';
+                                  const dutiesSummary = (document.getElementById(`off-duties-${selected.id}`) as HTMLInputElement)?.value?.trim() || `Engagement for ${selected.opportunityTitle || 'role call'}`;
+                                  setBusy(true);
+                                  const res = await apiFetch<{ offer: { id: string } }>('engagements/offers/draft', {
+                                    method: 'POST',
+                                    body: {
+                                      applicationId: selected.id,
+                                      engagementType,
+                                      payStatus,
+                                      currency: payStatus === 'PAID' ? 'INR' : undefined,
+                                      amount: payStatus === 'PAID' ? amount : undefined,
+                                      payBasis: payStatus === 'PAID' ? payBasis : undefined,
+                                      dutiesSummary,
+                                      termsText: 'Engagement agreement subject to 8-step Studio Vault onboarding, confidentiality rules, and explicit owner authorization.',
+                                    },
+                                  });
+                                  setBusy(false);
+                                  if (res.ok && res.data.offer?.id) {
+                                    router.push(`/offers/${res.data.offer.id}`);
+                                  } else if (res.error === 'OFFER_ALREADY_EXISTS') {
+                                    router.push('/engagements');
+                                  } else {
+                                    setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+                                  }
+                                }}
+                              >
+                                Create offer draft
+                              </button>
+                              <Link href="/engagements" className="mf-btn mf-btn-secondary mf-btn-sm">Offers &amp; Onboarding</Link>
+                            </div>
                           </div>
-                          <div className="mf-row">
-                            <button
-                              type="button"
-                              className="mf-btn mf-btn-primary mf-btn-sm"
-                              disabled={busy}
-                              onClick={async () => {
-                                setBusy(true);
-                                const res = await apiFetch<{ offer: { id: string } }>('engagements/offers/draft', {
-                                  method: 'POST',
-                                  body: {
-                                    applicationId: selected.id,
-                                    engagementType: 'CONTRACT',
-                                    payStatus: 'UNPAID',
-                                    dutiesSummary: `Engagement for ${selected.opportunityTitle || 'role call'}`,
-                                    termsText: 'Standard synthetic MAN-FUND engagement agreement subject to 8-step Studio Vault onboarding.',
-                                  },
-                                });
-                                setBusy(false);
-                                if (res.ok && res.data.offer?.id) {
-                                  router.push(`/offers/${res.data.offer.id}`);
-                                } else if (res.error === 'OFFER_ALREADY_EXISTS') {
-                                  router.push('/engagements');
-                                } else {
-                                  setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
-                                }
-                              }}
-                            >
-                              Draft / open offer
-                            </button>
-                            <Link href="/engagements" className="mf-btn mf-btn-secondary mf-btn-sm">Offers &amp; Onboarding</Link>
-                          </div>
-                        </div>
+                        </Disclosure>
                       )}
                     </div>
                   ) : selected.isDelegate ? (

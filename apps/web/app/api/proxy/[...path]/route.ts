@@ -89,6 +89,7 @@ const ALLOWED_PATHS = new Set([
   'hiring/openapi.json',
   'engagements/capability-matrix',
   'engagements/vacancies/headcount',
+  'engagements/vacancies/detail',
   'engagements/offers',
   'engagements/offers/detail',
   'engagements/offers/draft',
@@ -100,13 +101,18 @@ const ALLOWED_PATHS = new Set([
   'engagements/engagements/deadline',
   'engagements/members/authorize',
   'engagements/members/revoke',
+  'engagements/members',
   'engagements/docs',
   'engagements/docs/folder',
   'engagements/docs/create',
+  'engagements/docs/version',
+  'engagements/docs/versions',
   'engagements/docs/move',
   'engagements/docs/preview-token',
   'engagements/docs/preview-page',
   'engagements/tasks',
+  'engagements/tasks/list',
+  'engagements/tasks/status',
   'engagements/tasks/dependency',
   'engagements/roster',
   'engagements/dashboard',
@@ -123,7 +129,11 @@ const ALLOWED_PATHS = new Set([
   'governance/moderation/hide',
   'governance/moderation/appeal',
   'governance/moderation/appeal/decide',
+  'governance/moderation/cases',
+  'governance/incidents',
   'governance/incidents/leak',
+  'governance/incidents/resolve',
+  'governance/capabilities',
   'governance/budget',
   'governance/release/check',
   'governance/release/gate',
@@ -203,7 +213,8 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
   const ct = req.headers.get('content-type');
   if (ct) headers['content-type'] = ct;
-  for (const fwd of ['if-match', 'idempotency-key', 'x-safeexambrowser-requesthash', 'x-mf-lockdown-hash', 'x-client', 'x-mf-client-surface', 'x-mf-privileged-session']) {
+  // Never forward spoofable client privilege headers (x-mf-privileged-session, x-client) — MF-123!
+  for (const fwd of ['if-match', 'idempotency-key', 'x-safeexambrowser-requesthash', 'x-mf-lockdown-hash']) {
     const val = req.headers.get(fwd);
     if (val) headers[fwd] = val;
   }

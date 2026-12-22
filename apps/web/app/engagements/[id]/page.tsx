@@ -21,6 +21,7 @@ interface EngagementDetail {
   project_id: string;
   project_title: string;
   vault_id: string;
+  candidate_id: string;
   isOwner: boolean;
   department: string;
   role_title: string;
@@ -114,18 +115,24 @@ function EngagementWizardContent() {
       }
     }
 
-    // Step 8: owner assigns first responsibility task (MF-136) before marking MemberReady.v1.
+    // Step 8: owner assigns first responsibility task directly to the candidate (MF-136) before emitting MemberReady.v1.
     if (stepNum === 8 && eng.isOwner && firstTaskTitle.trim()) {
-      await apiFetch('engagements/tasks', {
+      const taskRes = await apiFetch('engagements/tasks', {
         method: 'POST',
         body: {
           projectId: eng.project_id,
+          assigneeMemberId: eng.candidate_id,
           department: eng.department,
           title: firstTaskTitle.trim(),
           isFirstResponsibility: true,
           dueDate: firstTaskDue || null,
         },
       });
+      if (!taskRes.ok) {
+        setBusy(false);
+        setNotice({ tone: 'danger', text: formatApiError(taskRes.error, taskRes.status) });
+        return;
+      }
     }
 
     const res = await apiFetch<{ deadlineExpired?: boolean; pendingReason?: string; nextStep?: number | null }>('engagements/engagements/steps', {

@@ -97,11 +97,40 @@ test('B09 T14 end-to-end: 5/8 -> replay 5/8 -> pending 9th 5/9 -> reversal -> ze
     `);
   }
 
-  await runAdminSql(`${seedParts.join('\n')}\n${projSql}\n${readySql.join('\n')}`);
+  await runAdminSql(`${seedParts.join('\n')}\n
+    -- 0036 MF-123: Real DB-backed timed capabilities for pilot operators ONLY (cand has NONE!).
+    INSERT INTO mf_profile.admin_capability(account_id, capability, starts_at, expires_at)
+      VALUES
+        ('${op1.accountId}', 'pilot', now() - interval '1 minute', now() + interval '1 hour'),
+        ('${op1.accountId}', 'governance', now() - interval '1 minute', now() + interval '1 hour'),
+        ('${op2.accountId}', 'pilot', now() - interval '1 minute', now() + interval '1 hour'),
+        ('${op2.accountId}', 'governance', now() - interval '1 minute', now() + interval '1 hour');
+    ${projSql}\n${readySql.join('\n')}`);
 
   const buildSha = '3ed19fa';
   const obsStart = new Date(Date.now() - 86400_000).toISOString();
   const obsEnd = new Date(Date.now() + 60 * 86400_000).toISOString();
+
+  // MF-123: Spoofing x-mf-privileged-session header as cand (with fresh MFA!) MUST FAIL 403!
+  const [spoofPilotSt] = await postgresPilot(authPool, {
+    route: 'cohorts', method: 'POST', token: cand.token, headers: privHeaders,
+    body: { name: 'Spoof Cohort', buildSha, observationStartUtc: obsStart, observationEndUtc: obsEnd },
+  });
+  assert.equal(spoofPilotSt, 403);
+
+  await t.test('ordinary MFA session cannot read privileged pilot telemetry', async () => {
+    const [status] = await postgresPilot(authPool, { route: 'overview', method: 'GET', token: cand.token });
+    assert.equal(status, 403);
+  });
+
+  await t.test('invalid pilot mutation returns its connection outside a transaction', async () => {
+    const [status] = await postgresPilot(authPool, {
+      route: 'cohorts/enroll', method: 'POST', token: op1.token, body: {},
+    });
+    assert.equal(status, 400);
+    const { rows } = await authPool.query("SELECT count(*)::int AS count FROM pg_stat_activity WHERE usename = current_user AND state = 'idle in transaction'");
+    assert.equal(rows[0].count, 0);
+  });
 
   // Kill-switch starts HARD-STOPPED (no release gate approvals, no recovery check)
   const [ks0St, ks0] = await postgresPilot(authPool, { route: 'kill-switch', method: 'GET', params: new URLSearchParams({ buildSha }) });
@@ -126,6 +155,22 @@ test('B09 T14 end-to-end: 5/8 -> replay 5/8 -> pending 9th 5/9 -> reversal -> ze
     route: 'cohorts', method: 'POST', token: op1.token, headers: privHeaders,
     body: { name: 'Pilot Cohort 1', buildSha, observationStartUtc: obsStart, observationEndUtc: obsEnd },
   });
+  await t.test('closed release gate blocks enrollment without changing the denominator', async () => {
+    const [status] = await postgresPilot(authPool, {
+      route: 'cohorts/enroll', method: 'POST', token: op1.token,
+      body: { cohortId: c1.cohort.id, projectId: projectIds[0], isSynthetic: false },
+    });
+    assert.equal(status, 403);
+    const [, unchanged] = await postgresPilot(authPool, {
+      route: 'cohorts/score', method: 'POST', token: op1.token, body: { cohortId: c1.cohort.id },
+    });
+    assert.equal(unchanged.snapshot.denominator, 0);
+  });
+  // Explicit proof belongs to this disposable fixture; no owner release is enabled.
+  await postgresGovernance(authPool, { route: 'release/gate', method: 'POST', token: op1.token, headers: privHeaders, body: { buildSha, enrollmentEnabled: true } });
+  await postgresGovernance(authPool, { route: 'release/approve', method: 'POST', token: op1.token, headers: privHeaders, body: { buildSha, roleLabel: 'Fixture owner' } });
+  await postgresGovernance(authPool, { route: 'release/approve', method: 'POST', token: op2.token, headers: privHeaders, body: { buildSha, roleLabel: 'Fixture reviewer' } });
+  await postgresPilot(authPool, { route: 'recovery-checks', method: 'POST', token: op1.token, headers: privHeaders, body: { measuredRtoMs: 1848, tombstonesVerified: true, notes: 'Synthetic fixture recovery proof' } });
   for (let i = 0; i < 8; i += 1) {
     assert.equal((await postgresPilot(authPool, { route: 'cohorts/enroll', method: 'POST', token: op1.token, headers: privHeaders, body: { cohortId: c1.cohort.id, projectId: projectIds[i], isSynthetic: false } }))[0], 201);
   }
@@ -140,7 +185,7 @@ test('B09 T14 end-to-end: 5/8 -> replay 5/8 -> pending 9th 5/9 -> reversal -> ze
   // T14: Duplicate MemberReady.v1 event replay -> STILL 5/8!
   await runAdminSql(`INSERT INTO mf_platform.outbox_event(event_id, event_type, payload) VALUES ('member.ready.dup', 'MemberReady.v1', jsonb_build_object('engagementId', '${engIds[0]}', 'projectId', '${projectIds[0]}'));`);
   const [, s2] = await postgresPilot(authPool, { route: 'cohorts/score', method: 'POST', token: op1.token, headers: privHeaders, body: { cohortId: c1.cohort.id } });
-  assert.equal(s2.snapshot.version_number, 2);
+  assert.equal(s2.snapshot.version_number, s1.snapshot.version_number + 1);
   assert.equal(s2.snapshot.numerator, 5);
   assert.equal(s2.snapshot.denominator, 8);
 
@@ -175,4 +220,18 @@ test('B09 T14 end-to-end: 5/8 -> replay 5/8 -> pending 9th 5/9 -> reversal -> ze
   const [ksStopSt, ksStop] = await postgresPilot(authPool, { route: 'kill-switch', method: 'GET', params: new URLSearchParams({ buildSha }) });
   assert.equal(ksStopSt, 403);
   assert.ok(ksStop.stopReasons.includes('OPEN_LEAK_INCIDENT'));
+  await t.test('leak stop blocks API and direct RPC enrollment', async () => {
+    const [status, denied] = await postgresPilot(authPool, {
+      route: 'cohorts/enroll', method: 'POST', token: op1.token,
+      body: { cohortId: emptyC.cohort.id, projectId: projectIds[0], isSynthetic: false },
+    });
+    assert.equal(status, 403);
+    assert.ok(denied.stopReasons.includes('OPEN_LEAK_INCIDENT'));
+    const { rows } = await authPool.query('SELECT mf_pilot.enroll_production($1, $2::uuid, $3::uuid, false) AS data', [sha(op1.token), emptyC.cohort.id, projectIds[0]]);
+    assert.equal(rows[0].data.denied, true);
+    const [, unchanged] = await postgresPilot(authPool, {
+      route: 'cohorts/score', method: 'POST', token: op1.token, body: { cohortId: emptyC.cohort.id },
+    });
+    assert.equal(unchanged.snapshot.denominator, 0);
+  });
 });

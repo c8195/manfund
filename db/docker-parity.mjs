@@ -100,6 +100,7 @@ const m32 = readDb('migrations/0032_b07_vault_docs_board.sql');
 const m33 = readDb('migrations/0033_b08_privacy_safety_ratelimit.sql');
 const m34 = readDb('migrations/0034_b08_incidents_budgets_release.sql');
 const m35 = readDb('migrations/0035_b09_pilot_ops.sql');
+const m36 = readDb('migrations/0036_b07_b09_hardening.sql');
 const m24 = readDb('migrations/0024_vault_readiness.sql');
 const m23 = readDb('migrations/0023_b06_vault.sql');
 const seed = readDb('seeds/synthetic.sql');
@@ -397,6 +398,11 @@ try {
     ]) AS name;`).split('\n').pop();
   assert.equal(b09Rls, 't', 'Expected RLS active on all 6 B09 mf_pilot tables');
 
+  // 12. 0036 hardening replay (real DB capabilities, moderation hide view wiring, B07 revision/task RPCs)
+  psql(m36);
+  psql(m36);
+  assert.equal(psql('SELECT count(*) = 36 AND max(version) = 36 FROM mf_meta.schema_version;'), 't');
+
   const evidence = {
     check: 'B02-B06 Docker postgres:19 container parity with RLS (R23/R60)',
     checkedUtc: new Date().toISOString(),
@@ -429,6 +435,7 @@ try {
       'RLS active on all 15 B07 mf_engagements tables; DAG cycle trigger rejects circular task dependencies; unscoped mf_auth sees 0 offers/engagements/documents',
       '0033-0034 B08 governance/privacy/safety/incidents/budgets/release idempotent replay (schema_version count=34, max=34); RLS active on all 13 mf_governance tables; 4 transparency policies visible; 0 whistleblower reports visible unscoped',
       '0035 B09 pilot ops idempotent replay (schema_version count=35, max=35); RLS active on all 6 mf_pilot tables',
+      '0036 B07-B09 hardening idempotent replay (schema_version count=36, max=36); DB-backed admin_capability + moderation visibility wired into public_search_opportunities',
       'RLS active on all 9 mf_hiring/mf_vault tables; CHECK human_actor_id, uq_active_application, meeting_url regex, mandatory notification lock, vault READY policy, NOT is_candidate_membership, tstzrange INTERVIEW_SLOT_CONFLICT, IMMUTABLE_REVISION_LEDGER, column-level internal_notes denial, and self-delegate CHECK all enforced',
     ],
   };

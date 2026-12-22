@@ -8,6 +8,17 @@ import { fileURLToPath } from 'node:url';
 
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const source = fileURLToPath(new URL('../', import.meta.url));
+// Reference material is evidence for review, never part of an application release.
+export function selectWorkspaceFiles(names) {
+  const references = new Set(['CROSSWALK.csv', 'EARLIER.md', 'Model.mmd', 'SOURCES.csv', 'TEAM.txt']);
+  return names.filter(name => !name.startsWith('reference/') && !references.has(name));
+}
+export function listWorkspaceFiles(root, run = execFileSync) {
+  const excluded = ['reference/**', 'CROSSWALK.csv', 'EARLIER.md', 'Model.mmd', 'SOURCES.csv', 'TEAM.txt'];
+  const output = run('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.',
+    ...excluded.map(name => ':(exclude)' + name)], { cwd: root, maxBuffer: 16 * 1024 * 1024 });
+  return selectWorkspaceFiles(output.toString().split('\0').filter(Boolean));
+}
 export function supportsPlatform(block, platform = process.platform, arch = process.arch) {
   for (const [key, value] of [['os', platform], ['cpu', arch]]) {
     const match = new RegExp('^    ' + key + ': \\[([^\\]]+)\\]', 'm').exec(block);
@@ -71,7 +82,7 @@ async function createBundle(target) {
     }
   }
   // Export non-ignored working source, including reviewed files awaiting commit.
-  const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
+  const tracked = listWorkspaceFiles(source);
   for (const name of tracked) {
     assert.ok(!/(^|\/)\.env(?!\.example$)|(^|\/)node_modules\//.test(name), 'private file in export');
     if (/(^|\/)\.env(?!\.example$)/.test(name)) continue;
@@ -143,7 +154,7 @@ function refreshBundle(root) {
   const manifest = verifyBundle(root);
   assert.equal(manifest.format, 2, 'refresh requires a content-store bundle');
   assert.equal(hash(join(source,'pnpm-lock.yaml')),manifest.lockSha256,'dependencies changed; create a new bundle');
-  const names = execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:source}).toString().split('\0').filter(Boolean);
+  const names = listWorkspaceFiles(source);
   const available = new Set(names.map(name=>'workspace/'+name));
   for (const name of Object.keys(manifest.files).filter(name=>name.startsWith('workspace/'))) {
     assert.ok(available.has(name),'source removed; create a new bundle');

@@ -266,6 +266,9 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       if (!['REGISTRATION','STEP_UP'].includes(purpose)) throw new Denied('INVALID_PURPOSE',403);
       if (route === 'otp/issue') {
         if (typeof phone !== 'string' || !/^[+]91000000[0-9]{4}$/.test(phone)) throw new Denied('SYNTHETIC_ONLY');
+        // MF-016: Real rolling-window rate limit wired directly into OTP challenge issuance (fails closed at 429).
+        const rl = (await one(`SELECT mf_governance.check_rate_limit('otp_issue', $1, 8, 60) AS data`, `acct:${id}`))?.data;
+        if (rl && !rl.allowed) throw new Denied('RATE_LIMITED', 429);
         await query(`UPDATE phone_challenge SET revoked_at=now() WHERE account_id=$1 AND purpose=$2
           AND consumed_at IS NULL AND revoked_at IS NULL`,id,purpose);
         const challengeId = randomUUID();

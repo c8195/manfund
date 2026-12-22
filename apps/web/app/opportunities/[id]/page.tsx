@@ -141,6 +141,13 @@ export default function OpportunityDetailPage() {
       return;
     }
     setExistingApp(res.data);
+    if (draft.status === 'DRAFT') {
+      const draftRes = await apiFetch<DraftState>('opportunities/drafts/submit', {
+        method: 'POST',
+        body: { draftId: draft.id },
+      });
+      if (draftRes.ok) setDraft(draftRes.data);
+    }
     await queryClient.invalidateQueries({ queryKey: ['dashboard-progress'] });
     await queryClient.invalidateQueries({ queryKey: ['applications'] });
     setNotice({ tone: 'success', text: 'Formal application submitted! The project owner has been notified.' });

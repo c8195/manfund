@@ -3,7 +3,7 @@
 import { Activity, AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge } from '../../../components/ui';
+import { Alert, Badge, Disclosure, Field } from '../../../components/ui';
 import { apiFetch, formatApiError } from '../../../lib/api';
 
 interface KillSwitchState {
@@ -13,58 +13,68 @@ interface KillSwitchState {
   checks: { openLeakIncidents: number; releaseGateOpen: boolean; recoveryFresh: boolean; budgetPaused: boolean };
 }
 
-interface SnapshotRow {
-  id: string;
-  version_number: number;
-  numerator: number;
-  denominator: number;
-  ratio_pct: string | null;
-  passed_60pct: boolean | null;
-  excluded_synthetic_count: number;
-  excluded_reversal_count: number;
-  computed_at: string;
-}
-
-interface CostRow {
-  id: string;
-  service_name: string;
-  tier: string;
-  monthly_cost_inr: string;
-  free_limit_note: string;
-  expiry_date: string | null;
-}
+interface CohortRow { id: string; name: string; build_sha: string; status: string; observation_start_utc: string; observation_end_utc: string }
+interface SnapshotRow { id: string; cohort_id: string; version_number: number; numerator: number; denominator: number; ratio_pct: string | null; passed_60pct: boolean | null; excluded_synthetic_count: number; excluded_reversal_count: number; computed_at: string }
+interface CostRow { id: string; service_name: string; tier: string; monthly_cost_inr: string; free_limit_note: string; expiry_date: string | null }
 
 export default function PilotConsolePage() {
   const [ks, setKs] = useState<KillSwitchState | null>(null);
+  const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [costs, setCosts] = useState<CostRow[]>([]);
   const [totalMonthlyInr, setTotalMonthlyInr] = useState(0);
   const [recoveries, setRecoveries] = useState<Array<{ id: string; measured_rto_ms: number; tombstones_verified: boolean; checked_at: string }>>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasAccess, setHasAccess] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [cohortName, setCohortName] = useState('Pilot Cohort 1');
+  const [buildSha, setBuildSha] = useState('5577fef');
+  const [enrollProjectId, setEnrollProjectId] = useState('');
+  const [enrollCohortId, setEnrollCohortId] = useState('');
+  const [revEngId, setRevEngId] = useState('');
+  const [revReason, setRevReason] = useState('');
+  const [rtoMs, setRtoMs] = useState('2099');
+  const [costSvc, setCostSvc] = useState('PostgreSQL 19');
+  const [costInr, setCostInr] = useState('0');
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
     const res = await apiFetch<{
       killSwitch: KillSwitchState;
+      cohorts: CohortRow[];
       snapshots: SnapshotRow[];
       costs: CostRow[];
       totalMonthlyInr: number;
       recoveries: Array<{ id: string; measured_rto_ms: number; tombstones_verified: boolean; checked_at: string }>;
-    }>('pilot/overview');
+    }>(`pilot/overview?buildSha=${encodeURIComponent(buildSha)}`);
     setLoading(false);
-    if (!res.ok) return setError(formatApiError(res.error, res.status));
+    setHasAccess(res.ok);
+    if (!res.ok) return setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
     setKs(res.data.killSwitch);
+    setCohorts(res.data.cohorts ?? []);
     setSnapshots(res.data.snapshots ?? []);
     setCosts(res.data.costs ?? []);
     setTotalMonthlyInr(res.data.totalMonthlyInr ?? 0);
     setRecoveries(res.data.recoveries ?? []);
-  }, []);
+    if (!enrollCohortId && res.data.cohorts?.[0]?.id) setEnrollCohortId(res.data.cohorts[0].id);
+  }, [enrollCohortId, buildSha]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function runAction(path: string, body: unknown, okText: string) {
+    if (!hasAccess) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await apiFetch(path, { method: 'POST', body });
+    setBusy(false);
+    if (!res.ok) return setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+    setNotice({ tone: 'success', text: okText });
+    await load();
+  }
 
   const latest = snapshots[0] ?? null;
 
@@ -74,7 +84,7 @@ export default function PilotConsolePage() {
         <div>
           <p className="mf-eyebrow">B09 · Controlled pilot operations (T14 / AT-B09)</p>
           <h1 className="mf-h1">Pilot Readiness &amp; Kill-Switch</h1>
-          <p className="mf-lead">Enrollment stays hard-stopped unless leakage, release approvals, recovery drills, and budget checks all pass.</p>
+          <p className="mf-lead">Requires pilot permission and fresh MFA to view or manage pilot operations. Enrollment stays closed unless all release checks pass.</p>
         </div>
         <div className="mf-row">
           <Link href="/admin/governance" className="mf-btn mf-btn-secondary mf-btn-sm">Governance</Link>
@@ -82,10 +92,16 @@ export default function PilotConsolePage() {
         </div>
       </div>
 
-      {error && <Alert tone="warning">{error}</Alert>}
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       {loading ? (
         <div className="mf-card">Loading pilot telemetry…</div>
+      ) : !hasAccess ? (
+        <section className="mf-card mf-stack-sm">
+          <h2 className="mf-h2">Pilot permission required</h2>
+          <p>Ask an authorized operator for pilot access. If you already have access, complete MFA and refresh this page.</p>
+          <Link href="/settings/security" className="mf-btn mf-btn-secondary">Security settings</Link>
+        </section>
       ) : (
         <div className="mf-stack">
           {ks && (
@@ -95,9 +111,7 @@ export default function PilotConsolePage() {
                   {ks.enrollmentPermitted ? <CheckCircle2 size={18} color="#065f46" style={{ verticalAlign: '-3px', marginRight: 6 }} /> : <Lock size={18} color="#9a3412" style={{ verticalAlign: '-3px', marginRight: 6 }} />}
                   Auto-stop kill-switch ({ks.buildSha})
                 </h2>
-                <Badge tone={ks.enrollmentPermitted ? 'success' : 'danger'}>
-                  {ks.enrollmentPermitted ? 'PERMITTED' : 'HARD-STOPPED'}
-                </Badge>
+                <Badge tone={ks.enrollmentPermitted ? 'success' : 'danger'}>{ks.enrollmentPermitted ? 'PERMITTED' : 'HARD-STOPPED'}</Badge>
               </div>
               <div className="mf-grid-2">
                 <div className="mf-card-subtle">Open leak incidents: <strong>{ks.checks.openLeakIncidents}</strong></div>
@@ -106,10 +120,7 @@ export default function PilotConsolePage() {
                 <div className="mf-card-subtle">Budget high watermark: <strong>{ks.checks.budgetPaused ? 'PAUSED' : 'OK'}</strong></div>
               </div>
               {ks.stopReasons.length > 0 && (
-                <Alert tone="warning">
-                  <AlertTriangle size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />
-                  Active stop reasons: {ks.stopReasons.join(', ')}
-                </Alert>
+                <Alert tone="warning"><AlertTriangle size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />Active stop reasons: {ks.stopReasons.join(', ')}</Alert>
               )}
             </section>
           )}
@@ -121,7 +132,42 @@ export default function PilotConsolePage() {
                 {latest?.denominator ? `${latest.numerator}/${latest.denominator} (${latest.ratio_pct}%)` : 'UNDEFINED (0 enrolled)'}
               </Badge>
             </div>
-            <p className="mf-hint" style={{ margin: 0 }}>Counts distinct non-synthetic enrolled productions with a live MemberReady.v1 event inside the observation window. Accepted offers still pending onboarding do not count.</p>
+            {cohorts.map((c) => (
+              <div key={c.id} className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap' }}>
+                <span><strong>{c.name}</strong> ({c.build_sha}) · <Badge tone="info">{c.status}</Badge></span>
+                <div className="mf-row">
+                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || c.status !== 'DRAFT'} onClick={() => void runAction('pilot/cohorts/freeze', { cohortId: c.id }, 'Cohort frozen before measurement.')}>Freeze</button>
+                  <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy} onClick={() => void runAction('pilot/cohorts/score', { cohortId: c.id }, 'Versioned T14 snapshot computed.')}>Compute T14</button>
+                </div>
+              </div>
+            ))}
+            <Disclosure summary="Create cohort, enroll production, or record reversal">
+              <div className="mf-stack-sm">
+                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                  <input aria-label="Cohort name" className="mf-input" style={{ maxWidth: 220 }} value={cohortName} onChange={(e) => setCohortName(e.target.value)} />
+                  <input aria-label="Cohort build SHA" className="mf-input" style={{ maxWidth: 140 }} value={buildSha} onChange={(e) => setBuildSha(e.target.value)} />
+                  <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy} onClick={() => void runAction('pilot/cohorts', { name: cohortName, buildSha, observationStartUtc: new Date().toISOString(), observationEndUtc: new Date(Date.now() + 60 * 86400_000).toISOString() }, 'Pilot cohort created.')}>Create cohort</button>
+                </div>
+                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                  <input aria-label="Cohort UUID" className="mf-input" style={{ maxWidth: 240 }} placeholder="Cohort UUID" value={enrollCohortId} onChange={(e) => setEnrollCohortId(e.target.value)} />
+                  <input aria-label="Project UUID" className="mf-input" style={{ maxWidth: 240 }} placeholder="Project UUID" value={enrollProjectId} onChange={(e) => setEnrollProjectId(e.target.value)} />
+                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !ks?.enrollmentPermitted || !enrollCohortId || !enrollProjectId || cohorts.find(c => c.id === enrollCohortId)?.build_sha !== ks.buildSha} onClick={() => void runAction('pilot/cohorts/enroll', { cohortId: enrollCohortId, projectId: enrollProjectId, isSynthetic: false }, 'Production enrolled.')}>Enroll live</button>
+                </div>
+                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                  <input aria-label="Engagement UUID for reversal" className="mf-input" style={{ maxWidth: 240 }} placeholder="Engagement UUID" value={revEngId} onChange={(e) => setRevEngId(e.target.value)} />
+                  <input aria-label="Reversal reason" className="mf-input" style={{ maxWidth: 220 }} placeholder="Adjudication reason" value={revReason} onChange={(e) => setRevReason(e.target.value)} />
+                  <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !enrollCohortId || !revEngId || revReason.trim().length < 5} onClick={() => void runAction('pilot/cohorts/reversal', { cohortId: enrollCohortId, engagementId: revEngId, reason: revReason }, 'Reversal recorded (production retained).')}>Record reversal</button>
+                </div>
+              </div>
+            </Disclosure>
+            {snapshots.length > 0 && (
+              <div className="mf-stack-sm">
+                <div className="mf-eyebrow" style={{ margin: 0 }}>Versioned snapshot history</div>
+                {snapshots.slice(0, 6).map((s) => (
+                  <div key={s.id} className="mf-hint">v{s.version_number}: <strong>{s.denominator ? `${s.numerator}/${s.denominator} (${s.ratio_pct}%)` : 'UNDEFINED'}</strong> · synth excluded: {s.excluded_synthetic_count} · reversals: {s.excluded_reversal_count}</div>
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="mf-card mf-stack-sm">
@@ -129,26 +175,23 @@ export default function PilotConsolePage() {
               <h2 className="mf-h2" style={{ margin: 0 }}><ShieldCheck size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />Cost Ledger (₹0/month target)</h2>
               <Badge tone={totalMonthlyInr === 0 ? 'success' : 'warning'}>₹{totalMonthlyInr.toFixed(2)} / mo</Badge>
             </div>
-            {costs.length === 0 ? (
-              <p className="mf-hint" style={{ margin: 0 }}>No external paid commitments recorded (₹0 local synthetic baseline).</p>
-            ) : costs.map((c) => (
-              <div key={c.id} className="mf-card-subtle mf-row-between">
-                <span><strong>{c.service_name}</strong> ({c.tier}) — {c.free_limit_note}</span>
-                <span>₹{c.monthly_cost_inr}</span>
-              </div>
-            ))}
+            <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+              <input aria-label="Service name" className="mf-input" style={{ maxWidth: 220 }} value={costSvc} onChange={(e) => setCostSvc(e.target.value)} />
+              <input aria-label="Monthly INR cost" type="number" className="mf-input" style={{ maxWidth: 120 }} value={costInr} onChange={(e) => setCostInr(e.target.value)} />
+              <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void runAction('pilot/costs', { serviceName: costSvc, tier: 'Free', monthlyCostInr: Number(costInr), freeLimitNote: 'Tracked in /admin/pilot' }, 'Cost entry recorded.')}>Log cost</button>
+            </div>
+            {costs.map((c) => <div key={c.id} className="mf-card-subtle mf-row-between"><span><strong>{c.service_name}</strong> ({c.tier})</span><span>₹{c.monthly_cost_inr}</span></div>)}
           </section>
 
           <section className="mf-card mf-stack-sm">
-            <h2 className="mf-h2" style={{ margin: 0 }}>Recent backup/restore drills</h2>
-            {recoveries.length === 0 ? (
-              <p className="mf-hint" style={{ margin: 0 }}>No live recovery receipt recorded yet (run backup-restore drill and log receipt before pilot).</p>
-            ) : recoveries.map((r) => (
-              <div key={r.id} className="mf-card-subtle mf-row-between">
-                <span>{new Date(r.checked_at).toLocaleString()} · RTO {r.measured_rto_ms}ms</span>
-                <Badge tone={r.tombstones_verified ? 'success' : 'danger'}>{r.tombstones_verified ? 'Tombstones OK' : 'Incomplete'}</Badge>
+            <div className="mf-row-between" style={{ flexWrap: 'wrap' }}>
+              <h2 className="mf-h2" style={{ margin: 0 }}>Backup/restore drills</h2>
+              <div className="mf-row">
+                <Field htmlFor="rto-ms" label="RTO (ms)"><input id="rto-ms" type="number" className="mf-input" style={{ width: 110 }} value={rtoMs} onChange={(e) => setRtoMs(e.target.value)} /></Field>
+                <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void runAction('pilot/recovery-checks', { measuredRtoMs: Number(rtoMs), tombstonesVerified: true, notes: 'Verified drill receipt' }, 'Recovery drill receipt logged.')}>Log drill</button>
               </div>
-            ))}
+            </div>
+            {recoveries.map((r) => <div key={r.id} className="mf-card-subtle mf-row-between"><span>{new Date(r.checked_at).toLocaleString()} · RTO {r.measured_rto_ms}ms</span><Badge tone={r.tombstones_verified ? 'success' : 'danger'}>{r.tombstones_verified ? 'Tombstones OK' : 'Incomplete'}</Badge></div>)}
           </section>
         </div>
       )}

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import {
-  assertWebOnlyPrivilegedSession,
   checkRateLimitBucketKey,
   evaluateCohortBudget,
   generateReceiptCode,
@@ -14,8 +13,9 @@ function mapPgError(err) {
   const msg = String(err?.message || '');
   const code = err?.code || '';
   if (msg.includes('UNAUTHORIZED')) return [401, { error: 'UNAUTHORIZED' }];
-  if (msg.includes('MFA_STEP_UP_REQUIRED') || msg.includes('FORBIDDEN')) return [403, { error: msg.split('\n')[0].trim() }];
+  if (msg.includes('PRIVILEGED_CAPABILITY_REQUIRED') || msg.includes('MFA_STEP_UP_REQUIRED') || msg.includes('FORBIDDEN')) return [403, { error: msg.split('\n')[0].trim() }];
   if (msg.includes('APPEAL_WINDOW_EXPIRED') || msg.includes('APPEAL_STATE_CONFLICT')) return [409, { error: msg.split('\n')[0].trim() }];
+  if (code === '23503') return [409, { error: 'GATE_NOT_CONFIGURED' }];
   if (msg.includes('NOT_FOUND')) return [404, { error: 'NOT_FOUND' }];
   if (code === '22023' || msg.startsWith('INVALID_')) return [400, { error: msg.split('\n')[0].trim() }];
   if (code === '42501') return [403, { error: 'FORBIDDEN' }];
@@ -167,32 +167,52 @@ export async function postgresGovernance(pool, {
       return [200, { budget: rows[0], ...evaluateCohortBudget(rows[0]) }];
     }
 
-    // MF-123: Strict web-only privileged session guard for all remaining governance/admin routes!
-    const mfaRes = await client.query(`
-      SELECT EXISTS (
-        SELECT FROM mf_identity.session s
-        JOIN mf_identity.mfa_assertion m ON m.session_id = s.id AND m.account_id = s.account_id
-        WHERE s.token_sha256 = $1 AND s.revoked_at IS NULL AND m.revoked_at IS NULL
-          AND m.verified_at BETWEEN clock_timestamp() - interval '5 minutes' AND clock_timestamp()
-          AND m.expires_at > clock_timestamp() AND m.amr && ARRAY['totp', 'otp', 'mfa']
-      ) AS ok
-    `, [bearerHash]);
-    const privHeader = headers['x-mf-privileged-session'] === '1';
-    const privCheck = assertWebOnlyPrivilegedSession({
-      hasFreshMfa: Boolean(mfaRes.rows[0]?.ok),
-      isPrivilegedSession: privHeader,
-      clientHeader: headers['x-client'] || headers['x-mf-client-surface'],
-    });
-    if (!privCheck.allowed) {
-      await client.query('SELECT mf_governance.log_privileged_deny($1, $2)', [actorId, `${route}:${privCheck.reason}`]);
+    // Capabilities probe (shows real server-side admin_capability grants + fresh MFA)
+    if (route === 'capabilities' && method === 'GET') {
+      const { rows } = await client.query('SELECT mf_governance.my_capabilities($1) AS data', [bearerHash]);
       await client.query('COMMIT');
-      return [403, { error: privCheck.reason }];
+      return [200, rows[0].data];
+    }
+
+    // MF-123 FIX: NEVER trust client-supplied x-mf-privileged-session or x-client headers!
+    // Every privileged RPC below enforces DB-backed mf_profile.admin_capability('governance') + fresh MFA.
+    const capRes = await client.query('SELECT mf_governance.my_capabilities($1) AS data', [bearerHash]);
+    const myCaps = capRes.rows[0].data;
+    if (!myCaps.hasFreshMfa || !myCaps.capabilities.includes('governance')) {
+      const reason = headers['x-client'] && String(headers['x-client']).toLowerCase() === 'web'
+        ? 'SPOOFED_WEB_HEADER_DENIED'
+        : !myCaps.hasFreshMfa ? 'MFA_STEP_UP_REQUIRED' : 'PRIVILEGED_CAPABILITY_REQUIRED';
+      await client.query('SELECT mf_governance.log_privileged_deny($1, $2)', [actorId, `${route}:${reason}`]);
+      await client.query('COMMIT');
+      return [403, { error: reason }];
     }
 
     if (route === 'whistleblower/queue' && method === 'GET') {
       const { rows } = await client.query('SELECT mf_governance.list_whistleblower_queue($1) AS data', [bearerHash]);
       await client.query('COMMIT');
       return [200, { reports: rows[0].data }];
+    }
+
+    if (route === 'moderation/cases' && method === 'GET') {
+      const { rows } = await client.query('SELECT mf_governance.list_moderation_cases($1) AS data', [bearerHash]);
+      await client.query('COMMIT');
+      return [200, rows[0].data];
+    }
+
+    if (route === 'incidents' && method === 'GET') {
+      const { rows } = await client.query('SELECT mf_governance.list_incidents($1) AS data', [bearerHash]);
+      await client.query('COMMIT');
+      return [200, { incidents: rows[0].data }];
+    }
+
+    if (route === 'incidents/resolve' && method === 'POST') {
+      if (!UUID_RE.test(body.incidentId || '')) return [400, { error: 'INVALID_INCIDENT_ID' }];
+      const { rows } = await client.query(
+        'SELECT mf_governance.resolve_incident($1, $2::uuid, $3, $4) AS data',
+        [bearerHash, body.incidentId, String(body.status || 'CLOSED').toUpperCase(), String(body.attributionStatus || 'REVIEWED_NO_BAN').toUpperCase()]
+      );
+      await client.query('COMMIT');
+      return [200, { incident: rows[0].data }];
     }
 
     if (route === 'moderation/hide' && method === 'POST') {
@@ -263,6 +283,8 @@ export async function postgresGovernance(pool, {
     try { await client?.query('ROLLBACK'); } catch { discard = true; }
     return mapPgError(err);
   } finally {
+    // Validation returns also pass here; never return an open transaction to pg.
+    try { await client?.query('ROLLBACK'); } catch { discard = true; }
     client?.release(discard);
   }
 }

@@ -7,6 +7,10 @@
   },
   "servers": [{ "url": "/api/v1/governance" }],
   "paths": {
+    "/capabilities": { "get": { "summary": "Read caller's active DB-backed admin_capability grants and fresh MFA status (MF-123)" } },
+    "/moderation/cases": { "get": { "summary": "List moderation hide actions and appeals (MF-056)" } },
+    "/incidents": { "get": { "summary": "List security/leak incidents (MF-149/174)" } },
+    "/incidents/resolve": { "post": { "summary": "Resolve incident after human attribution review (MF-149/174)" } },
     "/transparency": { "get": { "summary": "Public versioned transparency policies (MF-183)" } },
     "/rate-limit/check": { "post": { "summary": "Rolling-window API rate limit check returning 429 + Retry-After (MF-016)" } },
     "/privacy/requests": { "get": { "summary": "List own privacy requests & retention matrix" }, "post": { "summary": "Queue export, withdraw sharing, or request deletion (MF-013)" } },

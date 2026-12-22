@@ -4,6 +4,30 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { verifyBundle, supportsPlatform } from './offline-bundle.mjs';
+import * as exporter from './offline-bundle.mjs';
+
+test('release source excludes archived research while retaining current application and migration files', () => {
+  assert.equal(typeof exporter.selectWorkspaceFiles, 'function');
+  const selected = exporter.selectWorkspaceFiles([
+    'reference/social-clone/package.json', 'CROSSWALK.csv', 'EARLIER.md', 'Model.mmd', 'SOURCES.csv', 'TEAM.txt',
+    'apps/web/app/page.tsx', 'db/migrations/0036_b07_b09_hardening.sql', 'MASTER.md', 'AGENTS.md',
+  ]);
+  assert.deepEqual(selected, ['apps/web/app/page.tsx', 'db/migrations/0036_b07_b09_hardening.sql', 'MASTER.md', 'AGENTS.md']);
+});
+
+test('export enumeration excludes reference trees before Git writes its output buffer', () => {
+  assert.equal(typeof exporter.listWorkspaceFiles, 'function');
+  let invoked = false;
+  const selected = exporter.listWorkspaceFiles('synthetic-root', (command, args, options) => {
+    invoked = true;
+    assert.equal(command, 'git');
+    assert.ok(args.includes(':(exclude)reference/**'));
+    assert.equal(options.cwd, 'synthetic-root');
+    return Buffer.from('MASTER.md\0db/migrations/0036_b07_b09_hardening.sql\0');
+  });
+  assert.equal(invoked, true);
+  assert.deepEqual(selected, ['MASTER.md', 'db/migrations/0036_b07_b09_hardening.sql']);
+});
 
 test('Windows bundle retains matching and portable packages and excludes foreign binaries', () => {
   assert.equal(supportsPlatform('    os: [darwin]\n    cpu: [arm64]', 'win32', 'x64'), false);

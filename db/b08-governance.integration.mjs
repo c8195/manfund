@@ -63,6 +63,12 @@ test('B08 T11/T12 governance end-to-end: privacy export, rate limit, whistleblow
 
   await runAdminSql(`
     ${[owner, cand, mod1, mod2].map(buildSeed).join('\n')}
+    -- 0036 MF-123: Real DB-backed timed capabilities (zero client header trust!).
+    INSERT INTO mf_profile.admin_capability(account_id, capability, starts_at, expires_at)
+      VALUES
+        ('${mod1.accountId}', 'governance', now() - interval '1 minute', now() + interval '1 hour'),
+        ('${mod2.accountId}', 'governance', now() - interval '1 minute', now() + interval '1 hour'),
+        ('${owner.accountId}', 'governance', now() - interval '1 minute', now() + interval '1 hour');
     INSERT INTO mf_opportunities.project(id, owner_id, title, format, region, primary_language, publisher_verified, photo_id_live_match, evidence_status)
       VALUES ('${projectId}', '${owner.accountId}', 'B08 Film', 'film', 'Hyderabad', 'te', true, true, 'APPROVED');
     INSERT INTO mf_opportunities.opportunity(id, project_id, owner_id, department, craft_id, title, language, region, engagement_type, pay_status, status)
@@ -148,12 +154,13 @@ test('B08 T11/T12 governance end-to-end: privacy export, rate limit, whistleblow
   assert.equal(modQSt, 200);
   assert.equal(modQ.reports.length, 1);
 
-  // MF-056: Moderation HIDE by mod1 -> appeal by owner -> mod1 CANNOT decide own appeal -> mod2 REVERSES & restores rev 1!
+  // MF-056: Moderation HIDE by mod1 ACTUALLY hides opportunity from public_search_opportunities!
   const [hideSt, hideRes] = await postgresGovernance(authPool, {
     route: 'moderation/hide', method: 'POST', token: mod1.token, headers: privHeaders,
     body: { targetType: 'OPPORTUNITY', targetId: oppId, targetRevision: 1, reason: 'Temporary review hold', classifierSuggestion: 'low_conf_spam' },
   });
   assert.equal(hideSt, 201);
+  await runAdminSql(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM mf_opportunities.public_search_opportunities WHERE id='${oppId}') THEN RAISE EXCEPTION 'HIDDEN_OPP_STILL_IN_SEARCH'; END IF; END $$;`);
   const [apSt, ap] = await postgresGovernance(authPool, {
     route: 'moderation/appeal', method: 'POST', token: owner.token,
     body: { actionId: hideRes.action.id, reason: 'Authorized legitimate crew call.' },
@@ -170,6 +177,7 @@ test('B08 T11/T12 governance end-to-end: privacy export, rate limit, whistleblow
   assert.equal(revSt, 200);
   assert.equal(rev.restoreAction.action, 'RESTORE');
   assert.equal(rev.restoreAction.target_revision, 1);
+  await runAdminSql(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM mf_opportunities.public_search_opportunities WHERE id='${oppId}') THEN RAISE EXCEPTION 'RESTORED_OPP_MISSING_FROM_SEARCH'; END IF; END $$;`);
 
   // MF-149 / MF-174: Leak incident routes attribution for human review (NO automatic ban!)
   const [incSt, inc] = await postgresGovernance(authPool, {

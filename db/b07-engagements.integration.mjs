@@ -308,9 +308,44 @@ test('B07 T08/T09/T10/T12 end-to-end: offers, idempotency, 8-step onboarding, de
   });
   assert.equal(docSt, 201);
 
+  // 0036: Add immutable Rev B and read version history (MF-125)
+  const [revBSt, revB] = await postgresEngagements(authPool, {
+    route: 'docs/version', method: 'POST', token: owner.token,
+    body: { documentId: doc.document.id, revisionLabel: 'Rev B', pages: ['Updated page one camera plan.', 'Updated page two lens list.'] },
+  });
+  assert.equal(revBSt, 201);
+  assert.equal(revB.version.version_number, 2);
+  const [verListSt, verList] = await postgresEngagements(authPool, {
+    route: 'docs/versions', method: 'GET', token: owner.token, params: new URLSearchParams({ documentId: doc.document.id }),
+  });
+  assert.equal(verListSt, 200);
+  assert.equal(verList.versions.length, 2);
+
+  // 0036: Task status transition by assignee + tasks/list with deps + vacancies/detail + members list
+  const [tStatSt, tStat] = await postgresEngagements(authPool, {
+    route: 'tasks/status', method: 'POST', token: candA.token, body: { taskId: t1.id, status: 'IN_PROGRESS' },
+  });
+  assert.equal(tStatSt, 200);
+  assert.equal(tStat.status, 'IN_PROGRESS');
+  const [tListSt, tList] = await postgresEngagements(authPool, {
+    route: 'tasks/list', method: 'GET', token: owner.token, params: new URLSearchParams({ projectId }),
+  });
+  assert.equal(tListSt, 200);
+  assert.equal(tList.dependencies.length, 1);
+  const [memSt, memList] = await postgresEngagements(authPool, {
+    route: 'members', method: 'GET', token: owner.token, params: new URLSearchParams({ projectId }),
+  });
+  assert.equal(memSt, 200);
+  assert.equal(memList.members[0].roleId, authRole.id);
+  const [vacSt, vac] = await postgresEngagements(authPool, {
+    route: 'vacancies/detail', method: 'GET', token: owner.token, params: new URLSearchParams({ opportunityId: oppId }),
+  });
+  assert.equal(vacSt, 200);
+  assert.equal(vac.filledCount, 1);
+
   const [tokSt, tok] = await postgresEngagements(authPool, {
     route: 'docs/preview-token', method: 'POST', token: candA.token,
-    body: { documentVersionId: doc.version.id, ttlSeconds: 120 },
+    body: { documentVersionId: revB.version.id, ttlSeconds: 120 },
   });
   assert.equal(tokSt, 201);
   const [pg1St, pg1] = await postgresEngagements(authPool, {
@@ -338,10 +373,40 @@ test('B07 T08/T09/T10/T12 end-to-end: offers, idempotency, 8-step onboarding, de
   assert.equal(dash.view, 'CREW');
   assert.equal(dash.tasks.length, 2);
 
+  await t.test('crew task dependencies reveal only tasks visible to that crew member', async () => {
+    const [created, privateTask] = await postgresEngagements(authPool, {
+      route: 'tasks', method: 'POST', token: owner.token,
+      body: { projectId, assigneeMemberId: owner.accountId, department: 'Production', title: 'Owner-only planning' },
+    });
+    assert.equal(created, 201);
+    assert.equal((await postgresEngagements(authPool, {
+      route: 'tasks/dependency', method: 'POST', token: owner.token,
+      body: { taskId: privateTask.id, dependsOnTaskId: t1.id },
+    }))[0], 201);
+    const [status, board] = await postgresEngagements(authPool, {
+      route: 'tasks/list', method: 'GET', token: candA.token, params: new URLSearchParams({ projectId }),
+    });
+    assert.equal(status, 200);
+    const visibleIds = new Set(board.tasks.map(task => task.id));
+    assert.ok(board.dependencies.every(edge => visibleIds.has(edge.taskId) && visibleIds.has(edge.dependsOnTaskId)));
+  });
+
   // Revoke role -> immediately blocks dashboard/roster/preview tokens!
   assert.equal((await postgresEngagements(authPool, { route: 'members/revoke', method: 'POST', token: owner.token, body: { roleId: authRole.id, reason: 'Wrap complete' } }))[0], 200);
   const [postRevokeRosterSt] = await postgresEngagements(authPool, { route: 'roster', method: 'GET', token: candA.token, params: new URLSearchParams({ projectId }) });
   assert.equal(postRevokeRosterSt, 403);
+
+  await t.test('revoked task assignee cannot mutate an existing task', async () => {
+    const [status] = await postgresEngagements(authPool, {
+      route: 'tasks/status', method: 'POST', token: candA.token,
+      body: { taskId: t1.id, status: 'DONE' },
+    });
+    assert.equal(status, 403);
+    const [, unchanged] = await postgresEngagements(authPool, {
+      route: 'tasks/list', method: 'GET', token: owner.token, params: new URLSearchParams({ projectId }),
+    });
+    assert.equal(unchanged.tasks.find(task => task.id === t1.id).status, 'IN_PROGRESS');
+  });
 
   // MF-133: Hash-chained audit events recorded (including DENY), zero tokens leaked!
   const [auditSt, audit] = await postgresEngagements(authPool, { route: 'audit', method: 'GET', token: owner.token, params: new URLSearchParams({ projectId }) });

@@ -774,4 +774,42 @@ test('0028 B06 delegation, availability, dual-coordinator race, inbox revocation
   assert.equal(replayTick.deduplicated, true);
   assert.equal(received.length, 1);
   okTransport.close();
+
+  // MF-098: Worker role (mf_processor) MUST be denied direct execution of decide_application.
+  await assert.rejects(
+    db.workerPool.query(
+      "SELECT mf_hiring.decide_application($1::uuid, 'REJECTED', 1, 'Automated worker reject', null, 'REJECT')",
+      [submitted.id],
+    ),
+    { code: '42501' },
+  );
+
+  // MF-096: Cross-owner isolation — distinct actor (coord) cannot read applicant's application or contact consent.
+  await call('hiring/applications/consent', {
+    applicationId: submitted.id, contactConsentEmail: true, contactConsentPhone: false,
+  }, cand.tok, 200);
+  const ownerAppsCheck = await call('hiring/applications?scope=owner', null, coord.tok, 200);
+  assert.equal((ownerAppsCheck.applications ?? []).some(a => a.id === submitted.id), false);
+  await call('hiring/applications/consent', {
+    applicationId: submitted.id, contactConsentEmail: false, contactConsentPhone: false,
+  }, cand.tok, 200);
+
+  // MF-124: Private draft opportunity title (even on an APPROVED project) must be completely absent from public search counts, items, and metadata.
+  const secretDraftToken = 'ZxVaultOnlySecretDraft99';
+  await call('opportunities/create', {
+    projectId: proj.id,
+    craftId: 'editor',
+    title: secretDraftToken,
+    duties: 'Confidential draft duties.',
+    engagementType: 'CONTRACT',
+    payStatus: 'PAID',
+    currency: 'INR',
+    amountMin: 1000,
+    amountMax: 2000,
+    payBasis: 'DAY',
+  }, owner.tok, 201);
+  const searchLeak = await call(`opportunities/search?q=${encodeURIComponent(secretDraftToken)}`, null, null, 200);
+  assert.equal(searchLeak.total ?? 0, 0);
+  assert.equal((searchLeak.items ?? []).length, 0);
+  assert.equal(JSON.stringify(searchLeak).includes(secretDraftToken), false);
 });

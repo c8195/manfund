@@ -16,7 +16,7 @@
     "test:reviews": "node tools/review-flow-runner.mjs",
     "test:pool": "node --test db/pool.integration.mjs",
     "test:restore": "node --test db/backup-restore.integration.mjs",
-    "test:integration": "node --test db/migration.integration.mjs db/pool.integration.mjs db/b02-platform.integration.mjs db/b03-identity.integration.mjs db/b03-auth-controls.integration.mjs db/b03-governance.integration.mjs db/b03-api.integration.mjs db/b04-handles.integration.mjs db/b04-profile-uploads.integration.mjs db/b04-api.integration.mjs db/b05-opportunities.integration.mjs db/b06-hiring-vault.integration.mjs db/phase123-completion.integration.mjs",
+    "test:integration": "node --test --test-concurrency=1 db/migration.integration.mjs db/pool.integration.mjs db/b02-platform.integration.mjs db/b03-identity.integration.mjs db/b03-auth-controls.integration.mjs db/b03-governance.integration.mjs db/b03-api.integration.mjs db/b04-handles.integration.mjs db/b04-profile-uploads.integration.mjs db/b04-api.integration.mjs db/b05-opportunities.integration.mjs db/b06-hiring-vault.integration.mjs db/phase123-completion.integration.mjs db/b07-engagements.integration.mjs db/b08-governance.integration.mjs db/b09-pilot.integration.mjs",
     "test:phase123": "node --test --test-concurrency=1 db/auth-lifecycle.integration.mjs db/auth-matrix.integration.mjs db/reviewer-mfa.integration.mjs db/phase123-completion.integration.mjs db/multi-account.integration.mjs db/returning-user.integration.mjs",
     "security:scan": "node tools/security-scan.mjs",
     "check:asvs": "node tools/check-asvs.mjs",

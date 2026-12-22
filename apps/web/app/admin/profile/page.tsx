@@ -17,6 +17,25 @@ export default function ProfileAdministration() {
   const [successor,setSuccessor]=useState('');
   const [notice,setNotice]=useState('Checking review permission…');
   const [busy,setBusy]=useState(false);
+  const [badgeCaseId,setBadgeCaseId]=useState('');
+  const [badgeAction,setBadgeAction]=useState<'ISSUE'|'REVOKE'>('ISSUE');
+  const [badgeId,setBadgeId]=useState('');
+  const [badgeTier,setBadgeTier]=useState<'PERSONAL_IDENTITY'|'ORG_REPRESENTATION'>('PERSONAL_IDENTITY');
+  const [badgeScope,setBadgeScope]=useState('Verified synthetic identity');
+  const [badgeSource,setBadgeSource]=useState('LOCAL-CASE-REVIEW');
+  const [badgeDays,setBadgeDays]=useState(90);
+  async function reviewBadge(e:React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const expiresAt = Date.now() + Math.max(1, Number(badgeDays) || 90) * 86_400_000;
+      const body = badgeAction === 'ISSUE'
+        ? { caseId: badgeCaseId.trim(), action: 'ISSUE', tier: badgeTier, scope: badgeScope.trim(), verificationSource: badgeSource.trim(), expiresAt }
+        : { caseId: badgeCaseId.trim(), action: 'REVOKE', badgeId: badgeId.trim() };
+      const res = await apiFetch<{ badgeId:string; action:string }>('profile/badge/review', { method: 'POST', body });
+      setNotice(res.ok ? `Badge ${res.data.action.toLowerCase()}d (${res.data.badgeId}).` : formatApiError(res.error, res.status));
+    } catch { setNotice('Badge review could not be saved. Try again.'); } finally { setBusy(false); }
+  }
   async function load() {
     const [tax,review]=await Promise.all([apiFetch<{nodes:Node[];history:typeof history}>('profile/taxonomy/admin',{method:'POST',body:{action:'LIST'}}),apiFetch<{items:Reel[]}>('profile/portfolio/review',{method:'POST',body:{action:'LIST'}})]);
     setNodes(tax.ok ? tax.data.nodes : []);setHistory(tax.ok ? tax.data.history : []);setReels(review.ok ? review.data.items : []);
@@ -52,5 +71,26 @@ export default function ProfileAdministration() {
       <h3 className="mf-h3">Revision history</h3><ul>{history.filter(h=>h.node_id===selected).map(h=><li key={h.revision}>Revision {h.revision} — {h.snapshot.label}</li>)}</ul>
     </section>}
     {reels.length>0 && <section className="mf-card mf-stack"><h2 className="mf-h2">Reel review</h2>{reels.map(item=><article key={item.id} className="mf-card-subtle mf-stack-sm"><h3>{item.title}</h3><a href={item.reel_url} target="_blank" rel="noopener noreferrer">Open submitted reel</a><p>{item.reference_status}. Rights declared {item.rights_declared?'yes':'no'}.</p><p>Approval covers this URL reference and presentation permission. No video bytes are downloaded or malware-scanned.</p>{['APPROVE','REJECT','WITHDRAW'].map(action=><button key={action} className="mf-btn mf-btn-secondary" disabled={busy} onClick={()=>void review(item.id,action)}>{action==='APPROVE'?'Approve reel':action==='REJECT'?'Reject reel':'Withdraw reel'}</button>)}</article>)}</section>}
+    <form className="mf-card mf-stack" onSubmit={reviewBadge}>
+      <h2 className="mf-h2">Identity badge review (MF-036)</h2>
+      <p className="mf-muted" style={{margin:0}}>Requires an assigned review case, active officer grant, and fresh non-revoked MFA. Reviewers cannot issue badges for their own account.</p>
+      <div className="mf-grid-2">
+        <label className="mf-field">Review case ID<input className="mf-input" value={badgeCaseId} onChange={e=>setBadgeCaseId(e.target.value)} required /></label>
+        <label className="mf-field">Action<select className="mf-select" value={badgeAction} onChange={e=>setBadgeAction(e.target.value as 'ISSUE'|'REVOKE')}><option value="ISSUE">Issue badge</option><option value="REVOKE">Revoke badge</option></select></label>
+      </div>
+      {badgeAction === 'ISSUE' ? (
+        <div className="mf-grid-2">
+          <label className="mf-field">Tier<select className="mf-select" value={badgeTier} onChange={e=>setBadgeTier(e.target.value as 'PERSONAL_IDENTITY'|'ORG_REPRESENTATION')}><option value="PERSONAL_IDENTITY">PERSONAL_IDENTITY</option><option value="ORG_REPRESENTATION">ORG_REPRESENTATION</option></select></label>
+          <label className="mf-field">Validity (days)<input type="number" min={1} max={365} className="mf-input" value={badgeDays} onChange={e=>setBadgeDays(Number(e.target.value))} /></label>
+          <label className="mf-field">Claim scope<input className="mf-input" value={badgeScope} onChange={e=>setBadgeScope(e.target.value)} required /></label>
+          <label className="mf-field">Verification source<input className="mf-input" value={badgeSource} onChange={e=>setBadgeSource(e.target.value)} required /></label>
+        </div>
+      ) : (
+        <label className="mf-field">Badge ID (UUID)<input className="mf-input mf-mono" value={badgeId} onChange={e=>setBadgeId(e.target.value)} required /></label>
+      )}
+      <button type="submit" className="mf-btn mf-btn-secondary" disabled={busy || !badgeCaseId.trim()}>
+        {badgeAction === 'ISSUE' ? 'Issue verified badge' : 'Revoke badge'}
+      </button>
+    </form>
   </div>;
 }

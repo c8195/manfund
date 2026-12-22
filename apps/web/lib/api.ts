@@ -119,6 +119,7 @@ const FRIENDLY_ERRORS: Record<string, string> = {
   APPEAL_WINDOW_EXPIRED: 'The 7-day appeal hold window has expired.',
   SPOOFED_WEB_HEADER_DENIED: 'Privileged web session and fresh MFA are required. Client headers cannot bypass authorization.',
   PRIVILEGED_SESSION_REQUIRED: 'Open this control from a privileged web session with fresh MFA.',
+  PRIVILEGED_CAPABILITY_REQUIRED: 'Your account does not hold an active timed capability grant for this console. Assign the capability via an independent admin grant and complete fresh MFA.',
   BETA_GATE_CLOSED: 'Beta enrollment is closed until required human approvals match the exact build SHA.',
   GOVERNANCE_UNAVAILABLE: 'Governance service is temporarily unavailable. Retry in a moment.',
   COHORT_CLOSED: 'This pilot cohort is closed or stopped.',

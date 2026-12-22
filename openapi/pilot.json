@@ -10,7 +10,7 @@
     "/kill-switch": { "get": { "summary": "Evaluate auto-stop kill-switch (leakage, proof, recovery, budget)" } },
     "/overview": { "get": { "summary": "Read pilot cohorts, T14 snapshots, cost ledger, and recovery receipts" } },
     "/cohorts": { "post": { "summary": "Create a pilot cohort with observation window" } },
-    "/cohorts/enroll": { "post": { "summary": "Enroll a production into a cohort (rejects synthetic in ACTIVE cohorts)" } },
+    "/cohorts/enroll": { "post": { "summary": "Enroll only after the cohort build passes the current release/leak/recovery/budget checks; stopped enrollment returns 403 without changing the cohort. Synthetic rows remain excluded from live counts." } },
     "/cohorts/freeze": { "post": { "summary": "Freeze participating production list before measurement" } },
     "/cohorts/reversal": { "post": { "summary": "Record append-only adjudication reversal without deleting unsuccessful teams" } },
     "/cohorts/score": { "post": { "summary": "Compute versioned T14 distinct-production 60% KPI snapshot" } },

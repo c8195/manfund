@@ -28,6 +28,7 @@ interface OfferVersionRow {
 interface OfferDetail {
   id: string;
   applicationId: string;
+  opportunityId: string;
   projectId: string;
   projectTitle: string;
   isOwner: boolean;
@@ -81,6 +82,8 @@ export default function OfferDetailPage() {
   const [localDeadline, setLocalDeadline] = useState('2026-12-30T18:00');
   const [deadlineTimezone, setDeadlineTimezone] = useState('Asia/Kolkata');
   const [consentChecked, setConsentChecked] = useState(false);
+  const [vacancy, setVacancy] = useState<{ totalHeadcount: number; filledCount: number; remaining: number } | null>(null);
+  const [newHeadcount, setNewHeadcount] = useState(1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,6 +98,15 @@ export default function OfferDetailPage() {
     setOffer(res.data.offer);
     setActive(res.data.activeVersion);
     setVersions(res.data.versions ?? []);
+    if (res.data.offer?.opportunityId) {
+      const capRes = await apiFetch<{ totalHeadcount: number; filledCount: number; remaining: number }>(
+        `engagements/vacancies/detail?opportunityId=${encodeURIComponent(res.data.offer.opportunityId)}`,
+      );
+      if (capRes.ok) {
+        setVacancy(capRes.data);
+        setNewHeadcount(capRes.data.totalHeadcount);
+      }
+    }
     if (res.data.activeVersion) {
       const av = res.data.activeVersion;
       setRevisePayStatus(av.negotiated_pay_status);
@@ -171,6 +183,20 @@ export default function OfferDetailPage() {
       return;
     }
     setNotice({ tone: 'success', text: 'Offer issued to candidate with onboarding deadline.' });
+    await load();
+  }
+
+  async function handleSaveHeadcount() {
+    if (!offer) return;
+    setBusy(true);
+    setNotice(null);
+    const res = await apiFetch('engagements/vacancies/headcount', {
+      method: 'POST',
+      body: { opportunityId: offer.opportunityId, totalHeadcount: Number(newHeadcount) },
+    });
+    setBusy(false);
+    if (!res.ok) return setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
+    setNotice({ tone: 'success', text: 'Vacancy headcount updated.' });
     await load();
   }
 
@@ -281,6 +307,17 @@ export default function OfferDetailPage() {
                   Vault: {offer.vaultStatus ?? 'MISSING'}
                 </Badge>
               </div>
+              {vacancy && (
+                <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <span className="mf-hint">
+                    Vacancy slots: <strong>{vacancy.filledCount} / {vacancy.totalHeadcount}</strong> filled ({vacancy.remaining} remaining)
+                  </span>
+                  <div className="mf-row">
+                    <input aria-label="Total headcount" type="number" min={Math.max(1, vacancy.filledCount)} max={500} className="mf-input" style={{ width: 90 }} value={newHeadcount} onChange={(e) => setNewHeadcount(Number(e.target.value))} />
+                    <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void handleSaveHeadcount()}>Update headcount</button>
+                  </div>
+                </div>
+              )}
               {offer.vaultStatus !== 'READY' && (
                 <Alert tone="warning">
                   <ShieldAlert size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />

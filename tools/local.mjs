@@ -38,7 +38,10 @@ try {
   const scanTimer = setInterval(() => {
     if (scanning) return;
     scanning = true;
-    pendingScan = processNextUpload(fixture.workerPool).catch(() => {}).finally(() => { scanning = false; });
+    pendingScan = processNextUpload(fixture.workerPool)
+      .then(res => { if (res?.status && res.status !== 'IDLE') console.error('[local-scan]', res.status, res.reason ?? ''); })
+      .catch(err => { console.error('[local-scan]', err?.code ?? err?.message ?? 'ERROR'); })
+      .finally(() => { scanning = false; });
   }, 5000);
   cleanup.push(async () => { clearInterval(scanTimer); await pendingScan; });
   // Share per-launch secrets across API and Next.js web workers when not supplied via env (DEF-007).

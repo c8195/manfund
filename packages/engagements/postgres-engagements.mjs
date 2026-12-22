@@ -119,13 +119,21 @@ export async function postgresEngagements(pool, {
     const actorId = sessRes.rows[0].account_id;
     await client.query("SELECT set_config('manfund.account_id', $1, true)", [actorId]);
 
-    // 1. Set vacancy headcount (MF-092)
+    // 1. Set / read vacancy headcount (MF-092)
     if (route === 'vacancies/headcount' && method === 'POST') {
       if (!UUID_RE.test(body.opportunityId || '')) return [400, { error: 'INVALID_OPPORTUNITY_ID' }];
       const { rows } = await client.query(
         'SELECT mf_engagements.set_vacancy_headcount($1, $2::uuid, $3::int) AS data',
         [bearerHash, body.opportunityId, Number(body.totalHeadcount)]
       );
+      await client.query('COMMIT');
+      return [200, rows[0].data];
+    }
+
+    if (route === 'vacancies/detail' && method === 'GET') {
+      const oppId = params.get('opportunityId') || '';
+      if (!UUID_RE.test(oppId)) return [400, { error: 'INVALID_OPPORTUNITY_ID' }];
+      const { rows } = await client.query('SELECT mf_engagements.get_vacancy_capacity($1, $2::uuid) AS data', [bearerHash, oppId]);
       await client.query('COMMIT');
       return [200, rows[0].data];
     }
@@ -411,6 +419,14 @@ export async function postgresEngagements(pool, {
       return [200, rows[0].data];
     }
 
+    if (route === 'members' && method === 'GET') {
+      const projectId = params.get('projectId') || '';
+      if (!UUID_RE.test(projectId)) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const { rows } = await client.query('SELECT mf_engagements.list_project_members($1, $2::uuid) AS data', [bearerHash, projectId]);
+      await client.query('COMMIT');
+      return [200, { members: rows[0].data }];
+    }
+
     // 12. Folders & immutable documents (MF-125)
     if (route === 'docs' && method === 'GET') {
       const projectId = params.get('projectId') || '';
@@ -469,6 +485,28 @@ export async function postgresEngagements(pool, {
       );
       await client.query('COMMIT');
       return [200, rows[0].data];
+    }
+
+    if (route === 'docs/version' && method === 'POST') {
+      if (!UUID_RE.test(body.documentId || '')) return [400, { error: 'INVALID_DOCUMENT_ID' }];
+      const pages = Array.isArray(body.pages) && body.pages.length
+        ? body.pages.map(p => String(p).slice(0, 800))
+        : [`${body.revisionLabel || 'Rev'} — Page 1`];
+      const docSha = sha256Hex(JSON.stringify(pages));
+      const { rows } = await client.query(
+        'SELECT mf_engagements.add_document_version($1, $2::uuid, $3, $4, $5::jsonb) AS data',
+        [bearerHash, body.documentId, String(body.revisionLabel || 'Rev Next'), docSha, JSON.stringify(pages)]
+      );
+      await client.query('COMMIT');
+      return [201, rows[0].data];
+    }
+
+    if (route === 'docs/versions' && method === 'GET') {
+      const documentId = params.get('documentId') || '';
+      if (!UUID_RE.test(documentId)) return [400, { error: 'INVALID_DOCUMENT_ID' }];
+      const { rows } = await client.query('SELECT mf_engagements.list_document_versions($1, $2::uuid) AS data', [bearerHash, documentId]);
+      await client.query('COMMIT');
+      return [200, { versions: rows[0].data }];
     }
 
     // 13. Short-lived signed preview token & live-rechecked watermarked page PNG (MF-128 / MF-129 / MF-133)
@@ -545,6 +583,21 @@ export async function postgresEngagements(pool, {
       return [201, rows[0].data];
     }
 
+    if (route === 'tasks/list' && method === 'GET') {
+      const projectId = params.get('projectId') || '';
+      if (!UUID_RE.test(projectId)) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const { rows } = await client.query('SELECT mf_engagements.list_project_tasks_with_deps($1, $2::uuid) AS data', [bearerHash, projectId]);
+      await client.query('COMMIT');
+      return [200, rows[0].data];
+    }
+
+    if (route === 'tasks/status' && method === 'POST') {
+      if (!UUID_RE.test(body.taskId || '')) return [400, { error: 'INVALID_TASK_ID' }];
+      const { rows } = await client.query('SELECT mf_engagements.update_task_status($1, $2::uuid, $3) AS data', [bearerHash, body.taskId, String(body.status || '').toUpperCase()]);
+      await client.query('COMMIT');
+      return [200, rows[0].data];
+    }
+
     // 15. Minimal crew roster (MF-137), role-scoped dashboard (MF-155), project audit log (MF-133)
     if (route === 'roster' && method === 'GET') {
       const projectId = params.get('projectId') || '';
@@ -576,6 +629,8 @@ export async function postgresEngagements(pool, {
     try { await client?.query('ROLLBACK'); } catch { discard = true; }
     return mapPgError(err);
   } finally {
+    // Validation returns also pass here; never return an open transaction to pg.
+    try { await client?.query('ROLLBACK'); } catch { discard = true; }
     client?.release(discard);
   }
 }

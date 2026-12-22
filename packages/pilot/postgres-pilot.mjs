@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { assertWebOnlyPrivilegedSession } from '../governance/governance.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest();
@@ -8,7 +7,7 @@ function mapPgError(err) {
   const msg = String(err?.message || '');
   const code = err?.code || '';
   if (msg.includes('UNAUTHORIZED')) return [401, { error: 'UNAUTHORIZED' }];
-  if (msg.includes('MFA_STEP_UP_REQUIRED') || msg.includes('FORBIDDEN')) return [403, { error: msg.split('\n')[0].trim() }];
+  if (msg.includes('PRIVILEGED_CAPABILITY_REQUIRED') || msg.includes('MFA_STEP_UP_REQUIRED') || msg.includes('FORBIDDEN')) return [403, { error: msg.split('\n')[0].trim() }];
   if (msg.includes('COHORT_CLOSED') || msg.includes('SYNTHETIC_EXCLUDED_FROM_LIVE_PILOT')) return [409, { error: msg.split('\n')[0].trim() }];
   if (msg.includes('NOT_FOUND')) return [404, { error: 'NOT_FOUND' }];
   if (code === '22023' || msg.startsWith('INVALID_')) return [400, { error: msg.split('\n')[0].trim() }];
@@ -26,7 +25,6 @@ export async function postgresPilot(pool, {
   body = {},
   token,
   params = new URLSearchParams(),
-  headers = {},
 }) {
   if (!pool) return [503, { error: 'PILOT_UNAVAILABLE' }];
 
@@ -55,6 +53,16 @@ export async function postgresPilot(pool, {
     const actorId = res.rows[0].account_id;
     await client.query("SELECT set_config('manfund.account_id', $1, true)", [actorId]);
 
+    // Telemetry and mutations share the same server-side permission boundary.
+    const capRes = await client.query('SELECT mf_governance.my_capabilities($1) AS data', [bearerHash]);
+    const myCaps = capRes.rows[0].data;
+    if (!myCaps.hasFreshMfa || !myCaps.capabilities.includes('pilot')) {
+      const reason = !myCaps.hasFreshMfa ? 'MFA_STEP_UP_REQUIRED' : 'PRIVILEGED_CAPABILITY_REQUIRED';
+      await client.query('SELECT mf_governance.log_privileged_deny($1, $2)', [actorId, `pilot/${route}:${reason}`]);
+      await client.query('COMMIT');
+      return [403, { error: reason }];
+    }
+
     if (route === 'overview' && method === 'GET') {
       const buildSha = String(params.get('buildSha') || process.env.MANFUND_BUILD_SHA || '3ed19fa');
       const ks = (await client.query('SELECT mf_pilot.evaluate_pilot_kill_switch($1) AS data', [buildSha])).rows[0].data;
@@ -65,27 +73,6 @@ export async function postgresPilot(pool, {
       const totalMonthlyInr = costs.reduce((acc, c) => acc + Number(c.monthly_cost_inr || 0), 0);
       await client.query('COMMIT');
       return [200, { killSwitch: ks, cohorts, snapshots, costs, totalMonthlyInr, recoveries }];
-    }
-
-    // All mutating pilot controls require privileged web session + fresh MFA (MF-123).
-    const mfaRes = await client.query(`
-      SELECT EXISTS (
-        SELECT FROM mf_identity.session s
-        JOIN mf_identity.mfa_assertion m ON m.session_id = s.id AND m.account_id = s.account_id
-        WHERE s.token_sha256 = $1 AND s.revoked_at IS NULL AND m.revoked_at IS NULL
-          AND m.verified_at BETWEEN clock_timestamp() - interval '5 minutes' AND clock_timestamp()
-          AND m.expires_at > clock_timestamp() AND m.amr && ARRAY['totp', 'otp', 'mfa']
-      ) AS ok
-    `, [bearerHash]);
-    const privCheck = assertWebOnlyPrivilegedSession({
-      hasFreshMfa: Boolean(mfaRes.rows[0]?.ok),
-      isPrivilegedSession: headers['x-mf-privileged-session'] === '1',
-      clientHeader: headers['x-client'] || headers['x-mf-client-surface'],
-    });
-    if (!privCheck.allowed) {
-      await client.query('SELECT mf_governance.log_privileged_deny($1, $2)', [actorId, `pilot/${route}:${privCheck.reason}`]);
-      await client.query('COMMIT');
-      return [403, { error: privCheck.reason }];
     }
 
     if (route === 'cohorts' && method === 'POST') {
@@ -104,7 +91,7 @@ export async function postgresPilot(pool, {
         [bearerHash, body.cohortId, body.projectId, Boolean(body.isSynthetic)]
       );
       await client.query('COMMIT');
-      return [201, rows[0].data];
+      return [rows[0].data.denied ? 403 : 201, rows[0].data];
     }
 
     if (route === 'cohorts/freeze' && method === 'POST') {
@@ -155,6 +142,8 @@ export async function postgresPilot(pool, {
     try { await client?.query('ROLLBACK'); } catch { discard = true; }
     return mapPgError(err);
   } finally {
+    // Validation returns also pass here; never return an open transaction to pg.
+    try { await client?.query('ROLLBACK'); } catch { discard = true; }
     client?.release(discard);
   }
 }

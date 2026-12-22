@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listWorkspaceFiles } from './offline-bundle.mjs';
 
 test('fresh directory installs the frozen workspace and builds and starts all apps offline', () => {
   const source = fileURLToPath(new URL('../', import.meta.url));
@@ -28,7 +29,7 @@ test('fresh directory installs the frozen workspace and builds and starts all ap
     console.log(args.join(' ') + ' PASS');
   }
   try {
-    const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: source }).toString().split('\0').filter(Boolean);
+    const files = listWorkspaceFiles(source);
     for (const file of files) {
       if (/(^|\/)\.env(\.|$)/.test(file) && file !== '.env.example') continue;
       const target = join(destination, file);
