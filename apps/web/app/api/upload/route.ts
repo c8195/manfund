@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveServiceUrl } from '../../../../../packages/platform/service-discovery.mjs';
 
 const SESSION_COOKIE = 'mf_session';
 const MAX_PNG_BYTES = 40960;
@@ -45,8 +46,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'SESSION_REQUIRED' }, { status: 401 });
   }
 
-  const rawPort = Number(process.env.API_PORT ?? '3001');
-  if (!Number.isInteger(rawPort) || rawPort < 1 || rawPort > 65535) {
+  let portfolioUrl: string;
+  try {
+    portfolioUrl = resolveServiceUrl('api', { path: '/api/v1/profile/portfolio' });
+  } catch {
     return NextResponse.json({ error: 'INVALID_API_PORT' }, { status: 500 });
   }
 
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const upstream = await fetch(`http://127.0.0.1:${rawPort}/api/v1/profile/portfolio`, {
+    const upstream = await fetch(portfolioUrl, {
       method: 'POST',
       redirect: 'error',
       headers: {

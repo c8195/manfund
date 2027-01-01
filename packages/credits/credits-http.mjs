@@ -1,60 +1,43 @@
 import { readFileSync } from 'node:fs';
+import { readJsonBody, resolveTraceId, sendApiResponse, sendProblem } from '../platform/http-middleware.mjs';
 import { postgresCredits } from './postgres-credits.mjs';
 
 const openApiRaw = readFileSync(new URL('../../openapi/credits.json', import.meta.url), 'utf8');
-
-function sendJson(res, status, body) {
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-  });
-  res.end(JSON.stringify(body));
-}
-
-function readJson(req, maxBytes = 64 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    req.on('data', chunk => {
-      total += chunk.length;
-      if (total > maxBytes) { reject(new Error('PAYLOAD_TOO_LARGE')); req.destroy(); return; }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      try {
-        const raw = Buffer.concat(chunks).toString('utf8');
-        resolve(raw ? JSON.parse(raw) : {});
-      } catch {
-        reject(new Error('INVALID_JSON'));
-      }
-    });
-    req.on('error', reject);
-  });
-}
 
 export function createCreditsHttpHandler({ authPool } = {}) {
   return async function handleCreditsRequest(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const path = url.pathname;
     const method = (req.method || 'GET').toUpperCase();
+    const traceId = resolveTraceId(req);
     try {
+      if (!path.startsWith('/api/v1/credits/')) {
+        return sendProblem(res, { status: 404, code: 'NOT_FOUND', traceId });
+      }
+      if (method !== 'GET' && method !== 'POST') {
+        return sendProblem(res, { status: 405, code: 'METHOD_NOT_ALLOWED', traceId });
+      }
       if (method === 'GET' && path === '/api/v1/credits/openapi.json') {
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'x-correlation-id': traceId,
+        });
         res.end(openApiRaw);
         return;
       }
       const route = path.slice('/api/v1/credits/'.length);
-      const body = method === 'POST' ? await readJson(req) : {};
+      const maxBodyBytes = route === 'orgs/showcases/upsert' ? 256 * 1024 : 64 * 1024;
+      const body = method === 'POST' ? await readJsonBody(req, maxBodyBytes) : {};
       if (!body || Array.isArray(body) || typeof body !== 'object') throw new Error('INVALID_JSON');
       const token = /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization ?? '')?.[1];
       const [status, data] = await postgresCredits(authPool, { route, method, body, token, params: url.searchParams });
-      return sendJson(res, status, data);
+      return sendApiResponse(res, status, data, { traceId });
     } catch (err) {
       const code = String(err?.message || 'INVALID_REQUEST');
-      return sendJson(res, code === 'PAYLOAD_TOO_LARGE' ? 413 : 400, {
-        error: /^[A-Z_]+$/.test(code) ? code : 'INVALID_REQUEST',
-      });
+      return sendProblem(res, { status: code === 'PAYLOAD_TOO_LARGE' ? 413 : 400, code, traceId });
     }
   };
 }
+//code rechecked for testing. 

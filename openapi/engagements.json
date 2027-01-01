@@ -5,37 +5,2891 @@
     "version": "1.0.0",
     "description": "Offers, exact-hash legal acceptance, 8-step Studio Vault onboarding, deadline review, folders/revisions, watermarked live-revocation previews, crew roster, DAG task board, role-scoped dashboard, and audit trail."
   },
-  "servers": [{ "url": "/api/v1/engagements" }],
+  "servers": [
+    {
+      "url": "/api/v1/engagements"
+    }
+  ],
   "paths": {
-    "/capability-matrix": { "get": { "summary": "8-step metadata and DLP operation-by-device capability matrix (MF-148)" } },
-    "/vacancies/headcount": { "post": { "summary": "Set opportunity vacancy headcount (MF-092)" } },
-    "/vacancies/detail": { "get": { "summary": "Read opportunity vacancy headcount and remaining slots (MF-092)" } },
-    "/offers": { "get": { "summary": "List offers for authenticated owner or candidate" } },
-    "/offers/detail": { "get": { "summary": "Get offer detail, advertised vs negotiated comparison, and revisions" } },
-    "/offers/draft": { "post": { "summary": "Draft or revise offer outside Studio Vault (MF-092)" } },
-    "/offers/issue": { "post": { "summary": "Issue offer after verified ID, ready Vault, and deadline checks (MF-092)" } },
-    "/offers/accept": { "post": { "summary": "Accept exact offer termsHash with If-Match and Idempotency-Key (MF-093 / MF-015)" } },
-    "/engagements": { "get": { "summary": "List onboarding engagements for authenticated owner or candidate" } },
-    "/engagements/detail": { "get": { "summary": "Get engagement detail, receipts, events, deadline decisions, and role grant" } },
-    "/engagements/steps": { "post": { "summary": "Advance onboarding steps 1-8 with deadline race check (MF-094)" } },
-    "/engagements/deadline": { "post": { "summary": "Owner deadline decision: EXTEND_DEADLINE, CLOSE_ONBOARDING, or ESCALATE" } },
-    "/members/authorize": { "post": { "summary": "Owner authorizes department role grant (MF-100)" } },
-    "/members/revoke": { "post": { "summary": "Owner revokes role grant and all active preview tokens (MF-129)" } },
-    "/members": { "get": { "summary": "Owner reads project members and their current scoped roles (MF-100)" } },
-    "/docs": { "get": { "summary": "List accessible project folders and documents (MF-125)" } },
-    "/docs/folder": { "post": { "summary": "Create Vault folder with visibility and lockdown policy (MF-125)" } },
-    "/docs/create": { "post": { "summary": "Create Vault document with immutable version 1 (MF-125)" } },
-    "/docs/version": { "post": { "summary": "Owner appends an immutable document revision and advances the current version (MF-125)" } },
-    "/docs/versions": { "get": { "summary": "Read document revision metadata after checking current access (MF-125)" } },
-    "/docs/move": { "post": { "summary": "Move document between folders so live policy applies immediately (MF-125)" } },
-    "/docs/preview-token": { "post": { "summary": "Issue short-lived preview token for authorized viewer (MF-129)" } },
-    "/docs/preview-page": { "post": { "summary": "Serve viewer-specific watermarked PNG page rechecking live membership (MF-128 / MF-129)" } },
-    "/tasks": { "post": { "summary": "Create project task or Step 8 first responsibility (MF-136)" } },
-    "/tasks/list": { "get": { "summary": "List tasks and dependency edges visible to the owner or active assignee (MF-136)" } },
-    "/tasks/status": { "post": { "summary": "Owner or currently active assignee updates task status (MF-136)" } },
-    "/tasks/dependency": { "post": { "summary": "Add same-project DAG-checked task dependency (MF-136)" } },
-    "/roster": { "get": { "summary": "Minimal crew roster scoped to owner or active member department (MF-137)" } },
-    "/dashboard": { "get": { "summary": "Role-scoped dashboard (MF-155)" } },
-    "/audit": { "get": { "summary": "Project-scoped hash-chained audit events (MF-133)" } }
+    "/openapi.json": {
+      "get": {
+        "summary": "Engagements OpenAPI 3.1 specification",
+        "operationId": "engagementsGetOpenApiSpec",
+        "responses": {
+          "200": {
+            "description": "Engagements OpenAPI 3.1 specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capability-matrix": {
+      "get": {
+        "summary": "8-step metadata and DLP operation-by-device capability matrix (MF-148)",
+        "operationId": "getEngagementsCapabilityMatrix",
+        "responses": {
+          "200": {
+            "description": "8-step metadata and DLP operation-by-device capability matrix (MF-148)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vacancies/headcount": {
+      "post": {
+        "summary": "Set opportunity vacancy headcount (MF-092)",
+        "operationId": "postEngagementsVacanciesHeadcount",
+        "responses": {
+          "200": {
+            "description": "Set opportunity vacancy headcount (MF-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vacancies/detail": {
+      "get": {
+        "summary": "Read opportunity vacancy headcount and remaining slots (MF-092)",
+        "operationId": "getEngagementsVacanciesDetail",
+        "responses": {
+          "200": {
+            "description": "Read opportunity vacancy headcount and remaining slots (MF-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers": {
+      "get": {
+        "summary": "List offers for authenticated owner or candidate",
+        "operationId": "getEngagementsOffers",
+        "responses": {
+          "200": {
+            "description": "List offers for authenticated owner or candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers/detail": {
+      "get": {
+        "summary": "Get offer detail, advertised vs negotiated comparison, and revisions",
+        "operationId": "getEngagementsOffersDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "Offer UUID",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Offer detail with advertised vs negotiated comparison",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Offer not found or inaccessible",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers/draft": {
+      "post": {
+        "summary": "Draft or revise offer outside Studio Vault (MF-092)",
+        "operationId": "postEngagementsOffersDraft",
+        "responses": {
+          "200": {
+            "description": "Offer draft revised",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Offer draft created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition failed (stale expectedVersion / If-Match)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "applicationId"
+                ],
+                "properties": {
+                  "applicationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "offerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedVersion": {
+                    "type": "integer"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "dutiesSummary": {
+                    "type": "string"
+                  },
+                  "termsText": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers/issue": {
+      "post": {
+        "summary": "Issue offer after verified ID, ready Vault, and deadline checks (MF-092)",
+        "operationId": "postEngagementsOffersIssue",
+        "responses": {
+          "200": {
+            "description": "Issue offer after verified ID, ready Vault, and deadline checks (MF-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/offers/accept": {
+      "post": {
+        "summary": "Accept exact offer termsHash with If-Match and Idempotency-Key (MF-093 / MF-015)",
+        "operationId": "postEngagementsOffersAccept",
+        "responses": {
+          "200": {
+            "description": "Offer accepted or idempotently replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key conflict or vacancy capacity exhausted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Stale offer revision or mismatched termsHash",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/engagements": {
+      "get": {
+        "summary": "List onboarding engagements for authenticated owner or candidate",
+        "operationId": "getEngagementsEngagements",
+        "responses": {
+          "200": {
+            "description": "List onboarding engagements for authenticated owner or candidate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/engagements/detail": {
+      "get": {
+        "summary": "Get engagement detail, receipts, events, deadline decisions, and role grant",
+        "operationId": "getEngagementsDetail",
+        "responses": {
+          "200": {
+            "description": "Get engagement detail, receipts, events, deadline decisions, and role grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/engagements/steps": {
+      "post": {
+        "summary": "Advance onboarding steps 1-8 with deadline race check (MF-094)",
+        "operationId": "postEngagementsSteps",
+        "responses": {
+          "200": {
+            "description": "Advance onboarding steps 1-8 with deadline race check (MF-094)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/engagements/deadline": {
+      "post": {
+        "summary": "Owner deadline decision: EXTEND_DEADLINE, CLOSE_ONBOARDING, or ESCALATE",
+        "operationId": "postEngagementsDeadline",
+        "responses": {
+          "200": {
+            "description": "Owner deadline decision: EXTEND_DEADLINE, CLOSE_ONBOARDING, or ESCALATE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/authorize": {
+      "post": {
+        "summary": "Owner authorizes department role grant (MF-100)",
+        "operationId": "postEngagementsMembersAuthorize",
+        "responses": {
+          "200": {
+            "description": "Owner authorizes department role grant (MF-100)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/revoke": {
+      "post": {
+        "summary": "Owner revokes role grant and all active preview tokens (MF-129)",
+        "operationId": "postEngagementsMembersRevoke",
+        "responses": {
+          "200": {
+            "description": "Owner revokes role grant and all active preview tokens (MF-129)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members": {
+      "get": {
+        "summary": "Owner reads project members and their current scoped roles (MF-100)",
+        "operationId": "getEngagementsMembers",
+        "responses": {
+          "200": {
+            "description": "Owner reads project members and their current scoped roles (MF-100)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "summary": "List accessible project folders and documents (MF-125)",
+        "operationId": "getEngagementsDocs",
+        "responses": {
+          "200": {
+            "description": "List accessible project folders and documents (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/folder": {
+      "post": {
+        "summary": "Create Vault folder with visibility and lockdown policy (MF-125)",
+        "operationId": "postEngagementsDocsFolder",
+        "responses": {
+          "200": {
+            "description": "Create Vault folder with visibility and lockdown policy (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/create": {
+      "post": {
+        "summary": "Create Vault document with immutable version 1 (MF-125)",
+        "operationId": "postEngagementsDocsCreate",
+        "responses": {
+          "200": {
+            "description": "Create Vault document with immutable version 1 (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/version": {
+      "post": {
+        "summary": "Owner appends an immutable document revision and advances the current version (MF-125)",
+        "operationId": "postEngagementsDocsVersion",
+        "responses": {
+          "200": {
+            "description": "Owner appends an immutable document revision and advances the current version (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/versions": {
+      "get": {
+        "summary": "Read document revision metadata after checking current access (MF-125)",
+        "operationId": "getEngagementsDocsVersions",
+        "responses": {
+          "200": {
+            "description": "Read document revision metadata after checking current access (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/move": {
+      "post": {
+        "summary": "Move document between folders so live policy applies immediately (MF-125)",
+        "operationId": "postEngagementsDocsMove",
+        "responses": {
+          "200": {
+            "description": "Move document between folders so live policy applies immediately (MF-125)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/preview-token": {
+      "post": {
+        "summary": "Issue short-lived preview token for authorized viewer (MF-129)",
+        "operationId": "postEngagementsDocsPreviewToken",
+        "responses": {
+          "200": {
+            "description": "Issue short-lived preview token for authorized viewer (MF-129)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/preview-page": {
+      "post": {
+        "summary": "Serve viewer-specific watermarked PNG page rechecking live membership (MF-128 / MF-129)",
+        "operationId": "postEngagementsDocsPreviewPage",
+        "responses": {
+          "200": {
+            "description": "Serve viewer-specific watermarked PNG page rechecking live membership (MF-128 / MF-129)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/watermark-pdf": {
+      "post": {
+        "summary": "Stream viewer-specific watermarked PDF with HTTP Range support and live authz recheck (MF-125 / MF-128 / MF-129)",
+        "operationId": "postEngagementsDocsWatermarkPdf",
+        "responses": {
+          "200": {
+            "description": "Watermarked PDF stream",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial watermarked PDF byte range",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs/reveal-trace": {
+      "post": {
+        "summary": "Owner-only fresh-MFA audited watermark trace attribution reveal for leak response (MF-133)",
+        "operationId": "postEngagementsDocsRevealTrace",
+        "responses": {
+          "200": {
+            "description": "Owner-only fresh-MFA audited watermark trace attribution reveal for leak response (MF-133)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seb/config": {
+      "get": {
+        "summary": "Download per-project Safe Exam Browser .seb plist XML configuration (R33 / MF-148)",
+        "operationId": "getEngagementsSebConfig",
+        "responses": {
+          "200": {
+            "description": "Safe Exam Browser plist XML configuration",
+            "content": {
+              "application/x-apple-plist+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seb/handoff": {
+      "post": {
+        "summary": "Issue single-use Safe Exam Browser handoff token bound to session and project (R33 / MF-147)",
+        "operationId": "postEngagementsSebHandoff",
+        "responses": {
+          "200": {
+            "description": "Issue single-use Safe Exam Browser handoff token bound to session and project (R33 / MF-147)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seb/handoff/consume": {
+      "post": {
+        "summary": "Atomically consume single-use Safe Exam Browser handoff token with replay protection (R33 / MF-147)",
+        "operationId": "postEngagementsSebHandoffConsume",
+        "responses": {
+          "200": {
+            "description": "Atomically consume single-use Safe Exam Browser handoff token with replay protection (R33 / MF-147)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/policy": {
+      "get": {
+        "summary": "Read Studio Vault DLP policy, consent status, and two-mode lockdown gate state",
+        "operationId": "getEngagementsVaultPolicy",
+        "responses": {
+          "200": {
+            "description": "Read Studio Vault DLP policy, consent status, and two-mode lockdown gate state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Owner updates Studio Vault DLP policy (downloads/print/clipboard remain disabled)",
+        "operationId": "postEngagementsVaultPolicy",
+        "responses": {
+          "200": {
+            "description": "Owner updates Studio Vault DLP policy (downloads/print/clipboard remain disabled)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/policy/consent": {
+      "post": {
+        "summary": "Record pre-entry Do's & Don'ts, watermark notice, and no-capture pledge consent",
+        "operationId": "postEngagementsVaultPolicyConsent",
+        "responses": {
+          "200": {
+            "description": "Record pre-entry Do's & Don'ts, watermark notice, and no-capture pledge consent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/sessions": {
+      "get": {
+        "summary": "List active and revoked Studio Vault lockdown sessions for project",
+        "operationId": "getEngagementsVaultSessions",
+        "responses": {
+          "200": {
+            "description": "List active and revoked Studio Vault lockdown sessions for project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/sessions/start": {
+      "post": {
+        "summary": "Start tracked Studio Vault lockdown/preview session",
+        "operationId": "postEngagementsVaultSessionsStart",
+        "responses": {
+          "200": {
+            "description": "Start tracked Studio Vault lockdown/preview session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/sessions/heartbeat": {
+      "post": {
+        "summary": "Heartbeat active Studio Vault lockdown session",
+        "operationId": "postEngagementsVaultSessionsHeartbeat",
+        "responses": {
+          "200": {
+            "description": "Heartbeat active Studio Vault lockdown session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/sessions/revoke": {
+      "post": {
+        "summary": "Revoke active Studio Vault lockdown session immediately",
+        "operationId": "postEngagementsVaultSessionsRevoke",
+        "responses": {
+          "200": {
+            "description": "Revoke active Studio Vault lockdown session immediately",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/assets": {
+      "get": {
+        "summary": "List accessible encrypted Studio Vault assets (quarantined hidden from non-owners)",
+        "operationId": "getEngagementsVaultAssets",
+        "responses": {
+          "200": {
+            "description": "List accessible encrypted Studio Vault assets (quarantined hidden from non-owners)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/assets/upload": {
+      "post": {
+        "summary": "Upload PNG/JPEG/WebP/PDF/MP4 asset with SHA-256, EXIF strip, malware check, NSFW gate, and AES-256-GCM encryption",
+        "operationId": "postEngagementsVaultAssetsUpload",
+        "responses": {
+          "200": {
+            "description": "Upload PNG/JPEG/WebP/PDF/MP4 asset with SHA-256, EXIF strip, malware check, NSFW gate, and AES-256-GCM encryption",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/assets/preview": {
+      "post": {
+        "summary": "Serve live-rechecked watermarked derivative (centered MAN-FUND logo + alias + @handle) for PNG/PDF/MP4",
+        "operationId": "postEngagementsVaultAssetsPreview",
+        "responses": {
+          "200": {
+            "description": "Serve live-rechecked watermarked derivative (centered MAN-FUND logo + alias + @handle) for PNG/PDF/MP4",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/nsfw-incidents": {
+      "get": {
+        "summary": "Owner-only list of quarantined NSFW/explicit content incidents",
+        "operationId": "getEngagementsVaultNsfwIncidents",
+        "responses": {
+          "200": {
+            "description": "Owner-only list of quarantined NSFW/explicit content incidents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/nsfw-incidents/decide": {
+      "post": {
+        "summary": "Owner human review decision for quarantined NSFW incident (ADR-018, never permanent auto-ban)",
+        "operationId": "postEngagementsVaultNsfwIncidentsDecide",
+        "responses": {
+          "200": {
+            "description": "Owner human review decision for quarantined NSFW incident (ADR-018, never permanent auto-ban)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/board": {
+      "get": {
+        "summary": "Read structured entity graph or freeform storyboard board nodes and edges",
+        "operationId": "getEngagementsVaultBoard",
+        "responses": {
+          "200": {
+            "description": "Read structured entity graph or freeform storyboard board nodes and edges",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/board/nodes": {
+      "post": {
+        "summary": "Create or update visual board node coordinates and details",
+        "operationId": "postEngagementsVaultBoardNodes",
+        "responses": {
+          "200": {
+            "description": "Create or update visual board node coordinates and details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/board/nodes/delete": {
+      "post": {
+        "summary": "Owner deletes visual board node",
+        "operationId": "postEngagementsVaultBoardNodesDelete",
+        "responses": {
+          "200": {
+            "description": "Owner deletes visual board node",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/board/edges": {
+      "post": {
+        "summary": "Create or update connection edge between same-project board nodes",
+        "operationId": "postEngagementsVaultBoardEdges",
+        "responses": {
+          "200": {
+            "description": "Create or update connection edge between same-project board nodes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/workflow/templates": {
+      "get": {
+        "summary": "List project-type workflow templates (Feature Film, Short Film, Music/Score, Reels)",
+        "operationId": "getEngagementsVaultWorkflowTemplates",
+        "responses": {
+          "200": {
+            "description": "List project-type workflow templates (Feature Film, Short Film, Music/Score, Reels)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/workflow": {
+      "get": {
+        "summary": "Read initialized project workflow flowchart and checklist steps",
+        "operationId": "getEngagementsVaultWorkflow",
+        "responses": {
+          "200": {
+            "description": "Read initialized project workflow flowchart and checklist steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/workflow/init": {
+      "post": {
+        "summary": "Owner initializes project workflow from template",
+        "operationId": "postEngagementsVaultWorkflowInit",
+        "responses": {
+          "200": {
+            "description": "Owner initializes project workflow from template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/workflow/step": {
+      "post": {
+        "summary": "Advance, complete, or reject/loop-back workflow checklist step",
+        "operationId": "postEngagementsVaultWorkflowStep",
+        "responses": {
+          "200": {
+            "description": "Advance, complete, or reject/loop-back workflow checklist step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/search": {
+      "get": {
+        "summary": "Universal project-scoped Studio Vault search respecting folder visibility and quarantine",
+        "operationId": "getEngagementsVaultSearch",
+        "responses": {
+          "200": {
+            "description": "Universal project-scoped Studio Vault search respecting folder visibility and quarantine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/analytics": {
+      "get": {
+        "summary": "Owner dashboard analytics (task/workflow progress, budget burn vs plan, approvals, grants, freezes)",
+        "operationId": "getEngagementsVaultAnalytics",
+        "responses": {
+          "200": {
+            "description": "Owner dashboard analytics (task/workflow progress, budget burn vs plan, approvals, grants, freezes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/hiring-advisory": {
+      "get": {
+        "summary": "MF-098 human-reviewed advisory hiring/assessment summary (never auto-rejects)",
+        "operationId": "getEngagementsVaultHiringAdvisory",
+        "responses": {
+          "200": {
+            "description": "MF-098 human-reviewed advisory hiring/assessment summary (never auto-rejects)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vault/daily-digest": {
+      "post": {
+        "summary": "Enqueue deduplicated daily progress email digest excluding revoked members and private notes",
+        "operationId": "postEngagementsVaultDailyDigest",
+        "responses": {
+          "200": {
+            "description": "Enqueue deduplicated daily progress email digest excluding revoked members and private notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks": {
+      "post": {
+        "summary": "Create project task or Step 8 first responsibility (MF-136)",
+        "operationId": "postEngagementsTasks",
+        "responses": {
+          "200": {
+            "description": "Create project task or Step 8 first responsibility (MF-136)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/list": {
+      "get": {
+        "summary": "List tasks and dependency edges visible to the owner or active assignee (MF-136)",
+        "operationId": "getEngagementsTasksList",
+        "responses": {
+          "200": {
+            "description": "List tasks and dependency edges visible to the owner or active assignee (MF-136)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/status": {
+      "post": {
+        "summary": "Owner or currently active assignee updates task status (MF-136)",
+        "operationId": "postEngagementsTasksStatus",
+        "responses": {
+          "200": {
+            "description": "Owner or currently active assignee updates task status (MF-136)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/dependency": {
+      "post": {
+        "summary": "Add same-project DAG-checked task dependency (MF-136)",
+        "operationId": "postEngagementsTasksDependency",
+        "responses": {
+          "200": {
+            "description": "Add same-project DAG-checked task dependency (MF-136)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/roster": {
+      "get": {
+        "summary": "Minimal crew roster scoped to owner or active member department (MF-137)",
+        "operationId": "getEngagementsRoster",
+        "responses": {
+          "200": {
+            "description": "Minimal crew roster scoped to owner or active member department (MF-137)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "summary": "Role-scoped dashboard (MF-155)",
+        "operationId": "getEngagementsDashboard",
+        "responses": {
+          "200": {
+            "description": "Role-scoped dashboard (MF-155)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "summary": "Project-scoped hash-chained audit events (MF-133)",
+        "operationId": "getEngagementsAudit",
+        "responses": {
+          "200": {
+            "description": "Project-scoped hash-chained audit events (MF-133)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authorization denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OfferDetailResponse": {
+        "type": "object",
+        "required": [
+          "offer"
+        ],
+        "properties": {
+          "offer": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "version"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "vaultStatus": {
+                "type": "string",
+                "nullable": true
+              },
+              "comparison": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "activeVersion": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    }
   }
 }

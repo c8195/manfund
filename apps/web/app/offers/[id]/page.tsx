@@ -3,9 +3,13 @@
 import { ArrowLeft, ArrowRight, CheckCircle2, FileSignature, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Alert, Badge, Disclosure, Field } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { TextDiffViewer } from '../../../components/text-diff-viewer';
+import { Alert, Badge, Disclosure, Field, Skeleton } from '../../../components/ui';
+import { apiFetch, apiGet, apiPost, formatApiError } from '../../../lib/api';
+import { zonedLocalToUtcIso } from '../../../lib/deadline-time';
+import { useI18n } from '../../../lib/i18n';
+import { diffOfferDraft, formatOfferCompensation } from '../../../lib/offer-diff';
 
 interface OfferVersionRow {
   id: string;
@@ -65,6 +69,7 @@ export default function OfferDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const offerId = params.id;
+  const { t } = useI18n();
 
   const [offer, setOffer] = useState<OfferDetail | null>(null);
   const [active, setActive] = useState<OfferVersionRow | null>(null);
@@ -84,54 +89,114 @@ export default function OfferDetailPage() {
   const [consentChecked, setConsentChecked] = useState(false);
   const [vacancy, setVacancy] = useState<{ totalHeadcount: number; filledCount: number; remaining: number } | null>(null);
   const [newHeadcount, setNewHeadcount] = useState(1);
+  const [staleConflict, setStaleConflict] = useState<{
+    draftBaseVersion: number;
+    latestOffer: OfferDetail;
+    latestActive: OfferVersionRow;
+    latestVersions: OfferVersionRow[];
+  } | null>(null);
+
+  const applyServerSnapshot = useCallback((nextOffer: OfferDetail, nextActive: OfferVersionRow | null, nextVersions: OfferVersionRow[]) => {
+    setOffer(nextOffer);
+    setActive(nextActive);
+    setVersions(nextVersions);
+    if (nextActive) {
+      setRevisePayStatus(nextActive.negotiated_pay_status);
+      setReviseAmount(nextActive.negotiated_amount ?? '');
+      setReviseCurrency(nextActive.negotiated_currency ?? 'INR');
+      setReviseBasis(nextActive.negotiated_pay_basis ?? 'DAY');
+      setReviseDuties(nextActive.duties_summary);
+      setReviseTerms(nextActive.terms_text);
+      if (nextActive.local_deadline) setLocalDeadline(nextActive.local_deadline);
+      if (nextActive.deadline_timezone) setDeadlineTimezone(nextActive.deadline_timezone);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{ offer: OfferDetail; activeVersion: OfferVersionRow | null; versions: OfferVersionRow[] }>(
-      `engagements/offers/detail?id=${encodeURIComponent(offerId)}`,
+    const res = await apiGet<'engagements/offers/detail', { offer: OfferDetail; activeVersion: OfferVersionRow | null; versions: OfferVersionRow[] }>(
+      'engagements/offers/detail',
+      { id: offerId },
     );
     setLoading(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
-    setOffer(res.data.offer);
-    setActive(res.data.activeVersion);
-    setVersions(res.data.versions ?? []);
+    setStaleConflict(null);
+    applyServerSnapshot(res.data.offer, res.data.activeVersion, res.data.versions ?? []);
     if (res.data.offer?.opportunityId) {
-      const capRes = await apiFetch<{ totalHeadcount: number; filledCount: number; remaining: number }>(
-        `engagements/vacancies/detail?opportunityId=${encodeURIComponent(res.data.offer.opportunityId)}`,
+      const capRes = await apiGet<'engagements/vacancies/detail', { totalHeadcount: number; filledCount: number; remaining: number }>(
+        'engagements/vacancies/detail',
+        { opportunityId: res.data.offer.opportunityId },
       );
       if (capRes.ok) {
         setVacancy(capRes.data);
         setNewHeadcount(capRes.data.totalHeadcount);
       }
     }
-    if (res.data.activeVersion) {
-      const av = res.data.activeVersion;
-      setRevisePayStatus(av.negotiated_pay_status);
-      setReviseAmount(av.negotiated_amount ?? '');
-      setReviseCurrency(av.negotiated_currency ?? 'INR');
-      setReviseBasis(av.negotiated_pay_basis ?? 'DAY');
-      setReviseDuties(av.duties_summary);
-      setReviseTerms(av.terms_text);
-      if (av.local_deadline) setLocalDeadline(av.local_deadline);
-      if (av.deadline_timezone) setDeadlineTimezone(av.deadline_timezone);
-    }
-  }, [offerId]);
+  }, [applyServerSnapshot, offerId]);
+
+  const staleDiff = useMemo(() => {
+    if (!staleConflict) return null;
+    return diffOfferDraft(staleConflict.latestActive, {
+      payStatus: revisePayStatus,
+      currency: reviseCurrency,
+      amount: reviseAmount,
+      payBasis: reviseBasis,
+      dutiesSummary: reviseDuties,
+      termsText: reviseTerms,
+      localDeadline,
+      deadlineTimezone,
+    });
+  }, [
+    deadlineTimezone,
+    localDeadline,
+    reviseAmount,
+    reviseBasis,
+    reviseCurrency,
+    reviseDuties,
+    revisePayStatus,
+    reviseTerms,
+    staleConflict,
+  ]);
+
+  const formattedComp = useMemo(() => formatOfferCompensation(offer?.comparison), [offer?.comparison]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  function toUtcIso(localVal: string): string {
-    const dt = new Date(localVal);
-    return Number.isNaN(dt.getTime()) ? new Date(Date.now() + 7 * 86400_000).toISOString() : dt.toISOString();
+  function resolveDeadlineUtc(localVal: string, tz: string): string | null {
+    try {
+      return zonedLocalToUtcIso(localVal, tz);
+    } catch (err) {
+      const code = err instanceof Error ? err.message : 'INVALID_DEADLINE';
+      setNotice({
+        tone: 'danger',
+        text: code === 'DST_NONEXISTENT_LOCAL_TIME'
+          ? 'That local time does not exist in the selected timezone (DST spring-forward gap). Choose another time.'
+          : code === 'INVALID_TIMEZONE'
+            ? 'Enter a valid IANA timezone (for example, Asia/Kolkata or America/New_York).'
+            : 'Enter a valid local deadline date and time.',
+      });
+      return null;
+    }
   }
 
   async function handleRevise(e: FormEvent) {
     e.preventDefault();
     if (!offer || !active) return;
+    if (revisePayStatus === 'PAID') {
+      const trimmedAmount = reviseAmount.trim();
+      const numericAmount = Number(trimmedAmount);
+      if (!trimmedAmount || !Number.isFinite(numericAmount) || numericAmount < 0) {
+        setNotice({ tone: 'danger', text: 'Enter a valid non-negative compensation amount before saving.' });
+        return;
+      }
+    }
+    const deadlineUtcIso = resolveDeadlineUtc(localDeadline, deadlineTimezone);
+    if (!deadlineUtcIso) return;
     setBusy(true);
     setNotice(null);
     const res = await apiFetch('engagements/offers/draft', {
@@ -144,26 +209,77 @@ export default function OfferDetailPage() {
         engagementType: active.engagement_type,
         payStatus: revisePayStatus,
         currency: revisePayStatus === 'PAID' ? reviseCurrency : undefined,
-        amount: revisePayStatus === 'PAID' ? Number(reviseAmount) : undefined,
+        amount: revisePayStatus === 'PAID' ? Number(reviseAmount.trim()) : undefined,
         payBasis: revisePayStatus === 'PAID' ? reviseBasis : undefined,
         dutiesSummary: reviseDuties,
         termsText: reviseTerms,
         localDeadline,
         deadlineTimezone,
-        deadlineUtc: toUtcIso(localDeadline),
+        deadlineUtc: deadlineUtcIso,
       },
     });
     setBusy(false);
     if (!res.ok) {
+      if (res.status === 412 || res.error === 'STALE_VERSION') {
+        const latestRes = await apiGet<'engagements/offers/detail', { offer: OfferDetail; activeVersion: OfferVersionRow | null; versions: OfferVersionRow[] }>(
+          'engagements/offers/detail',
+          { id: offer.id },
+        );
+        if (latestRes.ok && latestRes.data.activeVersion) {
+          setStaleConflict({
+            draftBaseVersion: offer.version,
+            latestOffer: latestRes.data.offer,
+            latestActive: latestRes.data.activeVersion,
+            latestVersions: latestRes.data.versions ?? [],
+          });
+          setNotice({
+            tone: 'warning',
+            text: `This offer changed to revision v${latestRes.data.offer.version} while you were editing v${offer.version}. Your draft text is preserved below—review the differences before saving.`,
+          });
+          return;
+        }
+      }
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
+    setStaleConflict(null);
     setNotice({ tone: 'success', text: 'New offer revision saved. Previous preview acceptances are invalidated.' });
     await load();
   }
 
+  function handleRebaseDraft() {
+    if (!staleConflict) return;
+    if (staleConflict.latestOffer.status !== 'DRAFT' && staleConflict.latestOffer.status !== 'ISSUED') {
+      setNotice({
+        tone: 'warning',
+        text: `Revision v${staleConflict.latestOffer.version} is ${staleConflict.latestOffer.status} and cannot be revised. Your draft text remains preserved below.`,
+      });
+      return;
+    }
+    setOffer(staleConflict.latestOffer);
+    setActive(staleConflict.latestActive);
+    setVersions(staleConflict.latestVersions);
+    setStaleConflict(null);
+    setNotice({
+      tone: 'info',
+      text: `Base updated to revision v${staleConflict.latestOffer.version}. Your draft edits were kept—submit when ready.`,
+    });
+  }
+
+  function handleDiscardDraft() {
+    if (!staleConflict) return;
+    applyServerSnapshot(staleConflict.latestOffer, staleConflict.latestActive, staleConflict.latestVersions);
+    setStaleConflict(null);
+    setNotice({
+      tone: 'info',
+      text: `Loaded latest saved revision v${staleConflict.latestOffer.version}.`,
+    });
+  }
+
   async function handleIssue() {
     if (!offer) return;
+    const deadlineUtcIso = resolveDeadlineUtc(localDeadline, deadlineTimezone);
+    if (!deadlineUtcIso) return;
     setBusy(true);
     setNotice(null);
     const res = await apiFetch('engagements/offers/issue', {
@@ -174,7 +290,7 @@ export default function OfferDetailPage() {
         expectedVersion: offer.version,
         localDeadline,
         deadlineTimezone,
-        deadlineUtc: toUtcIso(localDeadline),
+        deadlineUtc: deadlineUtcIso,
       },
     });
     setBusy(false);
@@ -190,9 +306,9 @@ export default function OfferDetailPage() {
     if (!offer) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('engagements/vacancies/headcount', {
-      method: 'POST',
-      body: { opportunityId: offer.opportunityId, totalHeadcount: Number(newHeadcount) },
+    const res = await apiPost('engagements/vacancies/headcount', {
+      opportunityId: offer.opportunityId,
+      totalHeadcount: Number(newHeadcount),
     });
     setBusy(false);
     if (!res.ok) return setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
@@ -219,6 +335,16 @@ export default function OfferDetailPage() {
     });
     setBusy(false);
     if (!res.ok) {
+      if (res.error === 'TERMS_HASH_MISMATCH' || res.status === 412 || res.error === 'STALE_VERSION') {
+        const previousHash = active.terms_hash.slice(0, 16);
+        setConsentChecked(false);
+        await load();
+        setNotice({
+          tone: 'warning',
+          text: `Offer terms changed since preview (${previousHash}…). The latest revision has been loaded—review original and negotiated terms before accepting.`,
+        });
+        return;
+      }
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
@@ -241,8 +367,12 @@ export default function OfferDetailPage() {
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      {loading || !offer || !active ? (
-        <div className="mf-card">{loading ? 'Loading offer…' : 'Offer unavailable.'}</div>
+      {loading ? (
+        <div className="mf-card">
+          <Skeleton count={4} label={t('loading')} />
+        </div>
+      ) : !offer || !active ? (
+        <div className="mf-card">{t('emptyTitle')}</div>
       ) : (
         <div className="mf-stack">
           <section className="mf-card mf-stack">
@@ -265,23 +395,15 @@ export default function OfferDetailPage() {
               </div>
             </div>
 
-            {offer.comparison && (
-              <div className="mf-grid-2">
+            {formattedComp && (
+              <div className="mf-grid-2" data-testid="offer-compensation-comparison">
                 <div className="mf-card-subtle">
                   <div className="mf-eyebrow" style={{ margin: 0 }}>Original advertised range</div>
-                  <strong style={{ fontSize: '1.05rem' }}>
-                    {offer.comparison.advertised.status === 'UNPAID'
-                      ? 'Unpaid / credit'
-                      : `${offer.comparison.advertised.currency ?? ''} ${offer.comparison.advertised.min ?? 0} – ${offer.comparison.advertised.max ?? 0} / ${offer.comparison.advertised.basis ?? ''}`}
-                  </strong>
+                  <strong style={{ fontSize: '1.05rem' }}>{formattedComp.advertised}</strong>
                 </div>
                 <div className="mf-card-subtle">
                   <div className="mf-eyebrow" style={{ margin: 0 }}>Negotiated offer terms</div>
-                  <strong style={{ fontSize: '1.05rem' }}>
-                    {offer.comparison.negotiated.status === 'UNPAID'
-                      ? 'Unpaid / credit'
-                      : `${offer.comparison.negotiated.currency ?? ''} ${offer.comparison.negotiated.amount ?? 0} / ${offer.comparison.negotiated.basis ?? ''}`}
-                  </strong>
+                  <strong style={{ fontSize: '1.05rem' }}>{formattedComp.negotiated}</strong>
                 </div>
               </div>
             )}
@@ -299,46 +421,101 @@ export default function OfferDetailPage() {
             </div>
           </section>
 
-          {offer.isOwner && offer.status === 'DRAFT' && (
+          {offer.isOwner && (offer.status === 'DRAFT' || offer.status === 'ISSUED') && (
             <section className="mf-card mf-stack">
-              <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-                <h2 className="mf-h2" style={{ margin: 0 }}>Issue offer checklist</h2>
-                <Badge tone={offer.vaultStatus === 'READY' ? 'success' : 'warning'}>
-                  Vault: {offer.vaultStatus ?? 'MISSING'}
-                </Badge>
-              </div>
-              {vacancy && (
-                <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <span className="mf-hint">
-                    Vacancy slots: <strong>{vacancy.filledCount} / {vacancy.totalHeadcount}</strong> filled ({vacancy.remaining} remaining)
-                  </span>
-                  <div className="mf-row">
-                    <input aria-label="Total headcount" type="number" min={Math.max(1, vacancy.filledCount)} max={500} className="mf-input" style={{ width: 90 }} value={newHeadcount} onChange={(e) => setNewHeadcount(Number(e.target.value))} />
-                    <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void handleSaveHeadcount()}>Update headcount</button>
+              {offer.status === 'DRAFT' && (
+                <>
+                  <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <h2 className="mf-h2" style={{ margin: 0 }}>Issue offer checklist</h2>
+                    <Badge tone={offer.vaultStatus === 'READY' ? 'success' : 'warning'}>
+                      Vault: {offer.vaultStatus ?? 'MISSING'}
+                    </Badge>
                   </div>
-                </div>
+                  {vacancy && (
+                    <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <span className="mf-hint">
+                        Vacancy slots: <strong>{vacancy.filledCount} / {vacancy.totalHeadcount}</strong> filled ({vacancy.remaining} remaining)
+                      </span>
+                      <div className="mf-row">
+                        <input aria-label="Total headcount" type="number" min={Math.max(1, vacancy.filledCount)} max={500} className="mf-input" style={{ width: 90 }} value={newHeadcount} onChange={(e) => setNewHeadcount(Number(e.target.value))} />
+                        <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy} onClick={() => void handleSaveHeadcount()}>Update headcount</button>
+                      </div>
+                    </div>
+                  )}
+                  {offer.vaultStatus !== 'READY' && (
+                    <Alert tone="warning">
+                      <ShieldAlert size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />
+                      Create a READY Studio Vault before issuing this offer. <Link href="/vault?step=create">Open Studio Vault</Link>
+                    </Alert>
+                  )}
+                  <div className="mf-grid-2">
+                    <Field htmlFor="offer-deadline" label="Onboarding deadline (local)">
+                      <input id="offer-deadline" type="datetime-local" className="mf-input" value={localDeadline} onChange={(e) => setLocalDeadline(e.target.value)} />
+                    </Field>
+                    <Field htmlFor="offer-tz" label="IANA timezone">
+                      <input id="offer-tz" className="mf-input" value={deadlineTimezone} onChange={(e) => setDeadlineTimezone(e.target.value)} />
+                    </Field>
+                  </div>
+                  <div className="mf-row">
+                    <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || offer.vaultStatus !== 'READY'} onClick={() => void handleIssue()}>
+                      Issue offer with deadline
+                    </button>
+                  </div>
+                </>
               )}
-              {offer.vaultStatus !== 'READY' && (
-                <Alert tone="warning">
-                  <ShieldAlert size={15} style={{ verticalAlign: '-3px', marginRight: 6 }} />
-                  Create a READY Studio Vault before issuing this offer. <Link href="/vault?step=create">Open Studio Vault</Link>
-                </Alert>
+              {offer.status === 'ISSUED' && (
+                <p className="mf-hint" style={{ margin: 0 }}>
+                  Saving a new revision returns this offer to <strong>DRAFT</strong> and invalidates prior candidate acceptance previews.
+                </p>
               )}
-              <div className="mf-grid-2">
-                <Field htmlFor="offer-deadline" label="Onboarding deadline (local)">
-                  <input id="offer-deadline" type="datetime-local" className="mf-input" value={localDeadline} onChange={(e) => setLocalDeadline(e.target.value)} />
-                </Field>
-                <Field htmlFor="offer-tz" label="IANA timezone">
-                  <input id="offer-tz" className="mf-input" value={deadlineTimezone} onChange={(e) => setDeadlineTimezone(e.target.value)} />
-                </Field>
-              </div>
-              <div className="mf-row">
-                <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || offer.vaultStatus !== 'READY'} onClick={() => void handleIssue()}>
-                  Issue offer with deadline
-                </button>
-              </div>
               <Disclosure summary="Revise negotiated terms (creates new version)">
                 <form onSubmit={handleRevise} className="mf-stack">
+                  {staleConflict && staleDiff && (
+                    <div className="mf-card-subtle mf-stack" data-testid="stale-edit-conflict" role="alert">
+                      <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <strong>Stale edit detected — draft preserved</strong>
+                        <Badge tone="warning">
+                          Saved v{staleConflict.latestOffer.version} vs your draft from v{staleConflict.draftBaseVersion}
+                        </Badge>
+                      </div>
+                      {staleDiff.fieldDiffs.length > 0 && (
+                        <div className="mf-stack-sm">
+                          {staleDiff.fieldDiffs.map((d) => (
+                            <div key={d.field} className="mf-hint">
+                              <strong>{d.label}:</strong> saved <code>{d.serverValue}</code> → your draft <code>{d.draftValue}</code>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <TextDiffViewer
+                        before={staleConflict.latestActive.duties_summary}
+                        after={reviseDuties}
+                        beforeLabel={`Duties (saved v${staleConflict.latestOffer.version})`}
+                        afterLabel="Duties (your draft)"
+                        compact
+                      />
+                      <TextDiffViewer
+                        before={staleConflict.latestActive.terms_text}
+                        after={reviseTerms}
+                        beforeLabel={`Terms (saved v${staleConflict.latestOffer.version})`}
+                        afterLabel="Terms (your draft)"
+                        compact
+                      />
+                      <div className="mf-row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <button
+                          type="button"
+                          className="mf-btn mf-btn-primary mf-btn-sm"
+                          disabled={staleConflict.latestOffer.status !== 'DRAFT' && staleConflict.latestOffer.status !== 'ISSUED'}
+                          onClick={handleRebaseDraft}
+                        >
+                          Keep my draft &amp; rebase onto v{staleConflict.latestOffer.version}
+                        </button>
+                        <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={handleDiscardDraft}>
+                          Discard draft &amp; load latest
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="mf-grid-2">
                     <Field htmlFor="rev-pay" label="Pay status">
                       <select id="rev-pay" className="mf-select" value={revisePayStatus} onChange={(e) => setRevisePayStatus(e.target.value)}>
@@ -352,6 +529,22 @@ export default function OfferDetailPage() {
                       </Field>
                     )}
                   </div>
+                  {revisePayStatus === 'PAID' && (
+                    <div className="mf-grid-2">
+                      <Field htmlFor="rev-curr" label="Currency (ISO-4217)">
+                        <input id="rev-curr" maxLength={3} className="mf-input" value={reviseCurrency} onChange={(e) => setReviseCurrency(e.target.value.toUpperCase())} />
+                      </Field>
+                      <Field htmlFor="rev-basis" label="Pay basis">
+                        <select id="rev-basis" className="mf-select" value={reviseBasis} onChange={(e) => setReviseBasis(e.target.value)}>
+                          <option value="HOUR">Hour</option>
+                          <option value="DAY">Day</option>
+                          <option value="WEEK">Week</option>
+                          <option value="MONTH">Month</option>
+                          <option value="PROJECT">Project</option>
+                        </select>
+                      </Field>
+                    </div>
+                  )}
                   <Field htmlFor="rev-duties" label="Duties summary">
                     <textarea id="rev-duties" className="mf-input" rows={2} value={reviseDuties} onChange={(e) => setReviseDuties(e.target.value)} />
                   </Field>

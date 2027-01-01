@@ -37,12 +37,15 @@ export async function renderWatermarkedPreviewPage({
   pageCount,
   pageText,
   viewerId,
+  viewerHandle = '',
   documentVersionId,
 }) {
   const safeTitle = String(title || 'Protected Document').slice(0, 60).replace(/[<>&"']/g, '');
   const safeRev = String(revisionLabel || 'v1').slice(0, 24).replace(/[<>&"']/g, '');
   const safeBody = String(pageText || '').slice(0, 280).replace(/[<>&"']/g, '');
   const alias = buildViewerWatermarkAlias(viewerId, documentVersionId);
+  const cleanHandle = String(viewerHandle || '').replace(/[^@A-Za-z0-9._-]/g, '').slice(0, 32);
+  const wmLabel = cleanHandle ? `${alias} ${cleanHandle}` : alias;
 
   const lines = [];
   for (let i = 0; i < safeBody.length; i += 54) {
@@ -56,11 +59,15 @@ export async function renderWatermarkedPreviewPage({
     `<svg width="820" height="440" xmlns="http://www.w3.org/2000/svg">
       <rect width="820" height="440" fill="#fafaf7"/>
       <rect x="24" y="24" width="772" height="392" rx="14" fill="#ffffff" stroke="#e5e5ea" stroke-width="2"/>
+      <g transform="translate(362, 172)" opacity="0.16">
+        <polygon points="48,4 90,26 90,70 48,92 6,70 6,26" fill="none" stroke="#8c1d18" stroke-width="5"/>
+        <text x="48" y="55" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="28" fill="#8c1d18">MF</text>
+      </g>
       <text x="56" y="72" font-family="sans-serif" font-size="22" font-weight="700" fill="#101816">${safeTitle}</text>
       <text x="56" y="100" font-family="sans-serif" font-size="13" fill="#5b6661">MAN-FUND Studio Vault · Rev ${safeRev} · Page ${page} of ${pageCount}</text>
       <line x1="56" y1="118" x2="764" y2="118" stroke="#e5e5ea" stroke-width="1"/>
       ${textSvg}
-      <text x="56" y="388" font-family="sans-serif" font-size="12" fill="#86868b">Protected preview · Viewer trace ${alias} · Unmarked original withheld</text>
+      <text x="56" y="388" font-family="sans-serif" font-size="12" fill="#86868b">Protected preview · Viewer trace ${wmLabel} · Unmarked original withheld</text>
     </svg>`
   );
 
@@ -68,13 +75,17 @@ export async function renderWatermarkedPreviewPage({
   sharp.concurrency(1);
   const basePng = await sharp(pageSvg).png().toBuffer();
   const watermarked = await watermarkWorkSample(basePng, {
-    evaluatorAlias: alias,
+    evaluatorAlias: wmLabel,
     projectLabel: 'MAN-FUND VAULT',
   });
+  const bytes = watermarked?.bytes;
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0) {
+    throw new Error('INVALID_WATERMARK_BYTES');
+  }
   return {
     alias,
     contentType: 'image/png',
-    bytes: watermarked.buffer ?? watermarked,
-    sha256: watermarked.sha256 ?? sha256Hex(watermarked.buffer ?? watermarked),
+    bytes,
+    sha256: watermarked.sha256 ?? sha256Hex(bytes),
   };
 }

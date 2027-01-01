@@ -16,14 +16,25 @@
     "test:reviews": "node tools/review-flow-runner.mjs",
     "test:pool": "node --test db/pool.integration.mjs",
     "test:restore": "node --test db/backup-restore.integration.mjs",
-    "test:integration": "node --test --test-concurrency=1 db/migration.integration.mjs db/pool.integration.mjs db/b02-platform.integration.mjs db/b03-identity.integration.mjs db/b03-auth-controls.integration.mjs db/b03-governance.integration.mjs db/b03-api.integration.mjs db/b04-handles.integration.mjs db/b04-profile-uploads.integration.mjs db/b04-api.integration.mjs db/b05-opportunities.integration.mjs db/b06-hiring-vault.integration.mjs db/phase123-completion.integration.mjs db/b07-engagements.integration.mjs db/b08-governance.integration.mjs db/b09-pilot.integration.mjs",
+    "test:integration": "node --test --test-concurrency=1 db/migration.integration.mjs db/pool.integration.mjs db/b02-platform.integration.mjs db/b03-identity.integration.mjs db/b03-auth-controls.integration.mjs db/b03-governance.integration.mjs db/b03-api.integration.mjs db/b04-handles.integration.mjs db/b04-profile-uploads.integration.mjs db/b04-api.integration.mjs db/b05-opportunities.integration.mjs db/b06-hiring-vault.integration.mjs db/phase123-completion.integration.mjs db/b07-engagements.integration.mjs db/b08-governance.integration.mjs db/b09-pilot.integration.mjs db/phase0-draft-rls.integration.mjs db/l1-credits-orgs.integration.mjs db/l2-marketplace.integration.mjs db/l3-prodops.integration.mjs db/l4-community.integration.mjs db/l5-events-catalog.integration.mjs db/s1-identity.integration.mjs db/s2-s5-superset.integration.mjs db/superset-api.integration.mjs db/m0-repairs.integration.mjs db/m1-identity-access.integration.mjs db/m2-realtime.integration.mjs db/m3-channels.integration.mjs db/m4-social-feed.integration.mjs db/m5-publishing.integration.mjs db/m6-discovery.integration.mjs db/m7-media.integration.mjs db/m8-moderation.integration.mjs db/m9-superset.integration.mjs db/sandbox-gated.integration.mjs",
+    "test:m3-browser": "node --test db/m3-browser.integration.mjs",
+    "test:m4-browser": "node --test db/m4-browser.integration.mjs",
+    "test:m5-browser": "node --test db/m5-browser.integration.mjs",
+    "test:m6-browser": "node --test db/m6-browser.integration.mjs",
+    "test:m7-browser": "node --test db/m7-browser.integration.mjs",
+    "test:m8-browser": "node --test db/m8-browser.integration.mjs",
+    "test:m9-browser": "node --test db/m9-browser.integration.mjs",
+    "test:m10-browser": "node --test db/m10-browser.integration.mjs",
+    "check:openapi": "node tools/check-openapi-drift.mjs",
     "test:phase123": "node --test --test-concurrency=1 db/auth-lifecycle.integration.mjs db/auth-matrix.integration.mjs db/reviewer-mfa.integration.mjs db/phase123-completion.integration.mjs db/multi-account.integration.mjs db/returning-user.integration.mjs",
     "security:scan": "node tools/security-scan.mjs",
     "check:asvs": "node tools/check-asvs.mjs",
     "check:handoff": "node tools/check-handoff.mjs",
     "client:generate": "node tools/generate-health-client.mjs",
-    "client:check": "node tools/generate-health-client.mjs --check && tsc -p tsconfig.health-client.json && node --test tools/health-client.test.mjs",
-    "contract:check": "node --test tools/health-contract.test.mjs",
+    "web-client:generate": "node tools/generate-web-openapi-client.mjs",
+    "web-client:check": "node tools/generate-web-openapi-client.mjs --check && node --test apps/web/lib/api-client.test.mjs",
+    "client:check": "node tools/generate-health-client.mjs --check && tsc -p tsconfig.health-client.json && node --test tools/health-client.test.mjs && node tools/generate-web-openapi-client.mjs --check && node --test apps/web/lib/api-client.test.mjs",
+    "contract:check": "node --test tools/health-contract.test.mjs && node tools/check-openapi-contracts.mjs && node tools/check-proxy-openapi-parity.mjs",
     "check:tools": "node --test tools/check-toolchain.test.mjs",
     "lint": "eslint .",
     "typecheck": "pnpm -r --if-present run typecheck && tsc -p tsconfig.health-client.json",
@@ -37,10 +48,11 @@
     "axe-core": "^4.14.1",
     "eslint": "10.17.0",
     "pg": "8.23.1",
-    "sharp": "0.35.6",
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "nodemailer": "^10.6.7"
+    "nodemailer": "^10.6.7",
+    "sharp": "0.35.6",
+    "zod": "^4.6.7"
   }
 }

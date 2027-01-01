@@ -6,3 +6,6 @@ apps/web/.next/
 *.tsbuildinfo
 apps/web/.generated/
 .offline/
+reference/
+.kilo/
+.vscode/

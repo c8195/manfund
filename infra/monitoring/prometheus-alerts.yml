@@ -1,0 +1,70 @@
+# Prometheus alert & SLO recording rules for MAN-FUND (H4)
+# Targets aligned to PDF Master Plan:
+#   Availability: 99.5% (30d error budget = 0.5%)
+#   Reads p95:    < 500ms
+#   Writes p95:   < 800ms
+#   5xx rate:     < 1%
+
+groups:
+  - name: manfund_slo_recording
+    interval: 30s
+    rules:
+      - record: manfund:http_error_rate:5m
+        expr: |
+          (sum(rate(manfund_http_server_errors_total[5m])) or vector(0))
+          / clamp_min(sum(rate(manfund_http_requests_total[5m])), 0.001)
+      - record: manfund:http_read_p95_seconds:5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(manfund_http_request_duration_seconds_bucket{method=~"GET|HEAD"}[5m]))
+          )
+      - record: manfund:http_write_p95_seconds:5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(manfund_http_request_duration_seconds_bucket{method=~"POST|PUT|PATCH|DELETE"}[5m]))
+          )
+
+  - name: manfund_uptime_and_slo_alerts
+    rules:
+      - alert: ManfundApiDown
+        expr: manfund_up == 0 or absent(manfund_up)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MAN-FUND API target is down"
+          runbook: "docs/ops/DEPLOYMENT_BLUE_GREEN_AND_STAGING.md"
+
+      - alert: ManfundErrorBudgetFastBurn
+        expr: manfund:http_error_rate:5m > 0.01
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx error rate exceeds 1% SLO budget ({{ $value }})"
+
+      - alert: ManfundReadLatencyP95High
+        expr: manfund_http_read_p95_ms > 500
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Read p95 latency exceeded 500ms budget ({{ $value }}ms)"
+
+      - alert: ManfundWriteLatencyP95High
+        expr: manfund_http_write_p95_ms > 800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Write p95 latency exceeded 800ms budget ({{ $value }}ms)"
+
+      - alert: ManfundClosedGateUnexpectedlyEnabled
+        expr: manfund_adr012_enabled != 0 or manfund_federation_enabled != 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Closed governance gate reported non-zero value"

@@ -1,8 +1,118 @@
 import { createHash } from 'node:crypto';
-import { canTransitionListing, INVENTORY_STATES, validateHoldWindow, validateListingInput } from './marketplace.mjs';
+import { canTransitionListing, INVENTORY_STATES, RESOURCE_TYPES, validateHoldWindow, validateListingInput } from './marketplace.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest();
+
+export const ALLOWED_RESOURCE_TYPES = new Set(RESOURCE_TYPES);
+
+export function escapeLike(value) {
+  return String(value ?? '').replace(/[\\%_]/g, '\\$&');
+}
+
+function normalizeSearchParams(params) {
+  if (params instanceof URLSearchParams) return params;
+  if (params && typeof params === 'object') {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null) sp.set(k, String(v));
+    }
+    return sp;
+  }
+  return new URLSearchParams();
+}
+
+export function parseMarketplaceLimit(rawLimit) {
+  if (rawLimit === undefined || rawLimit === null || String(rawLimit).trim() === '') {
+    return 30;
+  }
+  const trimmed = String(rawLimit).trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error('INVALID_LIMIT');
+  }
+  const n = Number(trimmed);
+  if (!Number.isSafeInteger(n) || n < 1 || n > 100) {
+    throw new Error('INVALID_LIMIT');
+  }
+  return n;
+}
+
+function toIsoTimestamp(val) {
+  if (val instanceof Date) return val.toISOString();
+  const ms = Date.parse(String(val ?? ''));
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : new Date(0).toISOString();
+}
+
+export function encodeMarketplaceCursor({ createdAt, id }) {
+  if (!id || !UUID_RE.test(String(id))) {
+    throw new Error('INVALID_CURSOR');
+  }
+  const ts = toIsoTimestamp(createdAt);
+  return Buffer.from(JSON.stringify({ ts, id: String(id).trim() }), 'utf8').toString('base64url');
+}
+
+export function decodeMarketplaceCursor(rawCursor) {
+  if (typeof rawCursor !== 'string' || !rawCursor.trim()) {
+    throw new Error('INVALID_CURSOR');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.from(rawCursor.trim(), 'base64url').toString('utf8'));
+  } catch {
+    throw new Error('INVALID_CURSOR');
+  }
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    typeof parsed.ts !== 'string' ||
+    !Number.isFinite(Date.parse(parsed.ts)) ||
+    typeof parsed.id !== 'string' ||
+    !UUID_RE.test(parsed.id.trim())
+  ) {
+    throw new Error('INVALID_CURSOR');
+  }
+  return {
+    ts: new Date(Date.parse(parsed.ts)).toISOString(),
+    id: parsed.id.trim(),
+  };
+}
+
+export function buildMarketplaceSearchWhere(paramsInput) {
+  const params = normalizeSearchParams(paramsInput);
+  const region = String(params.get('region') || '').trim();
+  const type = String(params.get('type') || '').trim().toUpperCase();
+  const limit = parseMarketplaceLimit(params.get('limit'));
+  const rawCursor = params.get('cursor');
+  const cursor = rawCursor !== null && rawCursor !== '' ? decodeMarketplaceCursor(rawCursor) : null;
+
+  if (type && !ALLOWED_RESOURCE_TYPES.has(type)) {
+    throw new Error('INVALID_RESOURCE_TYPE');
+  }
+
+  const conds = [];
+  const args = [];
+  if (region) {
+    args.push(`%${escapeLike(region)}%`);
+    conds.push(`region ILIKE $${args.length} ESCAPE '\\'`);
+  }
+  if (type) {
+    args.push(type);
+    conds.push(`resource_type = $${args.length}`);
+  }
+  if (cursor) {
+    args.push(cursor.ts, cursor.id);
+    const tsIdx = args.length - 1;
+    const idIdx = args.length;
+    conds.push(`(created_at, id) < ($${tsIdx}::timestamptz, $${idIdx}::uuid)`);
+  }
+
+  return {
+    whereSql: conds.length ? `WHERE ${conds.join(' AND ')}` : '',
+    args,
+    limit,
+  };
+}
 
 function mapPgError(err) {
   const msg = String(err?.message || '');
@@ -18,6 +128,7 @@ function mapPgError(err) {
 
 export async function postgresMarketplace(pool, { route, method, body = {}, token, params = new URLSearchParams() }) {
   if (!pool) return [503, { error: 'MARKETPLACE_UNAVAILABLE' }];
+  const searchParams = normalizeSearchParams(params);
   let client;
   let discard = false;
   try {
@@ -28,16 +139,20 @@ export async function postgresMarketplace(pool, { route, method, body = {}, toke
 
     // Public privacy-safe search (MF-104 / MF-113: no mandatory price, no exact street address)
     if (route === 'search' && method === 'GET') {
-      const region = String(params.get('region') || '').trim();
-      const type = String(params.get('type') || '').trim().toUpperCase();
-      const conds = [];
-      const args = [];
-      if (region) { args.push(`%${region}%`); conds.push(`region ILIKE $${args.length}`); }
-      if (type) { args.push(type); conds.push(`resource_type = $${args.length}`); }
-      const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
-      const { rows } = await client.query(`SELECT * FROM mf_marketplace.public_listings ${where} ORDER BY created_at DESC LIMIT 100`, args);
+      const { whereSql, args, limit } = buildMarketplaceSearchWhere(searchParams);
+      const pageArgs = [...args, limit + 1];
+      const { rows } = await client.query(
+        `SELECT * FROM mf_marketplace.public_listings ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${pageArgs.length}`,
+        pageArgs,
+      );
+      const hasMore = rows.length > limit;
+      const page = rows.slice(0, limit);
+      const last = page[page.length - 1];
+      const nextCursor = hasMore && last
+        ? encodeMarketplaceCursor({ createdAt: last.created_at, id: last.id })
+        : null;
       await client.query('COMMIT');
-      return [200, { listings: rows }];
+      return [200, { listings: page, nextCursor }];
     }
 
     if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) { await client.query('ROLLBACK'); return [401, { error: 'UNAUTHORIZED' }]; }
@@ -47,9 +162,28 @@ export async function postgresMarketplace(pool, { route, method, body = {}, toke
     await client.query("SELECT set_config('manfund.account_id', $1, true)", [actorId]);
 
     if (route === 'listings' && method === 'GET') {
-      const { rows } = await client.query('SELECT * FROM mf_marketplace.resource_listing ORDER BY created_at DESC LIMIT 100');
+      const limit = parseMarketplaceLimit(searchParams.get('limit'));
+      const rawCursor = searchParams.get('cursor');
+      const cursor = rawCursor !== null && rawCursor !== '' ? decodeMarketplaceCursor(rawCursor) : null;
+      const args = [];
+      let whereSql = '';
+      if (cursor) {
+        args.push(cursor.ts, cursor.id);
+        whereSql = 'WHERE (created_at, id) < ($1::timestamptz, $2::uuid)';
+      }
+      args.push(limit + 1);
+      const { rows } = await client.query(
+        `SELECT * FROM mf_marketplace.resource_listing ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${args.length}`,
+        args,
+      );
+      const hasMore = rows.length > limit;
+      const page = rows.slice(0, limit);
+      const last = page[page.length - 1];
+      const nextCursor = hasMore && last
+        ? encodeMarketplaceCursor({ createdAt: last.created_at, id: last.id })
+        : null;
       await client.query('COMMIT');
-      return [200, { listings: rows }];
+      return [200, { listings: page, nextCursor }];
     }
 
     if (route === 'listings' && method === 'POST') {
@@ -97,9 +231,28 @@ export async function postgresMarketplace(pool, { route, method, body = {}, toke
     }
 
     if (route === 'enquiries' && method === 'GET') {
-      const { rows } = await client.query('SELECT * FROM mf_marketplace.resource_enquiry ORDER BY created_at DESC LIMIT 100');
+      const limit = parseMarketplaceLimit(searchParams.get('limit'));
+      const rawCursor = searchParams.get('cursor');
+      const cursor = rawCursor !== null && rawCursor !== '' ? decodeMarketplaceCursor(rawCursor) : null;
+      const args = [];
+      let whereSql = '';
+      if (cursor) {
+        args.push(cursor.ts, cursor.id);
+        whereSql = 'WHERE (created_at, id) < ($1::timestamptz, $2::uuid)';
+      }
+      args.push(limit + 1);
+      const { rows } = await client.query(
+        `SELECT * FROM mf_marketplace.resource_enquiry ${whereSql} ORDER BY created_at DESC, id DESC LIMIT $${args.length}`,
+        args,
+      );
+      const hasMore = rows.length > limit;
+      const page = rows.slice(0, limit);
+      const last = page[page.length - 1];
+      const nextCursor = hasMore && last
+        ? encodeMarketplaceCursor({ createdAt: last.created_at, id: last.id })
+        : null;
       await client.query('COMMIT');
-      return [200, { enquiries: rows }];
+      return [200, { enquiries: page, nextCursor }];
     }
 
     if (route === 'enquiries' && method === 'POST') {

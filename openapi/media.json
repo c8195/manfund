@@ -1,0 +1,545 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Rich Media Pipeline API (M7)",
+    "version": "1.0.0",
+    "description": "Resumable chunked uploads with SHA-256 verification, malware quarantine, BlurHash and dominant color placeholders, focal points, FlateDecode PDF/plain-text extraction, and ADR-020 bounded preview video checks (HEIC/HEIF/AVIF disabled)."
+  },
+  "paths": {
+    "/api/v1/media/openapi.json": {
+      "get": {
+        "summary": "Media OpenAPI 3.1 specification",
+        "responses": {
+          "200": { "description": "OpenAPI JSON specification" }
+        }
+      }
+    },
+    "/api/v1/media/list": {
+      "get": {
+        "summary": "List caller rich media library items (owner-only)",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "kind", "in": "query", "required": false, "schema": { "type": "string", "enum": ["image", "document", "video_preview"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned media items and nextCursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "nextCursor"],
+                  "properties": {
+                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/MediaItem" } },
+                    "nextCursor": { "type": ["string", "null"], "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid limit, cursor, or media kind" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Registration incomplete or forbidden" }
+        }
+      }
+    },
+    "/api/v1/media/detail": {
+      "get": {
+        "summary": "Get media metadata detail (owner or cleared media attached to a visible feed post or article)",
+        "parameters": [
+          { "name": "mediaId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Media metadata detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["media"],
+                  "properties": {
+                    "media": { "$ref": "#/components/schemas/MediaItem" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid mediaId" },
+          "404": { "description": "Media not found or not visible" }
+        }
+      }
+    },
+    "/api/v1/media/preview": {
+      "get": {
+        "summary": "Fetch metadata-stripped PNG preview exclusively when CLEARED (quarantine boundary)",
+        "parameters": [
+          { "name": "mediaId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata-stripped PNG derivative",
+            "content": {
+              "image/png": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "400": { "description": "Invalid mediaId" },
+          "403": { "description": "Media quarantined or rejected" },
+          "404": { "description": "Cleared preview not available" }
+        }
+      }
+    },
+    "/api/v1/media/uploads/status": {
+      "get": {
+        "summary": "Inspect resumable upload session state, uploaded chunks, and missing chunk indices (owner-only)",
+        "parameters": [
+          { "name": "sessionId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Upload session status",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UploadSessionStatus" }
+              }
+            }
+          },
+          "400": { "description": "Invalid sessionId" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "Session not found" }
+        }
+      }
+    },
+    "/api/v1/media/uploads/init": {
+      "post": {
+        "summary": "Initialize a resumable chunked upload session (rejects HEIC/HEIF/AVIF per ADR-020)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["filename", "mimeType", "totalBytes"],
+                "properties": {
+                  "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+                  "mimeType": { "type": "string", "minLength": 1, "maxLength": 128 },
+                  "totalBytes": { "type": "integer", "minimum": 1, "maximum": 10485760 },
+                  "expectedSha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+                  "chunkSize": { "type": "integer", "minimum": 1024, "maximum": 4194304, "default": 262144 },
+                  "mediaKind": { "type": "string", "enum": ["image", "document", "video_preview"], "default": "image" },
+                  "altText": { "type": "string", "maxLength": 2000, "default": "" },
+                  "focalX": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
+                  "focalY": { "type": "number", "minimum": -1, "maximum": 1, "default": 0 },
+                  "targetScope": { "type": "string", "enum": ["media_library", "feed", "article", "portfolio"], "default": "media_library" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upload session initialized",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UploadSession" }
+              }
+            }
+          },
+          "400": { "description": "Validation error or UNSUPPORTED_MEDIA_FORMAT_DISABLED" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Registration incomplete or forbidden" },
+          "413": { "description": "QUOTA_EXCEEDED" }
+        }
+      }
+    },
+    "/api/v1/media/uploads/chunk": {
+      "post": {
+        "summary": "Upload a single chunk with SHA-256 verification (supports JSON base64 up to 6 MiB or binary application/octet-stream up to 4.5 MiB)",
+        "parameters": [
+          { "name": "sessionId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "chunkIndex", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "maximum": 2047 } },
+          { "name": "chunkSha256", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId", "chunkIndex", "chunkSha256", "chunkBase64"],
+                "properties": {
+                  "sessionId": { "type": "string", "format": "uuid" },
+                  "chunkIndex": { "type": "integer", "minimum": 0, "maximum": 2047 },
+                  "chunkSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                  "chunkBase64": { "type": "string", "minLength": 1 }
+                }
+              }
+            },
+            "application/octet-stream": {
+              "schema": { "type": "string", "format": "binary" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Chunk accepted or idempotently deduplicated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PutChunkResponse" }
+              }
+            }
+          },
+          "400": { "description": "CHUNK_SHA256_MISMATCH or INVALID_CHUNK_SIZE" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "SESSION_NOT_FOUND" },
+          "409": { "description": "SESSION_EXPIRED, SESSION_NOT_OPEN, or CHUNK_CONFLICT" },
+          "413": { "description": "PAYLOAD_TOO_LARGE" }
+        }
+      }
+    },
+    "/api/v1/media/uploads/assemble": {
+      "post": {
+        "summary": "Assemble verified chunks into quarantine and queue rich media processing",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                  "sessionId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload assembled into PENDING_SCAN quarantine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "sessionId", "mediaId", "scanStatus", "processingStatus", "sha256"],
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "sessionId": { "type": "string", "format": "uuid" },
+                    "mediaId": { "type": "string", "format": "uuid" },
+                    "scanStatus": { "type": "string" },
+                    "processingStatus": { "type": "string" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "INCOMPLETE_CHUNKS or FILE_SHA256_MISMATCH" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "SESSION_NOT_FOUND" },
+          "409": { "description": "SESSION_EXPIRED or SESSION_NOT_OPEN" },
+          "413": { "description": "QUOTA_EXCEEDED" }
+        }
+      }
+    },
+    "/api/v1/media/uploads/abort": {
+      "post": {
+        "summary": "Abort an open upload session and discard buffered chunks",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                  "sessionId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload session aborted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "sessionId", "status"],
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "sessionId": { "type": "string", "format": "uuid" },
+                    "status": { "type": "string", "enum": ["ABORTED"] }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "SESSION_NOT_FOUND" },
+          "409": { "description": "SESSION_NOT_OPEN" }
+        }
+      }
+    },
+    "/api/v1/media/metadata/update": {
+      "post": {
+        "summary": "Update ALT text and focal point coordinates [-1, 1] on owned media",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mediaId"],
+                "properties": {
+                  "mediaId": { "type": "string", "format": "uuid" },
+                  "altText": { "type": ["string", "null"], "maxLength": 2000 },
+                  "focalX": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+                  "focalY": { "type": ["number", "null"], "minimum": -1, "maximum": 1 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated media metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["media"],
+                  "properties": {
+                    "media": { "$ref": "#/components/schemas/MediaItem" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "INVALID_ALT_TEXT or INVALID_FOCAL_POINT" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "MEDIA_NOT_FOUND" }
+        }
+      }
+    },
+    "/api/v1/media/delete": {
+      "post": {
+        "summary": "Delete an owned media item and reclaim upload quota",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["mediaId"],
+                "properties": {
+                  "mediaId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Media deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["deleted", "mediaId"],
+                  "properties": {
+                    "deleted": { "type": "boolean" },
+                    "mediaId": { "type": "string", "format": "uuid" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "404": { "description": "MEDIA_NOT_FOUND" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MediaItem": {
+        "type": "object",
+        "required": [
+          "mediaId",
+          "ownerId",
+          "mediaKind",
+          "mimeType",
+          "filename",
+          "byteSize",
+          "altText",
+          "focalX",
+          "focalY",
+          "scanStatus",
+          "processingStatus",
+          "extractionStatus",
+          "isPublicMassVideo"
+        ],
+        "properties": {
+          "mediaId": { "type": "string", "format": "uuid" },
+          "ownerId": { "type": "string", "format": "uuid" },
+          "mediaKind": { "type": "string", "enum": ["image", "document", "video_preview"] },
+          "mimeType": { "type": "string" },
+          "filename": { "type": "string" },
+          "byteSize": { "type": "integer" },
+          "altText": { "type": "string" },
+          "blurhash": { "type": ["string", "null"] },
+          "dominantColor": { "type": ["string", "null"] },
+          "focalX": { "type": "number" },
+          "focalY": { "type": "number" },
+          "width": { "type": ["integer", "null"] },
+          "height": { "type": ["integer", "null"] },
+          "aspectRatio": { "type": ["number", "null"] },
+          "durationMs": { "type": ["integer", "null"] },
+          "videoCodec": { "type": ["string", "null"] },
+          "audioCodec": { "type": ["string", "null"] },
+          "frameRate": { "type": ["number", "null"] },
+          "scanStatus": { "type": "string" },
+          "processingStatus": { "type": "string" },
+          "processingError": { "type": ["string", "null"] },
+          "extractionStatus": { "type": "string" },
+          "extractedText": { "type": "string" },
+          "extractedTextPreview": { "type": "string" },
+          "pageCount": { "type": ["integer", "null"] },
+          "isPublicMassVideo": { "type": "boolean" },
+          "previewUrl": { "type": ["string", "null"] },
+          "processedAt": { "type": ["string", "null"], "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UploadSession": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "ownerId",
+          "filename",
+          "mimeType",
+          "mediaKind",
+          "totalBytes",
+          "receivedBytes",
+          "chunkSize",
+          "totalChunks",
+          "status",
+          "expiresAt"
+        ],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" },
+          "ownerId": { "type": "string", "format": "uuid" },
+          "filename": { "type": "string" },
+          "mimeType": { "type": "string" },
+          "mediaKind": { "type": "string", "enum": ["image", "document", "video_preview"] },
+          "totalBytes": { "type": "integer" },
+          "receivedBytes": { "type": "integer" },
+          "chunkSize": { "type": "integer" },
+          "totalChunks": { "type": "integer" },
+          "expectedSha256": { "type": ["string", "null"] },
+          "altText": { "type": "string" },
+          "focalX": { "type": "number" },
+          "focalY": { "type": "number" },
+          "targetScope": { "type": "string" },
+          "status": { "type": "string" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UploadSessionStatus": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "status",
+          "totalBytes",
+          "receivedBytes",
+          "chunkSize",
+          "totalChunks",
+          "uploadedChunks",
+          "missingChunkIndices"
+        ],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" },
+          "ownerId": { "type": "string", "format": "uuid" },
+          "filename": { "type": "string" },
+          "mimeType": { "type": "string" },
+          "mediaKind": { "type": "string" },
+          "totalBytes": { "type": "integer" },
+          "receivedBytes": { "type": "integer" },
+          "chunkSize": { "type": "integer" },
+          "totalChunks": { "type": "integer" },
+          "expectedSha256": { "type": ["string", "null"] },
+          "altText": { "type": "string" },
+          "focalX": { "type": "number" },
+          "focalY": { "type": "number" },
+          "targetScope": { "type": "string" },
+          "status": { "type": "string" },
+          "mediaId": { "type": ["string", "null"], "format": "uuid" },
+          "lastError": { "type": ["string", "null"] },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "assembledAt": { "type": ["string", "null"], "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "uploadedChunks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["chunkIndex", "byteSize", "chunkSha256"],
+              "properties": {
+                "chunkIndex": { "type": "integer" },
+                "byteSize": { "type": "integer" },
+                "chunkSha256": { "type": "string" }
+              }
+            }
+          },
+          "missingChunkIndices": {
+            "type": "array",
+            "items": { "type": "integer" }
+          },
+          "metadata": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/MediaItem" },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "PutChunkResponse": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "chunkIndex",
+          "byteSize",
+          "chunkSha256",
+          "receivedBytes",
+          "totalBytes",
+          "totalChunks",
+          "status",
+          "deduplicated"
+        ],
+        "properties": {
+          "sessionId": { "type": "string", "format": "uuid" },
+          "chunkIndex": { "type": "integer" },
+          "byteSize": { "type": "integer" },
+          "chunkSha256": { "type": "string" },
+          "receivedBytes": { "type": "integer" },
+          "totalBytes": { "type": "integer" },
+          "totalChunks": { "type": "integer" },
+          "status": { "type": "string" },
+          "deduplicated": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

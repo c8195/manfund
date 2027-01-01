@@ -1,0 +1,1076 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Moderation, Labelers, Filters v2, Notifications v2, Web Push & Compliance API (M8)",
+    "version": "1.0.0",
+    "description": "CustomFilter v2, NotificationPolicy v2 & NotificationRequest inbox, labeler subscriptions (max 20), mod lists, thread mutes, VAPID Web Push & RFC 8058 one-click unsubscribe, deterministic local moderation classifier, content flagging queue, reversible account warnings & independent appeals, domain blocks with CSV import/export, data retention & compliance exports, SSRF-safe HMAC outbound webhooks, and Prometheus metrics."
+  },
+  "servers": [{ "url": "/api/v1/moderation" }],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "summary": "Moderation OpenAPI 3.1 specification",
+        "responses": { "200": { "description": "OpenAPI JSON specification" } }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Public Prometheus text exposition metrics (text/plain; version=0.0.4; charset=utf-8)",
+        "responses": {
+          "200": {
+            "description": "Prometheus metrics exposition",
+            "content": { "text/plain": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/filters": {
+      "get": {
+        "summary": "List caller CustomFilter v2 rules with keywords and statusIds",
+        "responses": {
+          "200": { "description": "Active and expired CustomFilter v2 list" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/filters/upsert": {
+      "post": {
+        "summary": "Create or update a CustomFilter v2 rule (warn/blur/hide, 5 contexts, keywords + wholeWord, statusIds, expiry)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "format": "uuid" },
+                  "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+                  "phrase": { "type": "string", "minLength": 1, "maxLength": 256 },
+                  "action": { "type": "string", "enum": ["warn", "blur", "hide"] },
+                  "contexts": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["home", "notifications", "public", "thread", "account", "feed", "search"] }
+                  },
+                  "expiresInSeconds": { "type": ["integer", "null"], "minimum": 60 },
+                  "expiresAt": { "type": ["string", "null"], "format": "date-time" },
+                  "keywords": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["keyword"],
+                      "properties": {
+                        "keyword": { "type": "string", "minLength": 1, "maxLength": 512 },
+                        "wholeWord": { "type": "boolean", "default": true }
+                      }
+                    }
+                  },
+                  "statusIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated CustomFilter v2" },
+          "201": { "description": "Created CustomFilter v2" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Filter not found" }
+        }
+      }
+    },
+    "/filters/delete": {
+      "post": {
+        "summary": "Delete an owned CustomFilter v2 rule",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["filterId"],
+                "properties": { "filterId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Deleted" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Filter not found" }
+        }
+      }
+    },
+    "/labelers": {
+      "get": {
+        "summary": "List available local labeler catalog and caller subscriptions (max 20)",
+        "responses": {
+          "200": { "description": "Catalog and subscriptions" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/labelers/subscribe": {
+      "post": {
+        "summary": "Subscribe to a labeler by slug or labelerId (enforces max 20 limit)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "labelerId": { "type": "string", "format": "uuid" },
+                  "labelerName": { "type": "string" },
+                  "enabled": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Subscribed" },
+          "400": { "description": "MAX_LABELERS_EXCEEDED or validation error" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Labeler not found" }
+        }
+      }
+    },
+    "/labelers/unsubscribe": {
+      "post": {
+        "summary": "Unsubscribe from a labeler by slug or labelerId",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slug": { "type": "string" },
+                  "labelerId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Unsubscribed" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Subscription not found" }
+        }
+      }
+    },
+    "/mod-lists": {
+      "get": {
+        "summary": "List caller moderation lists (mute, block, curate) with resolved member handles",
+        "responses": {
+          "200": { "description": "Mod lists" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/mod-lists/upsert": {
+      "post": {
+        "summary": "Create or update an owned moderation list accepting @handle or UUID members",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "purpose"],
+                "properties": {
+                  "id": { "type": "string", "format": "uuid" },
+                  "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+                  "purpose": { "type": "string", "enum": ["mute", "block", "curate"] },
+                  "memberHandles": { "type": "array", "items": { "type": "string" } },
+                  "memberAccountIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated mod list" },
+          "201": { "description": "Created mod list" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/mod-lists/delete": {
+      "post": {
+        "summary": "Delete an owned moderation list",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["listId"],
+                "properties": { "listId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Deleted" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Mod list not found" }
+        }
+      }
+    },
+    "/thread-mutes": {
+      "get": {
+        "summary": "List caller muted thread roots",
+        "responses": {
+          "200": { "description": "Muted threads" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/thread-mutes/toggle": {
+      "post": {
+        "summary": "Mute or unmute a conversation thread root",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rootPostId": { "type": "string", "format": "uuid" },
+                  "postId": { "type": "string", "format": "uuid" },
+                  "muted": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated thread mute state" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/notifications/policy": {
+      "get": {
+        "summary": "Read caller NotificationPolicy v2 (6 axes)",
+        "responses": {
+          "200": { "description": "Policy object" },
+          "401": { "description": "Authentication required" }
+        }
+      },
+      "post": {
+        "summary": "Update caller NotificationPolicy v2 (6 axes x accept/filter/drop)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "forNotFollowing": { "type": "string", "enum": ["accept", "filter", "drop"] },
+                  "forNotFollowers": { "type": "string", "enum": ["accept", "filter", "drop"] },
+                  "forNewAccounts": { "type": "string", "enum": ["accept", "filter", "drop"] },
+                  "forPrivateMentions": { "type": "string", "enum": ["accept", "filter", "drop"] },
+                  "forLimitedAccounts": { "type": "string", "enum": ["accept", "filter", "drop"] },
+                  "forBots": { "type": "string", "enum": ["accept", "filter", "drop"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Saved policy" },
+          "400": { "description": "Invalid policy value" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/notifications/requests": {
+      "get": {
+        "summary": "List filtered notification requests buffered by NotificationPolicy v2",
+        "responses": {
+          "200": { "description": "Notification request items" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/notifications/requests/accept": {
+      "post": {
+        "summary": "Accept a buffered notification request and flush items into notification_inbox",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["requestId"],
+                "properties": { "requestId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Accepted and flushed" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Request not found" }
+        }
+      }
+    },
+    "/notifications/requests/dismiss": {
+      "post": {
+        "summary": "Dismiss a buffered notification request",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["requestId"],
+                "properties": { "requestId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Dismissed" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Request not found" }
+        }
+      }
+    },
+    "/notifications/inbox": {
+      "get": {
+        "summary": "List caller notifications inbox across hiring, social, moderation, and system events",
+        "responses": {
+          "200": { "description": "Notifications list" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/notifications/deliver": {
+      "post": {
+        "summary": "Deliver a policy-evaluated notification (enforces safety_block, mod_list, and 6-axis policy)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "recipientId": { "type": "string" },
+                  "recipientHandle": { "type": "string" },
+                  "eventType": { "type": "string" },
+                  "sourceKind": { "type": "string", "enum": ["HIRING", "SOCIAL", "MODERATION", "SYSTEM"] },
+                  "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+                  "summary": { "type": "string", "maxLength": 400 },
+                  "resourceRef": { "type": "string" },
+                  "idempotencyKey": { "type": "string" },
+                  "isPrivateMention": { "type": "boolean" },
+                  "isBot": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Notification routed (inbox/requests/drop)" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden spoofing or unauthorized mandatory event" }
+        }
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "summary": "Mark one or all inbox notifications as read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notificationId": { "type": "string", "format": "uuid" },
+                  "all": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Marked read" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/push/subscriptions": {
+      "get": {
+        "summary": "List caller Web Push subscriptions and runtime VAPID public key",
+        "responses": {
+          "200": { "description": "Web Push subscriptions" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/push/subscribe": {
+      "post": {
+        "summary": "Register an SSRF-checked Web Push subscription and issue an RFC 8058 unsubscribe token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["endpoint"],
+                "properties": {
+                  "endpoint": { "type": "string" },
+                  "p256dh": { "type": "string" },
+                  "authSecret": { "type": "string" },
+                  "userAgent": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Subscribed" },
+          "400": { "description": "SSRF or validation error" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/push/unsubscribe": {
+      "post": {
+        "summary": "Unsubscribe Web Push via RFC 8058 List-Unsubscribe=One-Click token or authenticated subscriptionId",
+        "responses": {
+          "200": { "description": "Unsubscribed" },
+          "400": { "description": "INVALID_RFC8058_BODY or invalid input" },
+          "401": { "description": "Authentication required when token omitted" },
+          "404": { "description": "Subscription or token not found" }
+        }
+      }
+    },
+    "/push/test": {
+      "post": {
+        "summary": "Queue a test Web Push delivery for an enabled owned subscription",
+        "responses": {
+          "201": { "description": "Test push queued" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Subscription not found" }
+        }
+      }
+    },
+    "/email/unsubscribe": {
+      "post": {
+        "summary": "RFC 8058 one-click email unsubscribe (application/x-www-form-urlencoded List-Unsubscribe=One-Click or JSON)",
+        "responses": {
+          "200": { "description": "Unsubscribed" },
+          "400": { "description": "INVALID_RFC8058_BODY or missing token" },
+          "403": { "description": "MANDATORY_NOTIFICATION_LOCKED" },
+          "404": { "description": "Token not found" }
+        }
+      }
+    },
+    "/classify": {
+      "post": {
+        "summary": "Run deterministic local moderation classifier heuristics (zero external AI calls)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetType": { "type": "string", "enum": ["POST", "ARTICLE", "COMMENT", "PROFILE", "CHANNEL_POST"] },
+                  "title": { "type": "string" },
+                  "body": { "type": "string" },
+                  "tags": { "type": "array", "items": { "type": "string" } },
+                  "name": { "type": "string" },
+                  "username": { "type": "string" },
+                  "summary": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Deterministic classification result" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/flags": {
+      "get": {
+        "summary": "List caller content flags or full flagging queue for Gov+MFA operators",
+        "responses": {
+          "200": { "description": "Flags list" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required for scope=all" }
+        }
+      }
+    },
+    "/flags/create": {
+      "post": {
+        "summary": "Submit a content or profile flag with local classifier pre-label",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["targetType", "reason"],
+                "properties": {
+                  "targetType": { "type": "string", "enum": ["POST", "ARTICLE", "COMMENT", "PROFILE", "CHANNEL_POST"] },
+                  "targetId": { "type": "string" },
+                  "targetHandle": { "type": "string" },
+                  "reason": { "type": "string", "enum": ["SPAM", "HARASSMENT", "IMPERSONATION", "SENSITIVE_MEDIA", "OFF_TOPIC", "MISINFORMATION", "SAFETY_CONCERN", "OTHER"] },
+                  "comment": { "type": "string", "maxLength": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Flag created" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/flags/decide": {
+      "post": {
+        "summary": "Decide a content flag (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["flagId", "decision"],
+                "properties": {
+                  "flagId": { "type": "string", "format": "uuid" },
+                  "decision": { "type": "string", "enum": ["ASSIGNED", "REMOVED", "RETAINED", "DISMISSED"] },
+                  "note": { "type": "string", "maxLength": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Decision recorded" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" },
+          "404": { "description": "Flag not found" }
+        }
+      }
+    },
+    "/warnings": {
+      "get": {
+        "summary": "List reversible account warnings (own warnings or all for Gov+MFA)",
+        "responses": {
+          "200": { "description": "Account warnings list" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/warnings/issue": {
+      "post": {
+        "summary": "Issue a reversible ADR-018 account warning by @handle or UUID (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["severity", "reason"],
+                "properties": {
+                  "accountId": { "type": "string" },
+                  "handle": { "type": "string" },
+                  "severity": { "type": "string", "enum": ["NONE", "FREEZE", "LIMITED", "TEMPORARY_HOLD"] },
+                  "reason": { "type": "string", "minLength": 10 },
+                  "flagId": { "type": "string", "format": "uuid" },
+                  "expiresInHours": { "type": "number" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Warning issued" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/warnings/appeal": {
+      "post": {
+        "summary": "Subject appeals an active account warning",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["warningId", "reason"],
+                "properties": {
+                  "warningId": { "type": "string", "format": "uuid" },
+                  "reason": { "type": "string", "minLength": 5, "maxLength": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Appeal filed" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Not warning subject" },
+          "404": { "description": "Warning not found" }
+        }
+      }
+    },
+    "/warnings/appeal/decide": {
+      "post": {
+        "summary": "Decide an account warning appeal (independent Gov+MFA reviewer required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["warningId", "decision"],
+                "properties": {
+                  "warningId": { "type": "string", "format": "uuid" },
+                  "decision": { "type": "string", "enum": ["UPHELD", "REVERSED"] },
+                  "note": { "type": "string", "maxLength": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Appeal decided" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "APPEAL_REQUIRES_INDEPENDENT_REVIEWER or Gov+MFA required" },
+          "404": { "description": "Warning not found" }
+        }
+      }
+    },
+    "/domain-blocks": {
+      "get": {
+        "summary": "List domain blocks (obfuscated without private_comment unless Gov+MFA)",
+        "responses": {
+          "200": { "description": "Domain blocks list" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/domain-blocks/upsert": {
+      "post": {
+        "summary": "Create or update a domain block (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["domain", "severity", "reason"],
+                "properties": {
+                  "domain": { "type": "string" },
+                  "severity": { "type": "string", "enum": ["silence", "suspend", "noop"] },
+                  "reason": { "type": "string" },
+                  "rejectMedia": { "type": "boolean" },
+                  "rejectReports": { "type": "boolean" },
+                  "obfuscate": { "type": "boolean" },
+                  "publicComment": { "type": "string" },
+                  "privateComment": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Domain block saved" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/domain-blocks/delete": {
+      "post": {
+        "summary": "Delete a domain block (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["domain"],
+                "properties": { "domain": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Domain block deleted" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/domain-blocks/export.csv": {
+      "get": {
+        "summary": "Export domain blocks as formula-injection-safe RFC 4180 CSV (Gov+MFA required)",
+        "responses": {
+          "200": {
+            "description": "CSV attachment",
+            "content": { "text/csv": { "schema": { "type": "string" } } }
+          },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/domain-blocks/import.csv": {
+      "post": {
+        "summary": "Import domain blocks from RFC 4180 CSV (Gov+MFA required)",
+        "responses": {
+          "200": { "description": "Imported domain blocks" },
+          "400": { "description": "INVALID_CSV or validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/retention": {
+      "get": {
+        "summary": "List data retention policies (Gov+MFA required)",
+        "responses": {
+          "200": { "description": "Data retention policies" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/retention/upsert": {
+      "post": {
+        "summary": "Create or update a data retention policy (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["scopeType", "retentionDays"],
+                "properties": {
+                  "scopeType": { "type": "string", "enum": ["global", "channel", "moderation"] },
+                  "scopeId": { "type": ["string", "null"], "format": "uuid" },
+                  "displayName": { "type": "string" },
+                  "retentionDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
+                  "enabled": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Retention policy saved" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/compliance/jobs": {
+      "get": {
+        "summary": "List caller or governance compliance export jobs",
+        "responses": {
+          "200": { "description": "Compliance jobs" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/compliance/jobs/create": {
+      "post": {
+        "summary": "Queue a compliance export job (audit_csv/moderation_report require Gov+MFA)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["scope"],
+                "properties": {
+                  "scope": { "type": "string", "enum": ["account_archive", "audit_csv", "moderation_report"] },
+                  "format": { "type": "string", "enum": ["csv", "json"], "default": "csv" },
+                  "dateFrom": { "type": ["string", "null"], "format": "date-time" },
+                  "dateTo": { "type": ["string", "null"], "format": "date-time" },
+                  "keywords": { "type": "string", "maxLength": 200 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Compliance export job queued" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/compliance/jobs/download": {
+      "get": {
+        "summary": "Download a READY compliance export artifact with sanitized Content-Disposition",
+        "parameters": [
+          { "name": "jobId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Compliance export artifact" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Job not found" },
+          "409": { "description": "Job not ready" }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "summary": "List caller outbound webhooks and recent deliveries",
+        "responses": {
+          "200": { "description": "Webhooks and deliveries" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/webhooks/upsert": {
+      "post": {
+        "summary": "Create or update an SSRF-checked HMAC outbound webhook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["targetUrl", "eventTypes"],
+                "properties": {
+                  "id": { "type": "string", "format": "uuid" },
+                  "name": { "type": "string", "maxLength": 100 },
+                  "targetUrl": { "type": "string" },
+                  "eventTypes": { "type": "array", "items": { "type": "string" } },
+                  "secret": { "type": "string", "minLength": 16, "maxLength": 256 },
+                  "enabled": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Webhook updated" },
+          "201": { "description": "Webhook created" },
+          "400": { "description": "SSRF or validation error" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/webhooks/delete": {
+      "post": {
+        "summary": "Delete an owned outbound webhook",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["webhookId"],
+                "properties": { "webhookId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Deleted" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Webhook not found" }
+        }
+      }
+    },
+    "/webhooks/test": {
+      "post": {
+        "summary": "Queue a signed test delivery for an owned outbound webhook (SSRF-enforced)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["webhookId"],
+                "properties": {
+                  "webhookId": { "type": "string", "format": "uuid" },
+                  "eventType": { "type": "string" },
+                  "payload": { "type": "object" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Test delivery queued" },
+          "400": { "description": "SSRF or validation error" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Webhook not found" }
+        }
+      }
+    },
+    "/worker/health": {
+      "get": {
+        "summary": "Read unified worker heartbeat, queue, outbox, and DLQ health summary (Gov+MFA required)",
+        "responses": {
+          "200": {
+            "description": "Worker health summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "actorId": { "type": "string", "format": "uuid" },
+                    "collectedAt": { "type": "string", "format": "date-time" },
+                    "workers": { "type": "array", "items": { "type": "object" } },
+                    "dlqCounts": {
+                      "type": "object",
+                      "properties": {
+                        "dead": { "type": "integer" },
+                        "replayed": { "type": "integer" },
+                        "discarded": { "type": "integer" }
+                      }
+                    },
+                    "queueCounts": { "type": "object" },
+                    "outboxCounts": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/worker/dlq": {
+      "get": {
+        "summary": "List unified worker dead-letter queue entries across lanes and source tables (Gov+MFA required)",
+        "parameters": [
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["DEAD", "REPLAYED", "DISCARDED"] } },
+          { "name": "lane", "in": "query", "required": false, "schema": { "type": "string", "enum": ["critical", "default", "media", "export", "maintenance"] } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 200 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "DLQ entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "actorId": { "type": "string", "format": "uuid" },
+                    "items": { "type": "array", "items": { "type": "object" } },
+                    "count": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid filter parameter" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" }
+        }
+      }
+    },
+    "/worker/dlq/replay": {
+      "post": {
+        "summary": "Replay a DEAD worker DLQ entry back to its claimable source table or worker queue (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["dlqId"],
+                "properties": {
+                  "dlqId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DLQ entry replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "replayed": { "type": "boolean" },
+                    "dlq": { "type": "object" },
+                    "requeuedJobId": { "type": ["string", "null"], "format": "uuid" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" },
+          "404": { "description": "DLQ entry or source not found" },
+          "409": { "description": "DLQ_STATE_CONFLICT or MEDIA_QUARANTINE_EXPIRED" }
+        }
+      }
+    },
+    "/worker/dlq/discard": {
+      "post": {
+        "summary": "Discard a DEAD worker DLQ entry with operator audit reason (Gov+MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["dlqId"],
+                "properties": {
+                  "dlqId": { "type": "string", "format": "uuid" },
+                  "reason": { "type": "string", "maxLength": 500 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DLQ entry discarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "discarded": { "type": "boolean" },
+                    "dlq": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Gov+MFA required" },
+          "404": { "description": "DLQ entry not found" },
+          "409": { "description": "DLQ_STATE_CONFLICT" }
+        }
+      }
+    }
+  }
+}

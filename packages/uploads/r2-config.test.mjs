@@ -37,3 +37,59 @@ test('R2 config enforces separate quarantine and derivatives buckets, region=aut
   assert.equal(valid.endpoint, 'https://acc123.r2.cloudflarestorage.com');
   assert.equal(valid.uploadTtlSeconds, 180);
 });
+
+test('S3/floci config allows local HTTP in synthetic mode, enforces HTTPS in live mode, and validates download TTL', () => {
+  const floci = loadR2Config({
+    S3_ENDPOINT: 'http://127.0.0.1:4566/',
+    S3_ACCESS_KEY_ID: 'floci_key',
+    S3_SECRET_ACCESS_KEY: 'floci_secret',
+    S3_QUARANTINE_BUCKET: 'mf-quarantine',
+    S3_DERIVATIVES_BUCKET: 'mf-derivatives',
+  });
+  assert.equal(floci.enabled, true);
+  assert.equal(floci.mode, 's3');
+  assert.equal(floci.region, 'us-east-1');
+  assert.equal(floci.forcePathStyle, true);
+  assert.equal(floci.endpoint, 'http://127.0.0.1:4566');
+
+  // Non-local HTTP rejected even in non-live mode
+  assert.throws(() => loadR2Config({
+    S3_ENDPOINT: 'http://s3.example.invalid:4566',
+    S3_ACCESS_KEY_ID: 'k',
+    S3_SECRET_ACCESS_KEY: 's',
+    S3_QUARANTINE_BUCKET: 'q',
+    S3_DERIVATIVES_BUCKET: 'd',
+  }), /INSECURE_STORAGE_ENDPOINT/);
+
+  // Live mode strictly rejects http:// even on 127.0.0.1
+  assert.throws(() => loadR2Config({
+    MANFUND_ENV: 'live',
+    S3_ENDPOINT: 'http://127.0.0.1:4566',
+    S3_ACCESS_KEY_ID: 'k',
+    S3_SECRET_ACCESS_KEY: 's',
+    S3_QUARANTINE_BUCKET: 'q',
+    S3_DERIVATIVES_BUCKET: 'd',
+  }), /INSECURE_STORAGE_ENDPOINT/);
+
+  // Live mode accepts https:// endpoint
+  const liveHttps = loadR2Config({
+    MANFUND_ENV: 'live',
+    S3_ENDPOINT: 'https://storage.manfund.example.invalid',
+    S3_ACCESS_KEY_ID: 'k',
+    S3_SECRET_ACCESS_KEY: 's',
+    S3_QUARANTINE_BUCKET: 'mf-q',
+    S3_DERIVATIVES_BUCKET: 'mf-d',
+    S3_DOWNLOAD_TTL_SECONDS: '600',
+  });
+  assert.equal(liveHttps.enabled, true);
+  assert.equal(liveHttps.downloadTtlSeconds, 600);
+
+  assert.throws(() => loadR2Config({
+    S3_ENDPOINT: 'http://127.0.0.1:4566',
+    S3_ACCESS_KEY_ID: 'k',
+    S3_SECRET_ACCESS_KEY: 's',
+    S3_QUARANTINE_BUCKET: 'q',
+    S3_DERIVATIVES_BUCKET: 'd',
+    S3_DOWNLOAD_TTL_SECONDS: '7200',
+  }), /INVALID_DOWNLOAD_TTL/);
+});

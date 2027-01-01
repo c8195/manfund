@@ -3,8 +3,9 @@
 import { Activity, AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Disclosure, Field } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { Alert, Badge, Disclosure, Field, ResourcePicker, Skeleton } from '../../../components/ui';
+import { apiGet, apiPost, formatApiError, type ProxyApiPostEndpoint } from '../../../lib/api';
+import { useI18n, type Locale } from '../../../lib/i18n';
 
 interface KillSwitchState {
   buildSha: string;
@@ -16,12 +17,46 @@ interface KillSwitchState {
 interface CohortRow { id: string; name: string; build_sha: string; status: string; observation_start_utc: string; observation_end_utc: string }
 interface SnapshotRow { id: string; cohort_id: string; version_number: number; numerator: number; denominator: number; ratio_pct: string | null; passed_60pct: boolean | null; excluded_synthetic_count: number; excluded_reversal_count: number; computed_at: string }
 interface CostRow { id: string; service_name: string; tier: string; monthly_cost_inr: string; free_limit_note: string; expiry_date: string | null }
+interface EngagementOpt { id: string; role_title: string; project_title: string; state: string }
+
+const PILOT_COPY: Record<
+  Locale,
+  {
+    cohortSelect: string;
+    projectEnroll: string;
+    engagementSelect: string;
+  }
+> = {
+  en: {
+    cohortSelect: 'Cohort',
+    projectEnroll: 'Project to enroll',
+    engagementSelect: 'Engagement for reversal',
+  },
+  hi: {
+    cohortSelect: 'समूह (कोहोर्ट)',
+    projectEnroll: 'नामांकन हेतु प्रोजेक्ट',
+    engagementSelect: 'उलटफेर हेतु अनुबंध',
+  },
+  te: {
+    cohortSelect: 'కోహార్ట్',
+    projectEnroll: 'నమోదు చేయవలసిన ప్రాజెక్ట్',
+    engagementSelect: 'రివర్సల్ కోసం ఒప్పందం',
+  },
+  ta: {
+    cohortSelect: 'குழு (கோஹார்ட்)',
+    projectEnroll: 'சேர்க்க வேண்டிய திட்டம்',
+    engagementSelect: 'மாற்றத்திற்கான ஒப்பந்தம்',
+  },
+};
 
 export default function PilotConsolePage() {
+  const { locale, t } = useI18n();
+  const copy = PILOT_COPY[locale] ?? PILOT_COPY.en;
   const [ks, setKs] = useState<KillSwitchState | null>(null);
   const [cohorts, setCohorts] = useState<CohortRow[]>([]);
   const [snapshots, setSnapshots] = useState<SnapshotRow[]>([]);
   const [costs, setCosts] = useState<CostRow[]>([]);
+  const [engagements, setEngagements] = useState<EngagementOpt[]>([]);
   const [totalMonthlyInr, setTotalMonthlyInr] = useState(0);
   const [recoveries, setRecoveries] = useState<Array<{ id: string; measured_rto_ms: number; tombstones_verified: boolean; checked_at: string }>>([]);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
@@ -41,14 +76,17 @@ export default function PilotConsolePage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{
-      killSwitch: KillSwitchState;
-      cohorts: CohortRow[];
-      snapshots: SnapshotRow[];
-      costs: CostRow[];
-      totalMonthlyInr: number;
-      recoveries: Array<{ id: string; measured_rto_ms: number; tombstones_verified: boolean; checked_at: string }>;
-    }>(`pilot/overview?buildSha=${encodeURIComponent(buildSha)}`);
+    const [res, engRes] = await Promise.all([
+      apiGet<'pilot/overview', {
+        killSwitch: KillSwitchState;
+        cohorts: CohortRow[];
+        snapshots: SnapshotRow[];
+        costs: CostRow[];
+        totalMonthlyInr: number;
+        recoveries: Array<{ id: string; measured_rto_ms: number; tombstones_verified: boolean; checked_at: string }>;
+      }>('pilot/overview', { buildSha }),
+      apiGet<'engagements/engagements', { engagements: EngagementOpt[] }>('engagements/engagements'),
+    ]);
     setLoading(false);
     setHasAccess(res.ok);
     if (!res.ok) return setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
@@ -59,17 +97,22 @@ export default function PilotConsolePage() {
     setTotalMonthlyInr(res.data.totalMonthlyInr ?? 0);
     setRecoveries(res.data.recoveries ?? []);
     if (!enrollCohortId && res.data.cohorts?.[0]?.id) setEnrollCohortId(res.data.cohorts[0].id);
-  }, [enrollCohortId, buildSha]);
+    if (engRes.ok) {
+      const list = engRes.data.engagements ?? [];
+      setEngagements(list);
+      if (!revEngId && list[0]?.id) setRevEngId(list[0].id);
+    }
+  }, [enrollCohortId, revEngId, buildSha]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function runAction(path: string, body: unknown, okText: string) {
+  async function runAction(path: ProxyApiPostEndpoint, body: unknown, okText: string) {
     if (!hasAccess) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch(path, { method: 'POST', body });
+    const res = await apiPost(path, body as Record<string, unknown>);
     setBusy(false);
     if (!res.ok) return setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
     setNotice({ tone: 'success', text: okText });
@@ -95,7 +138,9 @@ export default function PilotConsolePage() {
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       {loading ? (
-        <div className="mf-card">Loading pilot telemetry…</div>
+        <div className="mf-card">
+          <Skeleton count={4} label={t('loading')} />
+        </div>
       ) : !hasAccess ? (
         <section className="mf-card mf-stack-sm">
           <h2 className="mf-h2">Pilot permission required</h2>
@@ -148,15 +193,41 @@ export default function PilotConsolePage() {
                   <input aria-label="Cohort build SHA" className="mf-input" style={{ maxWidth: 140 }} value={buildSha} onChange={(e) => setBuildSha(e.target.value)} />
                   <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy} onClick={() => void runAction('pilot/cohorts', { name: cohortName, buildSha, observationStartUtc: new Date().toISOString(), observationEndUtc: new Date(Date.now() + 60 * 86400_000).toISOString() }, 'Pilot cohort created.')}>Create cohort</button>
                 </div>
-                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
-                  <input aria-label="Cohort UUID" className="mf-input" style={{ maxWidth: 240 }} placeholder="Cohort UUID" value={enrollCohortId} onChange={(e) => setEnrollCohortId(e.target.value)} />
-                  <input aria-label="Project UUID" className="mf-input" style={{ maxWidth: 240 }} placeholder="Project UUID" value={enrollProjectId} onChange={(e) => setEnrollProjectId(e.target.value)} />
-                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !ks?.enrollmentPermitted || !enrollCohortId || !enrollProjectId || cohorts.find(c => c.id === enrollCohortId)?.build_sha !== ks.buildSha} onClick={() => void runAction('pilot/cohorts/enroll', { cohortId: enrollCohortId, projectId: enrollProjectId, isSynthetic: false }, 'Production enrolled.')}>Enroll live</button>
+                <div className="mf-grid-2">
+                  <Field htmlFor="pilot-cohort-select" label={copy.cohortSelect}>
+                    <select id="pilot-cohort-select" className="mf-select" value={enrollCohortId} onChange={(e) => setEnrollCohortId(e.target.value)}>
+                      {cohorts.length === 0 && <option value="">Create a cohort first</option>}
+                      {cohorts.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.build_sha})</option>)}
+                    </select>
+                  </Field>
+                  <ResourcePicker
+                    id="pilot-project-enroll"
+                    label={copy.projectEnroll}
+                    resourceType="project"
+                    value={enrollProjectId || null}
+                    onSelect={(res) => setEnrollProjectId(res?.id ?? '')}
+                  />
                 </div>
-                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
-                  <input aria-label="Engagement UUID for reversal" className="mf-input" style={{ maxWidth: 240 }} placeholder="Engagement UUID" value={revEngId} onChange={(e) => setRevEngId(e.target.value)} />
-                  <input aria-label="Reversal reason" className="mf-input" style={{ maxWidth: 220 }} placeholder="Adjudication reason" value={revReason} onChange={(e) => setRevReason(e.target.value)} />
-                  <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !enrollCohortId || !revEngId || revReason.trim().length < 5} onClick={() => void runAction('pilot/cohorts/reversal', { cohortId: enrollCohortId, engagementId: revEngId, reason: revReason }, 'Reversal recorded (production retained).')}>Record reversal</button>
+                <div>
+                  <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !ks?.enrollmentPermitted || !enrollCohortId || !enrollProjectId || cohorts.find((c) => c.id === enrollCohortId)?.build_sha !== ks.buildSha} onClick={() => void runAction('pilot/cohorts/enroll', { cohortId: enrollCohortId, projectId: enrollProjectId, isSynthetic: false }, 'Production enrolled.')}>
+                    Enroll live
+                  </button>
+                </div>
+                <div className="mf-grid-2">
+                  <Field htmlFor="pilot-rev-eng" label={copy.engagementSelect}>
+                    <select id="pilot-rev-eng" className="mf-select" value={revEngId} onChange={(e) => setRevEngId(e.target.value)}>
+                      {engagements.length === 0 && <option value="">No active engagements available</option>}
+                      {engagements.map((eng) => <option key={eng.id} value={eng.id}>{eng.project_title} · {eng.role_title} ({eng.state})</option>)}
+                    </select>
+                  </Field>
+                  <Field htmlFor="pilot-rev-reason" label="Reversal reason">
+                    <input id="pilot-rev-reason" aria-label="Reversal reason" className="mf-input" placeholder="Adjudication reason" value={revReason} onChange={(e) => setRevReason(e.target.value)} />
+                  </Field>
+                </div>
+                <div>
+                  <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !enrollCohortId || !revEngId || revReason.trim().length < 5} onClick={() => void runAction('pilot/cohorts/reversal', { cohortId: enrollCohortId, engagementId: revEngId, reason: revReason }, 'Reversal recorded (production retained).')}>
+                    Record reversal
+                  </button>
                 </div>
               </div>
             </Disclosure>

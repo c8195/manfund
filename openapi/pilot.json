@@ -7,6 +7,7 @@
   },
   "servers": [{ "url": "/api/v1/pilot" }],
   "paths": {
+    "/openapi.json": { "get": { "summary": "Pilot OpenAPI 3.1 specification" } },
     "/kill-switch": { "get": { "summary": "Evaluate auto-stop kill-switch (leakage, proof, recovery, budget)" } },
     "/overview": { "get": { "summary": "Read pilot cohorts, T14 snapshots, cost ledger, and recovery receipts" } },
     "/cohorts": { "post": { "summary": "Create a pilot cohort with observation window" } },

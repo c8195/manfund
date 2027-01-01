@@ -413,12 +413,23 @@ test('AT-B06-PG applications, consent separation, interviews, inquiries, notific
   }, advisor.tok, 403);
 
   // Incomplete policy creates PROVISIONING (not READY)
+  // Concurrent calls without attemptId are distinct attempts (Finding #05/#06);
+  // both return the exact same Vault ID/state/version while advancing probe timestamps.
   const [vault1, simultaneous] = await Promise.all([1,2].map(() => call('hiring/vault/create', {
     projectId: verifiedProject.id,
     storagePolicyOk: true,
     accessPolicyOk: false,
   }, owner.tok, 201)));
-  assert.deepEqual(vault1, simultaneous);
+  assert.equal(vault1.id, simultaneous.id);
+  assert.equal(vault1.projectId, simultaneous.projectId);
+  assert.equal(vault1.ownerId, simultaneous.ownerId);
+  assert.equal(vault1.status, simultaneous.status);
+  assert.equal(vault1.storagePolicyOk, simultaneous.storagePolicyOk);
+  assert.equal(vault1.accessPolicyOk, simultaneous.accessPolicyOk);
+  assert.equal(vault1.lastFailureReason, simultaneous.lastFailureReason);
+  assert.equal(vault1.version, simultaneous.version);
+  assert.equal(vault1.candidateMemberCount, simultaneous.candidateMemberCount);
+  assert.notEqual(vault1.attemptId, simultaneous.attemptId);
   assert.equal((await call('hiring/vault', null, owner.tok, 200)).vaults.length, 1);
   assert.equal((await call('opportunities/detail?id='+opp.id, null, advisor.tok, 200)).opportunity.id, opp.id);
   assert.equal(vault1.status, 'PROVISIONING');
@@ -442,7 +453,14 @@ test('AT-B06-PG applications, consent separation, interviews, inquiries, notific
   const replay = await call('hiring/vault/create', {
     projectId: verifiedProject.id, storagePolicyOk: false, accessPolicyOk: false,
   }, owner.tok, 201);
-  assert.deepEqual(replay, vaultRetry);
+  assert.equal(replay.id, vaultRetry.id);
+  assert.equal(replay.status, 'READY');
+  assert.equal(replay.storagePolicyOk, true);
+  assert.equal(replay.accessPolicyOk, true);
+  assert.equal(replay.version, vaultRetry.version);
+  assert.equal(replay.lastAttemptId, vaultRetry.lastAttemptId);
+  assert.equal(replay.attemptId, vaultRetry.lastAttemptId);
+  assert.equal(replay.replayed, true);
 
   // Active candidate strictly blocked from temporary Vault grant (NO_CANDIDATE_VAULT_MEMBERSHIP)
   const candGrantErr = await call('hiring/vault/grant', {

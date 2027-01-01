@@ -1,11 +1,38 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getOidcConfig, resumeScreen, OIDC_TX_COOKIE, OIDC_SESSION_COOKIE, signCookiePayload, verifyCookiePayload, type OidcSessionUser } from '../../../../../lib/oidc-server';
+import {
+  createRequestLogger,
+  fetchOidcDiscovery,
+  getOidcConfig,
+  isTrustedHttpsRequest,
+  logAuthFailure,
+  OIDC_SESSION_COOKIE,
+  OIDC_TX_COOKIE,
+  resolveTrustedRequestOrigin,
+  resumeScreen,
+  signCookiePayload,
+  verifyCookiePayload,
+  type OidcSessionUser,
+} from '../../../../../lib/oidc-server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const { issuer, clientId } = getOidcConfig();
+  const logger = createRequestLogger({ service: 'web-oidc-start', sink: line => console.warn(line) });
+  const { origin } = resolveTrustedRequestOrigin(req, { nextUrlProtocol: req.nextUrl.protocol });
+  const isHttps = isTrustedHttpsRequest(req, { nextUrlProtocol: req.nextUrl.protocol });
+  let issuer: string;
+  let clientId: string;
+  try {
+    ({ issuer, clientId } = getOidcConfig());
+  } catch (err) {
+    logAuthFailure(logger, {
+      internalCode: 'oidc_misconfigured',
+      surface: 'login',
+      detail: { reason: err instanceof Error ? err.message : 'UNKNOWN' },
+    });
+    return NextResponse.redirect(`${origin}/login?oidc_error=oidc_misconfigured`);
+  }
   const explicitProvider = req.nextUrl.searchParams.get('provider');
   const purpose = req.nextUrl.searchParams.get('purpose');
   const mfaAction = purpose === 'setup-mfa' || purpose === 'verify-mfa' || purpose === 'setup-recovery';
@@ -21,22 +48,21 @@ export async function GET(req: NextRequest) {
         : mfaAction && activeUser?.provider === 'google'
           ? 'google'
           : 'keycloak';
-  const requestUrl = new URL(req.url);
-  requestUrl.host = req.headers.get('host') ?? requestUrl.host;
-  const origin = requestUrl.origin;
   const callbackUrl = `${origin}/api/auth/callback`;
-  if(mfaAction && (!activeUser || activeUser.issuer!==issuer || activeUser.expiresAt<=Date.now() || !activeToken)) return NextResponse.redirect(`${origin}/login?oidc_error=session_required`);
+  if (mfaAction && (!activeUser || activeUser.issuer !== issuer || activeUser.expiresAt <= Date.now() || !activeToken)) {
+    logAuthFailure(logger, { internalCode: 'session_required', surface: 'recovery', detail: { provider, purpose } });
+    return NextResponse.redirect(`${origin}/login?oidc_error=session_required`);
+  }
 
   try {
-    const discRes = await fetch(`${issuer}/.well-known/openid-configuration`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(4000),
-    });
+    const discRes = await fetchOidcDiscovery(issuer);
     if (!discRes.ok) {
+      logAuthFailure(logger, { internalCode: 'provider_unavailable', surface: 'login', detail: { provider, status: discRes.status } });
       return NextResponse.redirect(`${origin}/login?oidc_error=provider_unavailable`);
     }
     const disc = (await discRes.json()) as { authorization_endpoint?: string };
     if (!disc.authorization_endpoint) {
+      logAuthFailure(logger, { internalCode: 'discovery_invalid', surface: 'login', detail: { provider } });
       return NextResponse.redirect(`${origin}/login?oidc_error=discovery_invalid`);
     }
 
@@ -65,16 +91,29 @@ export async function GET(req: NextRequest) {
     if (purpose === 'setup-recovery') authUrl.searchParams.set('kc_action', 'CONFIGURE_RECOVERY_AUTHN_CODES');
 
     const res = NextResponse.redirect(authUrl.href);
-    const isHttps = req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
     res.cookies.set(
       OIDC_TX_COOKIE,
-      signCookiePayload({ state, nonce, codeVerifier, callbackUrl, provider, next: mfaAction ? undefined : resumeScreen(req.nextUrl.searchParams.get('next')), purpose:mfaAction?purpose:undefined,
-        expectedSubject:mfaAction?activeUser?.subject:undefined,
-        sessionHash:mfaAction?createHash('sha256').update(activeToken!).digest('hex'):undefined, exp: Date.now() + 600_000 }),
+      signCookiePayload({
+        state,
+        nonce,
+        codeVerifier,
+        callbackUrl,
+        provider,
+        next: mfaAction ? undefined : resumeScreen(req.nextUrl.searchParams.get('next')),
+        purpose: mfaAction ? purpose : undefined,
+        expectedSubject: mfaAction ? activeUser?.subject : undefined,
+        sessionHash: mfaAction ? createHash('sha256').update(activeToken!).digest('hex') : undefined,
+        exp: Date.now() + 600_000,
+      }),
       { httpOnly: true, sameSite: 'lax', secure: isHttps, path: '/', maxAge: 600 },
     );
     return res;
-  } catch {
+  } catch (err) {
+    logAuthFailure(logger, {
+      internalCode: 'keycloak_unreachable',
+      surface: 'login',
+      detail: { provider, reason: err instanceof Error ? err.message : 'UNKNOWN' },
+    });
     return NextResponse.redirect(`${origin}/login?oidc_error=keycloak_unreachable`);
   }
 }

@@ -7,6 +7,9 @@ import { createSecurityEventLog } from './security-events.mjs';
 import { createConsentGate } from './age-consent.mjs';
 import { createStaffAccessPolicy } from './staff-separation.mjs';
 import { createCaseManager } from './case-management.mjs';
+import { logAuthFailure, normalizeAuthUserError } from './auth-errors.mjs';
+import { resolveTraceId, sendApiResponse, sendProblem } from '../platform/http-middleware.mjs';
+import { isReleaseServiceMode } from '../platform/service-discovery.mjs';
 
 const authOpenApiRaw = readFileSync(new URL('../../openapi/auth.json', import.meta.url), 'utf8');
 const authOpenApi = JSON.parse(authOpenApiRaw);
@@ -81,9 +84,11 @@ function renderDocsHtml() {
  */
 export function createAuthHttpHandler({
   authPool,
+  deliveryAdapter = null,
   secEvents = createSecurityEventLog(),
   sessions = createSessionManager({ events: secEvents }),
   staff = createStaffAccessPolicy(),
+  logger,
 } = {}) {
   const identity = createIdentityStore();
   const otp = createMobileOtpStore({ maxAttempts: 3, ttlMs: 5 * 60 * 1000 });
@@ -95,10 +100,23 @@ export function createAuthHttpHandler({
     const parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
     const path = parsedUrl.pathname;
     const method = (req.method || 'GET').toUpperCase();
+    const traceId = resolveTraceId(req);
+    const surface = path.includes('/email/') || path.includes('/otp/') ? 'recovery' : 'login';
+    const send = (status, body) => {
+      if (status >= 400 && body && typeof body === 'object' && !Array.isArray(body)) {
+        const internalCode = String(body.code || body.error || (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED'));
+        logAuthFailure(logger, { internalCode, surface, detail: { path, method, status } });
+        const safeTitle = typeof body.title === 'string' && body.title.trim()
+          ? body.title
+          : normalizeAuthUserError(internalCode, { surface });
+        return sendApiResponse(res, status, { ...body, title: safeTitle }, { traceId });
+      }
+      return sendApiResponse(res, status, body, { traceId });
+    };
 
     try {
       if (method === 'GET' && path === '/api/v1/auth/openapi.json') {
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-correlation-id': traceId });
         res.end(authOpenApiRaw);
         return;
       }
@@ -118,8 +136,14 @@ export function createAuthHttpHandler({
           route, body, target: parsedUrl.searchParams.get('accountId'),
           token: /^Bearer ([A-Za-z0-9_-]+)$/.exec(req.headers.authorization ?? '')?.[1],
           bridgeSecretHeader: req.headers['x-mf-bridge-secret'],
-        });
-        return sendJson(res, status, data);
+        }, { deliveryAdapter });
+        return send(status, data);
+      }
+      if (isReleaseServiceMode()) {
+        if (method === 'POST' && path === '/api/v1/auth/register') {
+          return send(403, { error: 'FORBIDDEN' });
+        }
+        return send(503, { error: 'AUTH_UNAVAILABLE' });
       }
       if (method === 'POST' && path === '/api/v1/auth/register') {
         const body = await readJson(req);
@@ -148,7 +172,13 @@ export function createAuthHttpHandler({
       try {
         principal = sessions.authorize({ token });
       } catch {
-        return sendJson(res, 401, { error: 'SESSION_REQUIRED' });
+        logAuthFailure(logger, { internalCode: 'SESSION_REQUIRED', surface, detail: { path, method, status: 401 } });
+        return sendProblem(res, {
+          status: 401,
+          code: 'SESSION_REQUIRED',
+          title: normalizeAuthUserError('SESSION_REQUIRED', { surface }),
+          traceId,
+        });
       }
       const { accountId } = principal;
       if (method === 'GET' && path === '/api/v1/auth/security-events') {
@@ -179,7 +209,11 @@ export function createAuthHttpHandler({
             consent.assertCanCaptureEvidence(accountId);
             return sendJson(res, 201, sessions.rotateDevice({ token, deviceId: body.deviceId }));
           case '/api/v1/auth/session/revoke':
-            sessions.revokeDevice({ accountId, deviceId: body.deviceId });
+            if (body.current === true) {
+              sessions.revokeSession({ accountId, sessionId: principal.sessionId });
+            } else {
+              sessions.revokeDevice({ accountId, deviceId: body.deviceId });
+            }
             return sendJson(res, 200, { revoked: true });
           case '/api/v1/auth/consent':
             return sendJson(res, 200, consent.recordEligibilityAndConsent({
@@ -194,7 +228,13 @@ export function createAuthHttpHandler({
     } catch (err) {
       const code = String(err?.message || 'REQUEST_FAILED');
       const status = /^(FORBIDDEN|AGE_GATE|STAFF_|CASE_|GRANT_|INVALID_PURPOSE)/.test(code) ? 403 : code === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
-      sendJson(res, status, { error: /^[A-Z_]+$/.test(code) ? code : 'INVALID_REQUEST' });
+      logAuthFailure(logger, { internalCode: code, surface, detail: { path, method, status } });
+      sendProblem(res, {
+        status,
+        code,
+        title: normalizeAuthUserError(code, { surface }),
+        traceId,
+      });
     }
   };
 }

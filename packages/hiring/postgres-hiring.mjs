@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { databaseIdentityGuardSql, isReleaseProfile } from '../platform/runtime-config.mjs';
+import { probeVaultStorage } from '../uploads/object-storage.mjs';
 import { completionRoutes, snapshotOpeningPlan } from './completion-routes.mjs';
 import {
   assertOwnerDecision,
@@ -9,8 +11,10 @@ import {
   parseKeysetCursor,
   projectApplicationForViewer,
   validateAvailabilityWindow,
+  validateDataSharingConsent,
   validateMeetingUrl,
   validateNotificationPreference,
+  validateTimezone,
 } from './hiring.mjs';
 
 const digest = value => createHash('sha256').update(value).digest();
@@ -21,16 +25,48 @@ const APP_SAFE_COLS = [
   'id', 'opportunity_id', 'project_id', 'owner_id', 'applicant_id', 'cover_note',
   'qualifying_basis', 'evidence_id', 'opportunity_version',
   'contact_consent_email', 'contact_consent_phone', 'consent_updated_at',
-  'status', 'respectful_message', 'human_actor_id', 'version',
+  'status', 'respectful_message', 'decision_reason', 'human_actor_id', 'version',
   'submitted_at', 'decided_at', 'created_at', 'updated_at',
 ].join(', ');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONNECTION_LOST_CODES = new Set(['08000', '08001', '08003', '08004', '08006', '08007', '08P01', '57P01', '57P02', '57P03']);
+const PROVISIONING_CHECKS_BATCH_SQL = `
+  SELECT
+    ranked.id,
+    ranked.vault_id AS "vaultId",
+    ranked.attempt_id AS "attemptId",
+    ranked.check_kind AS "checkKind",
+    ranked.status,
+    ranked.evidence_detail AS "evidenceDetail",
+    pg_catalog.to_jsonb(ranked.probed_at) #>> '{}' AS "probedAt"
+  FROM (
+    SELECT
+      c.id,
+      c.vault_id,
+      c.attempt_id,
+      c.check_kind,
+      c.status,
+      c.evidence_detail,
+      c.probed_at,
+      row_number() OVER (
+        PARTITION BY c.vault_id
+        ORDER BY c.probed_at DESC, c.check_kind ASC
+      ) AS rn
+    FROM mf_vault.vault_provisioning_check c
+    JOIN mf_vault.studio_vault sv ON sv.id = c.vault_id
+    WHERE c.vault_id = ANY($1::uuid[])
+      AND sv.owner_id = $2::uuid
+  ) ranked
+  WHERE ranked.rn <= 20
+  ORDER BY ranked.vault_id ASC, ranked.probed_at DESC, ranked.check_kind ASC
+`;
 
 class Denied extends Error {
-  constructor(code, status = 400) {
+  constructor(code, status = 400, extra = null) {
     super(code);
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -48,7 +84,7 @@ export async function postgresHiring(pool, request) {
     await client.query('BEGIN');
     await client.query('SET LOCAL search_path = pg_catalog, mf_hiring, mf_vault, mf_opportunities, mf_profile, mf_identity');
     await client.query("SET LOCAL statement_timeout = '3s'");
-    const guard = await client.query(`SELECT current_database()='manfund_synthetic'
+    const guard = await client.query(`SELECT ${databaseIdentityGuardSql()}
       AND current_user='mf_auth'
       AND row_security_active('mf_hiring.application'::regclass)
       AND row_security_active('mf_hiring.interview_round'::regclass)
@@ -68,13 +104,31 @@ export async function postgresHiring(pool, request) {
     if (client) {
       try { await client.query('ROLLBACK'); } catch { discard = true; }
     }
-    if (error instanceof Denied) return [error.status, { error: error.message }];
+    if (error instanceof Denied) return [error.status, { error: error.message, ...(error.extra || {}) }];
     if (error?.code === '42501') return [403, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'FORBIDDEN' }];
     if (error?.code === '22023') return [400, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'INVALID_REQUEST' }];
-    if (error?.code === '23P01') return [409, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'CONFLICT' }];
+    if (error?.code === '23P01') {
+      const code = /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'CONFLICT';
+      if (code === 'VERSION_CONFLICT' && request?.route === 'applications/decide' && UUID_RE.test(String(request?.body?.applicationId ?? '')) && client && !discard) {
+        try {
+          await client.query('BEGIN');
+          await client.query('SET LOCAL search_path = pg_catalog, mf_hiring, mf_vault, mf_opportunities, mf_profile, mf_identity');
+          await resolveSession(client, request.token);
+          const sumRes = await client.query('SELECT mf_hiring.get_application_decision_summary($1::uuid) AS summary', [String(request.body.applicationId).trim()]);
+          await client.query('COMMIT');
+          const summary = sumRes.rows[0]?.summary ?? null;
+          return [409, { error: code, ...(summary ? { currentDecision: summary } : {}) }];
+        } catch {
+          try { await client.query('ROLLBACK'); } catch { discard = true; }
+        }
+      }
+      return [409, { error: code }];
+    }
     if (error?.code === '23505') {
       if (error?.constraint === 'uq_interview_coordinator_slot') return [409, { error: 'INTERVIEW_SLOT_CONFLICT' }];
       if (error?.constraint === 'uq_active_project_delegate') return [409, { error: 'DELEGATE_ALREADY_ACTIVE' }];
+      if (error?.constraint === 'uq_active_application') return [409, { error: 'ACTIVE_APPLICATION_EXISTS' }];
+      if (error?.constraint === 'uq_active_data_sharing_consent') return [409, { error: 'CONSENT_ALREADY_ACTIVE' }];
       return [409, { error: 'DUPLICATE_RECORD' }];
     }
     if (error?.code === '22P02') return [400, { error: 'INVALID_IDENTIFIER' }];
@@ -131,7 +185,26 @@ async function canMessageApp(client, appId, actorId) {
   return Boolean(res.rows[0]?.ok);
 }
 
-async function dispatch(client, { route, method = 'GET', token, body = {}, params }) {
+async function hasUsableContactConsent(client, appId, recipientId, projectId, category) {
+  const res = await client.query(
+    `SELECT (
+       mf_hiring.has_active_data_consent($1::uuid, $2::uuid, $3::uuid, 'HIRING_REVIEW', $4)
+       OR mf_hiring.has_active_data_consent($1::uuid, $2::uuid, $3::uuid, 'INTERVIEW_COORDINATION', $4)
+       OR (
+         mf_hiring.has_active_data_consent($1::uuid, $2::uuid, $3::uuid, 'OFFER_PREPARATION', $4)
+         AND EXISTS (
+           SELECT FROM mf_engagements.offer ofr
+           WHERE ofr.application_id = $1::uuid
+             AND ofr.status IN ('DRAFT', 'ISSUED', 'ACCEPTED')
+         )
+       )
+     ) AS ok`,
+    [appId, recipientId, projectId, category],
+  );
+  return Boolean(res.rows[0]?.ok);
+}
+
+async function dispatch(client, { route, method = 'GET', token, body = {}, params, objectStorage = null }) {
   const query = (sql, ...args) => client.query(sql, args);
   const one = async (sql, ...args) => (await query(sql, ...args)).rows[0];
   const run = async (sql, ...args) => (await query(sql, ...args)).rows;
@@ -170,7 +243,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const scope = String(body.scope ?? '').trim().toUpperCase();
     const ttlMinutes = Number(body.ttlMinutes ?? 480);
     if (!UUID_RE.test(projectId) || !UUID_RE.test(delegateId)) throw new Denied('INVALID_IDENTIFIER', 400);
-    if (!['COORDINATOR', 'INBOX_RESPONDER'].includes(scope)) throw new Denied('INVALID_SCOPE', 400);
+    if (!['COORDINATOR', 'INBOX_RESPONDER', 'DECISION_REVIEWER'].includes(scope)) throw new Denied('INVALID_SCOPE', 400);
     if (!Number.isInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 43200) throw new Denied('INVALID_TTL', 400);
     if (delegateId === id) throw new Denied('SELF_DELEGATION_DENIED', 400);
     const owns = await one('SELECT mf_hiring.is_project_owner($1::uuid, $2::uuid) AS ok', projectId, id);
@@ -182,10 +255,15 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
        RETURNING id, project_id, delegate_id, scope, starts_at, expires_at`,
       grantId, projectId, id, delegateId, scope, ttlMinutes,
     );
+    const scopeLabel = scope === 'COORDINATOR'
+      ? 'interview coordinator'
+      : scope === 'DECISION_REVIEWER'
+        ? 'decision reviewer'
+        : 'inbox responder';
     await enqueueNotification(client, {
       recipientId: delegateId,
       eventType: 'APPLICATION_STATUS',
-      title: `Assigned as ${scope === 'COORDINATOR' ? 'interview coordinator' : 'inbox responder'}`,
+      title: `Assigned as ${scopeLabel}`,
       summary: `Temporary project-scoped access granted until ${created.expires_at.toISOString()}.`,
       resourceRef: projectId,
       idempotencyKey: `delegate-grant:${grantId}`,
@@ -316,6 +394,23 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       appId, open.id, open.project_id, ownerId, id, coverNote, requestedBasis, consentEmail, consentPhone, evidence.id, open.version,
     );
     await snapshotOpeningPlan(client, appId);
+    const defaultExpiry = new Date(Date.now() + 30 * 24 * 60 * 60_000);
+    if (consentEmail) {
+      await query(
+        `INSERT INTO mf_hiring.data_sharing_consent(id, application_id, candidate_id, recipient_id, project_id, purpose, category, starts_at, expires_at)
+         VALUES ($1,$2,$3,$4,$5,'INTERVIEW_COORDINATION','EMAIL',clock_timestamp(),$6)
+         ON CONFLICT DO NOTHING`,
+        randomUUID(), appId, id, ownerId, open.project_id, defaultExpiry,
+      );
+    }
+    if (consentPhone) {
+      await query(
+        `INSERT INTO mf_hiring.data_sharing_consent(id, application_id, candidate_id, recipient_id, project_id, purpose, category, starts_at, expires_at)
+         VALUES ($1,$2,$3,$4,$5,'INTERVIEW_COORDINATION','PHONE',clock_timestamp(),$6)
+         ON CONFLICT DO NOTHING`,
+        randomUUID(), appId, id, ownerId, open.project_id, defaultExpiry,
+      );
+    }
     await enqueueNotification(client, {
       recipientId: ownerId,
       eventType: 'APPLICATION_STATUS',
@@ -327,19 +422,176 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     return [201, projectApplicationForViewer({ ...created, opportunity_title: open.title, project_title: open.project_title }, id)];
   }
 
-  // MF-096: Applicant updates or revokes contact-sharing consent anytime
+  // MF-096 / J13: Applicant manages scoped data-sharing consent (recipient, project, purpose, category, expiry, revocation)
+  // while preserving legacy contactConsentEmail/contactConsentPhone updates.
   if (route === 'applications/consent' && method === 'POST') {
     const appId = String(body.applicationId ?? '').trim();
     const row = await one(`SELECT ${APP_SAFE_COLS} FROM mf_hiring.application WHERE id=$1 AND applicant_id=$2 FOR UPDATE`, appId, id);
     if (!row) throw new Denied('APPLICATION_NOT_FOUND', 404);
+
+    if (body.candidateId !== undefined && body.candidateId !== null && String(body.candidateId).trim() !== '') {
+      if (String(body.candidateId).trim() !== id) throw new Denied('FORBIDDEN', 403);
+    }
+    if (body.projectId !== undefined && body.projectId !== null && String(body.projectId).trim() !== '') {
+      const requestedProjectId = String(body.projectId).trim();
+      if (!UUID_RE.test(requestedProjectId)) throw new Denied('INVALID_IDENTIFIER', 400);
+      if (requestedProjectId !== row.project_id) throw new Denied('INVALID_CONSENT_PROJECT', 403);
+    }
+
+    const hasScopedFields = body.recipientId !== undefined
+      || body.purpose !== undefined
+      || body.category !== undefined
+      || body.startsAt !== undefined
+      || body.expiresAt !== undefined
+      || body.consentId !== undefined
+      || body.revoke === true;
+
+    let nextEmailFlag = row.contact_consent_email;
+    let nextPhoneFlag = row.contact_consent_phone;
+
+    if (hasScopedFields) {
+      if (body.revoke === true || body.consentId !== undefined) {
+        const consentId = String(body.consentId ?? '').trim();
+        if (!UUID_RE.test(consentId)) throw new Denied('INVALID_IDENTIFIER', 400);
+        const reason = String(body.revocationReason ?? 'CANDIDATE_REVOKED').trim().slice(0, 240) || 'CANDIDATE_REVOKED';
+        const target = await one(
+          `SELECT id, recipient_id, category, revoked_at FROM mf_hiring.data_sharing_consent
+           WHERE id=$1 AND application_id=$2 AND candidate_id=$3 FOR UPDATE`,
+          consentId, appId, id,
+        );
+        if (!target) throw new Denied('CONSENT_NOT_FOUND', 404);
+        if (target.revoked_at) throw new Denied('CONSENT_ALREADY_REVOKED', 409);
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$2, revocation_reason=$3
+           WHERE id=$1`,
+          consentId, id, reason,
+        );
+        if (target.recipient_id === row.owner_id && target.category === 'EMAIL') {
+          nextEmailFlag = await hasUsableContactConsent(client, appId, row.owner_id, row.project_id, 'EMAIL');
+        } else if (target.recipient_id === row.owner_id && target.category === 'PHONE') {
+          nextPhoneFlag = await hasUsableContactConsent(client, appId, row.owner_id, row.project_id, 'PHONE');
+        }
+      } else {
+        const recipientId = String(body.recipientId ?? '').trim();
+        if (!UUID_RE.test(recipientId)) throw new Denied('INVALID_CONSENT_RECIPIENT', 400);
+        if (recipientId !== row.owner_id) {
+          const activeDel = await one(
+            'SELECT mf_hiring.is_active_delegate($1::uuid, $2::uuid, NULL) AS ok',
+            row.project_id, recipientId,
+          );
+          if (!activeDel?.ok) throw new Denied('INVALID_CONSENT_RECIPIENT', 403);
+        }
+        let validated;
+        try {
+          validated = validateDataSharingConsent({
+            purpose: body.purpose,
+            category: body.category,
+            startsAt: body.startsAt,
+            expiresAt: body.expiresAt,
+          });
+        } catch (e) {
+          throw new Denied(e.message, 400);
+        }
+        // Revoke any prior active grant for the exact same tuple before recording the new time-bounded grant.
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$6, revocation_reason='REPLACED'
+           WHERE application_id=$1 AND recipient_id=$2 AND project_id=$3
+             AND purpose=$4 AND category=$5 AND revoked_at IS NULL`,
+          appId, recipientId, row.project_id, validated.purpose, validated.category, id,
+        );
+        await query(
+          `INSERT INTO mf_hiring.data_sharing_consent(
+            id, application_id, candidate_id, recipient_id, project_id, purpose, category, starts_at, expires_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          randomUUID(), appId, id, recipientId, row.project_id, validated.purpose, validated.category, validated.startsAt, validated.expiresAt,
+        );
+        if (recipientId === row.owner_id && validated.category === 'EMAIL') {
+          nextEmailFlag = await hasUsableContactConsent(client, appId, row.owner_id, row.project_id, 'EMAIL');
+        }
+        if (recipientId === row.owner_id && validated.category === 'PHONE') {
+          nextPhoneFlag = await hasUsableContactConsent(client, appId, row.owner_id, row.project_id, 'PHONE');
+        }
+      }
+    } else {
+      nextEmailFlag = body.contactConsentEmail === true;
+      nextPhoneFlag = body.contactConsentPhone === true;
+      const defaultExpiry = new Date(Date.now() + 30 * 24 * 60 * 60_000);
+      if (nextEmailFlag) {
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$2, revocation_reason='EXPIRED_REPLACED'
+           WHERE application_id=$1 AND recipient_id=$3 AND project_id=$4
+             AND purpose='INTERVIEW_COORDINATION' AND category='EMAIL'
+             AND revoked_at IS NULL AND expires_at<=clock_timestamp()`,
+          appId, id, row.owner_id, row.project_id,
+        );
+        await query(
+          `INSERT INTO mf_hiring.data_sharing_consent(id, application_id, candidate_id, recipient_id, project_id, purpose, category, starts_at, expires_at)
+           VALUES ($1,$2,$3,$4,$5,'INTERVIEW_COORDINATION','EMAIL',clock_timestamp(),$6)
+           ON CONFLICT (application_id, recipient_id, project_id, purpose, category) WHERE revoked_at IS NULL DO NOTHING`,
+          randomUUID(), appId, id, row.owner_id, row.project_id, defaultExpiry,
+        );
+      } else {
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$2, revocation_reason='CANDIDATE_REVOKED'
+           WHERE application_id=$1 AND recipient_id=$3 AND category='EMAIL' AND revoked_at IS NULL`,
+          appId, id, row.owner_id,
+        );
+      }
+      if (nextPhoneFlag) {
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$2, revocation_reason='EXPIRED_REPLACED'
+           WHERE application_id=$1 AND recipient_id=$3 AND project_id=$4
+             AND purpose='INTERVIEW_COORDINATION' AND category='PHONE'
+             AND revoked_at IS NULL AND expires_at<=clock_timestamp()`,
+          appId, id, row.owner_id, row.project_id,
+        );
+        await query(
+          `INSERT INTO mf_hiring.data_sharing_consent(id, application_id, candidate_id, recipient_id, project_id, purpose, category, starts_at, expires_at)
+           VALUES ($1,$2,$3,$4,$5,'INTERVIEW_COORDINATION','PHONE',clock_timestamp(),$6)
+           ON CONFLICT (application_id, recipient_id, project_id, purpose, category) WHERE revoked_at IS NULL DO NOTHING`,
+          randomUUID(), appId, id, row.owner_id, row.project_id, defaultExpiry,
+        );
+      } else {
+        await query(
+          `UPDATE mf_hiring.data_sharing_consent
+           SET revoked_at=clock_timestamp(), revoked_by=$2, revocation_reason='CANDIDATE_REVOKED'
+           WHERE application_id=$1 AND recipient_id=$3 AND category='PHONE' AND revoked_at IS NULL`,
+          appId, id, row.owner_id,
+        );
+      }
+    }
+
     const updated = await one(
       `UPDATE mf_hiring.application
        SET contact_consent_email=$2, contact_consent_phone=$3, consent_updated_at=clock_timestamp(),
            version=version+1, updated_at=clock_timestamp()
        WHERE id=$1 RETURNING ${APP_SAFE_COLS}`,
-      appId, body.contactConsentEmail === true, body.contactConsentPhone === true,
+      appId, nextEmailFlag, nextPhoneFlag,
     );
-    return [200, projectApplicationForViewer(updated, id)];
+    const grantsRes = await run(
+      `SELECT id, recipient_id, project_id, purpose, category, starts_at, expires_at, revoked_at, revocation_reason
+       FROM mf_hiring.data_sharing_consent
+       WHERE application_id=$1 AND candidate_id=$2
+       ORDER BY created_at DESC`,
+      appId, id,
+    );
+    const consentGrants = grantsRes.map(g => ({
+      id: g.id,
+      recipientId: g.recipient_id,
+      projectId: g.project_id,
+      purpose: g.purpose,
+      category: g.category,
+      startsAt: g.starts_at.getTime(),
+      expiresAt: g.expires_at.getTime(),
+      revokedAt: g.revoked_at ? g.revoked_at.getTime() : null,
+      revocationReason: g.revocation_reason,
+    }));
+    return [200, projectApplicationForViewer({ ...updated, consent_grants: consentGrants }, id)];
   }
 
   // MF-085: Applicant withdraws own application
@@ -365,49 +617,71 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     return [200, projectApplicationForViewer(updated, id)];
   }
 
-  // MF-086 / MF-098: Owner-only human decision with expectedVersion (delegates CANNOT decide!).
+  // MF-086 / MF-098 / J13: Owner or active DECISION_REVIEWER human decision with expectedVersion.
+  // Automated scoring stays strictly advisory. Reconsideration preserves application.id.
+  // Concurrent conflict returns 409 VERSION_CONFLICT with currentDecision so the loser sees the winning decision.
   if (route === 'applications/decide' && method === 'POST') {
     const appId = String(body.applicationId ?? '').trim();
     const nextStatus = String(body.nextStatus ?? '').toUpperCase();
+    const reconsider = body.reconsider === true;
+    const reason = String(body.reason ?? '').trim();
     if (!Number.isInteger(body.expectedVersion) || body.expectedVersion < 1) {
       throw new Denied('EXPECTED_VERSION_REQUIRED', 400);
     }
+    const actorType = String(body.actorType ?? '').trim().toUpperCase();
+    const isTruthyFlag = v => v === true || String(v ?? '').trim().toLowerCase() === 'true';
+    if (
+      isTruthyFlag(body.automatedOnly)
+      || isTruthyFlag(body.autoDecide)
+      || isTruthyFlag(body.automated)
+      || isTruthyFlag(body.isAutomated)
+      || ['SYSTEM', 'BOT', 'AI', 'AUTOMATED', 'AUTO', 'ML', 'ML_MODEL', 'ALGORITHM', 'SCORING_ENGINE'].includes(actorType)
+    ) {
+      throw new Denied('AUTOMATED_DECISION_FORBIDDEN', 403);
+    }
     const row = await one(`SELECT ${APP_SAFE_COLS} FROM mf_hiring.application WHERE id=$1`, appId);
     if (!row) throw new Denied('APPLICATION_NOT_FOUND', 404);
-    if (row.owner_id !== id) throw new Denied('FORBIDDEN', 403);
-    if (row.version !== body.expectedVersion) throw new Denied('VERSION_CONFLICT', 409);
+    const isPermittedReviewer = row.owner_id === id
+      || Boolean((await one('SELECT mf_hiring.can_decide_application($1::uuid, $2::uuid) AS ok', appId, id))?.ok);
+    if (!isPermittedReviewer) throw new Denied('FORBIDDEN', 403);
+    if (row.version !== body.expectedVersion) {
+      const sumRow = await one('SELECT mf_hiring.get_application_decision_summary($1::uuid) AS summary', appId);
+      const summary = sumRow?.summary ?? null;
+      throw new Denied('VERSION_CONFLICT', 409, summary ? { currentDecision: summary } : null);
+    }
     try {
       assertOwnerDecision({
         currentStatus: row.status,
         nextStatus,
         humanActorId: id,
-        automatedOnly: body.automatedOnly === true,
+        automatedOnly: false,
+        reconsider,
+        reason,
       });
     } catch (e) {
-      throw new Denied(e.message, e.message === 'AUTOMATED_DECISION_FORBIDDEN' ? 403 : 409);
+      const st = e.message === 'AUTOMATED_DECISION_FORBIDDEN'
+        ? 403
+        : e.message === 'REASON_REQUIRED'
+          ? 400
+          : 409;
+      throw new Denied(e.message, st);
     }
     const respectfulMessage = String(body.respectfulMessage ?? '').trim();
     if (nextStatus === 'REJECTED' && respectfulMessage.length < 5) {
       throw new Denied('RESPECTFUL_MESSAGE_REQUIRED', 400);
     }
     const decRes = await one(
-      'SELECT mf_hiring.decide_application($1::uuid, $2, $3::integer, $4, $5, $6) AS app',
+      'SELECT mf_hiring.decide_application($1::uuid, $2, $3::integer, $4, $5, $6, $7, $8::boolean) AS app',
       appId,
       nextStatus,
       body.expectedVersion,
       respectfulMessage,
       body.internalNotes !== undefined ? String(body.internalNotes) : null,
       body.advisorySuggestion !== undefined ? String(body.advisorySuggestion) : null,
+      reason || null,
+      reconsider,
     );
     const updated = decRes.app;
-    await enqueueNotification(client, {
-      recipientId: row.applicant_id,
-      eventType: 'APPLICATION_STATUS',
-      title: `Application status: ${nextStatus}`,
-      summary: respectfulMessage || `Your application moved to ${nextStatus}.`,
-      resourceRef: appId,
-      idempotencyKey: `app-decide:${appId}:v${updated.version}`,
-    });
     return [200, projectApplicationForViewer(updated, id)];
   }
 
@@ -424,6 +698,8 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         scheduledAt: r.scheduled_at ? r.scheduled_at.getTime() : null,
         durationMinutes: r.duration_minutes ?? 30,
         planVersion: r.plan_version,
+        effectivePlanVersion: r.effective_plan_version ?? null,
+        planAgreementRevision: r.plan_agreement_revision ?? null,
         coordinatorId: r.coordinator_id,
         timezone: r.timezone, meetingUrl: r.meeting_url, status: r.status,
         ...(r.owner_id === id ? { outcomeNotes: r.outcome_notes } : {}),
@@ -458,7 +734,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (!await canCoordinateApp(client, appId, id)) throw new Denied('FORBIDDEN', 403);
     if (['WITHDRAWN', 'REJECTED'].includes(app.status)) throw new Denied('APPLICATION_CLOSED', 409);
     if (!['SHORTLISTED', 'INTERVIEWING'].includes(app.status)) throw new Denied('SHORTLIST_REQUIRED', 409);
-    const agreement = await one('SELECT plan_version,rounds FROM mf_hiring.application_plan WHERE application_id=$1 ORDER BY revision DESC LIMIT 1', appId);
+    const agreement = await one('SELECT revision,plan_version,rounds FROM mf_hiring.application_plan WHERE application_id=$1 ORDER BY revision DESC LIMIT 1', appId);
     const agreedRound = agreement?.plan_version > 0 ? agreement.rounds[roundNumber - 1] : null;
     if (agreement?.plan_version > 0 && (!agreedRound || agreedRound.title !== title)) throw new Denied('AGREED_PLAN_REQUIRED',409);
     if (roundNumber > 1) {
@@ -475,6 +751,12 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     }
     const durationMinutes = body.durationMinutes === undefined ? 30 : Number(body.durationMinutes);
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 180) throw new Denied('INVALID_DURATION', 400);
+    let timezone;
+    try {
+      timezone = validateTimezone(body.timezone);
+    } catch (e) {
+      throw new Denied(e.message, 400);
+    }
 
     // Optional slot-host coordinatorId must be project owner or caller (never arbitrary user ID).
     const requestedHost = body.coordinatorId ? String(body.coordinatorId).trim() : agreedRound?.evaluatorId ?? id;
@@ -491,21 +773,26 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     }
 
     const planVersion = 1;
+    const effectivePlanVersion = agreement?.plan_version ?? 0;
+    const planAgreementRevision = agreement?.revision ?? 0;
     const roundId = randomUUID();
     const round = await one(
       `INSERT INTO mf_hiring.interview_round(
         id, application_id, owner_id, applicant_id, round_number, title, interviewer_label,
-        scheduled_at, duration_minutes, timezone, meeting_url, status, plan_version, coordinator_id
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        scheduled_at, duration_minutes, timezone, meeting_url, status, plan_version, coordinator_id,
+        effective_plan_version, plan_agreement_revision
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
       roundId, appId, app.owner_id, app.applicant_id, roundNumber, title,
       String(body.interviewerLabel ?? 'Hiring panel').trim() || 'Hiring panel',
-      scheduledAt, durationMinutes, String(body.timezone ?? 'Asia/Kolkata').trim() || 'Asia/Kolkata',
+      scheduledAt, durationMinutes, timezone,
       meetingUrl, scheduledAt ? 'SCHEDULED' : 'PLANNED', planVersion, requestedHost,
+      effectivePlanVersion, planAgreementRevision,
     );
     await recordInterviewPlanRevision(client, {
       applicationId: appId, roundId: round.id, version: round.plan_version, coordinatorId: id,
       snapshot: { roundNumber: round.round_number, title: round.title, interviewerLabel: round.interviewer_label,
-        scheduledAt: round.scheduled_at, durationMinutes: round.duration_minutes, timezone: round.timezone, meetingUrl: round.meeting_url, status: round.status, hostId: requestedHost, actedBy: id },
+        scheduledAt: round.scheduled_at, durationMinutes: round.duration_minutes, timezone: round.timezone, meetingUrl: round.meeting_url, status: round.status, hostId: requestedHost, actedBy: id,
+        effectivePlanVersion, planAgreementRevision },
     });
     await enqueueNotification(client, {
       recipientId: app.applicant_id,
@@ -518,10 +805,13 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     return [201, {
       id: round.id, applicationId: round.application_id, roundNumber: round.round_number,
       title: round.title, meetingUrl: round.meeting_url, status: round.status,
+      timezone: round.timezone,
       scheduledAt: round.scheduled_at ? round.scheduled_at.getTime() : null,
       durationMinutes: round.duration_minutes,
       coordinatorId: round.coordinator_id,
       planVersion: round.plan_version,
+      effectivePlanVersion: round.effective_plan_version,
+      planAgreementRevision: round.plan_agreement_revision,
     }];
   }
 
@@ -557,12 +847,21 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const row = await one('SELECT * FROM mf_hiring.interview_round WHERE id=$1 FOR UPDATE', roundId);
     if (!row) throw new Denied('INTERVIEW_NOT_FOUND', 404);
     if (!await canCoordinateApp(client, row.application_id, id)) throw new Denied('FORBIDDEN', 403);
+    const appRow = await one(`SELECT project_id, status FROM mf_hiring.application WHERE id=$1`, row.application_id);
+    if (appRow && ['WITHDRAWN', 'REJECTED'].includes(appRow.status)) throw new Denied('APPLICATION_CLOSED', 409);
     if (row.status === 'CANCELLED') throw new Denied('INTERVIEW_CANCELLED', 409);
     const expected = Number(body.planVersion);
     if (!Number.isInteger(expected) || expected !== row.plan_version) throw new Denied('PLAN_VERSION_CONFLICT', 409);
     const durationMinutes = body.durationMinutes === undefined ? row.duration_minutes : Number(body.durationMinutes);
     if (!Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 180) throw new Denied('INVALID_DURATION', 400);
-    const appRow = await one(`SELECT project_id FROM mf_hiring.application WHERE id=$1`, row.application_id);
+    let timezone = row.timezone;
+    if (body.timezone !== undefined) {
+      try {
+        timezone = validateTimezone(body.timezone);
+      } catch (e) {
+        throw new Denied(e.message, 400);
+      }
+    }
     if (appRow) {
       const winRes = await one('SELECT mf_hiring.list_availability_windows($1::uuid, $2::uuid) AS windows', row.coordinator_id, appRow.project_id);
       const windows = Array.isArray(winRes?.windows) ? winRes.windows : [];
@@ -571,17 +870,18 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       }
     }
     const updated = await one(`UPDATE mf_hiring.interview_round
-      SET scheduled_at=$2, duration_minutes=$3, status='SCHEDULED', plan_version=plan_version+1, updated_at=clock_timestamp()
-      WHERE id=$1 RETURNING *`, roundId, scheduledAt, durationMinutes);
+      SET scheduled_at=$2, duration_minutes=$3, timezone=$4, status='SCHEDULED', plan_version=plan_version+1, updated_at=clock_timestamp()
+      WHERE id=$1 RETURNING *`, roundId, scheduledAt, durationMinutes, timezone);
     await recordInterviewPlanRevision(client, {
       applicationId: updated.application_id, roundId: updated.id, version: updated.plan_version, coordinatorId: id,
       snapshot: { roundNumber: updated.round_number, title: updated.title, interviewerLabel: updated.interviewer_label,
-        scheduledAt: updated.scheduled_at, durationMinutes: updated.duration_minutes, timezone: updated.timezone, meetingUrl: updated.meeting_url, status: updated.status, actedBy: id },
+        scheduledAt: updated.scheduled_at, durationMinutes: updated.duration_minutes, timezone: updated.timezone, meetingUrl: updated.meeting_url, status: updated.status, actedBy: id,
+        effectivePlanVersion: updated.effective_plan_version ?? null, planAgreementRevision: updated.plan_agreement_revision ?? null },
     });
     await enqueueNotification(client, { recipientId: row.applicant_id, eventType: 'INTERVIEW_SCHEDULED',
       title: `Interview round ${row.round_number} rescheduled`, summary: 'The hiring team changed the interview time.',
       resourceRef: row.application_id, idempotencyKey: `round:${roundId}:reschedule:v${updated.plan_version}` });
-    return [200, { id: updated.id, status: updated.status, planVersion: updated.plan_version, durationMinutes: updated.duration_minutes, scheduledAt: updated.scheduled_at.getTime() }];
+    return [200, { id: updated.id, applicationId: updated.application_id, status: updated.status, timezone: updated.timezone, planVersion: updated.plan_version, effectivePlanVersion: updated.effective_plan_version ?? null, planAgreementRevision: updated.plan_agreement_revision ?? null, durationMinutes: updated.duration_minutes, scheduledAt: updated.scheduled_at.getTime() }];
   }
 
   // MF-097 / REC-14: Keyset-paginated inquiry inbox with owner, applicant, or active INBOX_RESPONDER delegate.
@@ -691,14 +991,14 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     });
     const rows = cursor
       ? await run(
-        `SELECT id, event_type, title, summary, resource_ref, read_at, created_at
+        `SELECT id, event_type, title, summary, resource_ref, metadata, read_at, created_at
          FROM mf_hiring.notification_inbox
          WHERE recipient_id=$1 AND (created_at, id) < ($2::timestamptz, $3::uuid)
          ORDER BY created_at DESC, id DESC LIMIT $4`,
         id, cursor.timestamp, cursor.id, limit + 1,
       )
       : await run(
-        `SELECT id, event_type, title, summary, resource_ref, read_at, created_at
+        `SELECT id, event_type, title, summary, resource_ref, metadata, read_at, created_at
          FROM mf_hiring.notification_inbox
          WHERE recipient_id=$1
          ORDER BY created_at DESC, id DESC LIMIT $2`,
@@ -711,7 +1011,8 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       preferences: normalizedPrefs,
       inbox: inbox.map(n => ({
         id: n.id, eventType: n.event_type, title: n.title, summary: n.summary,
-        resourceRef: n.resource_ref, readAt: n.read_at ? n.read_at.getTime() : null, createdAt: n.created_at.getTime(),
+        resourceRef: n.resource_ref, metadata: n.metadata ?? {},
+        readAt: n.read_at ? n.read_at.getTime() : null, createdAt: n.created_at.getTime(),
       })),
       nextCursor: hasMore && oldest ? encodeKeysetCursor(oldest.created_at.getTime(), oldest.id) : null,
     }];
@@ -730,19 +1031,62 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       if (!await canMessageApp(client, n.resource_ref, id)) throw new Denied('DELEGATE_REVOKED', 403);
     } else if (n.event_type === 'INTERVIEW_SCHEDULED' && UUID_RE.test(n.resource_ref)) {
       const appCheck = await one('SELECT applicant_id FROM mf_hiring.application WHERE id=$1', n.resource_ref);
-      if (appCheck?.applicant_id !== id && !await canCoordinateApp(client, n.resource_ref, id)) {
-        throw new Denied('DELEGATE_REVOKED', 403);
+      if (appCheck) {
+        if (appCheck.applicant_id !== id && !await canCoordinateApp(client, n.resource_ref, id)) {
+          throw new Denied('DELEGATE_REVOKED', 403);
+        }
+      } else {
+        const offerAllowed = await one('SELECT mf_hiring.can_view_offer($1::uuid, $2::uuid) AS ok', n.resource_ref, id);
+        if (!offerAllowed?.ok) {
+          throw new Denied('DELEGATE_REVOKED', 403);
+        }
+      }
+    } else if (n.event_type === 'APPLICATION_STATUS' && UUID_RE.test(n.resource_ref)) {
+      if (String(n.title ?? '').startsWith('Assigned as ')) {
+        const titleStr = String(n.title ?? '');
+        const expectedScope = titleStr.includes('interview coordinator')
+          ? 'COORDINATOR'
+          : titleStr.includes('decision reviewer')
+            ? 'DECISION_REVIEWER'
+            : titleStr.includes('inbox responder')
+              ? 'INBOX_RESPONDER'
+              : null;
+        const stillAssigned = await one(
+          'SELECT (mf_hiring.is_project_owner($1::uuid, $2::uuid) OR mf_hiring.is_active_delegate($1::uuid, $2::uuid, $3::text)) AS ok',
+          n.resource_ref,
+          id,
+          expectedScope,
+        );
+        if (!stillAssigned?.ok) {
+          throw new Denied('DELEGATE_REVOKED', 403);
+        }
+      } else {
+        const appRow = await one('SELECT applicant_id, owner_id, project_id FROM mf_hiring.application WHERE id=$1', n.resource_ref);
+        if (!appRow) {
+          throw new Denied('DELEGATE_REVOKED', 403);
+        }
+        if (appRow.applicant_id !== id && appRow.owner_id !== id) {
+          const delegateOk = await one('SELECT mf_hiring.is_active_delegate($1::uuid, $2::uuid, NULL) AS ok', appRow.project_id, id);
+          if (!delegateOk?.ok) {
+            throw new Denied('DELEGATE_REVOKED', 403);
+          }
+        }
       }
     }
+    const isOfferNotif = n.event_type === 'INTERVIEW_SCHEDULED'
+      && UUID_RE.test(n.resource_ref)
+      && String(n.title ?? '').startsWith('Offer issued for ');
     return [200, {
       id: n.id,
       eventType: n.event_type,
       title: n.title,
       summary: n.summary,
       resourceRef: n.resource_ref,
-      targetPath: UUID_RE.test(n.resource_ref) && ['INQUIRY_MESSAGE', 'INTERVIEW_SCHEDULED'].includes(n.event_type)
-        ? `/applications?app=${encodeURIComponent(n.resource_ref)}&step=${n.event_type === 'INQUIRY_MESSAGE' ? 'messages' : 'interviews'}`
-        : '/applications',
+      targetPath: isOfferNotif
+        ? `/offers/${encodeURIComponent(n.resource_ref)}`
+        : UUID_RE.test(n.resource_ref) && ['INQUIRY_MESSAGE', 'INTERVIEW_SCHEDULED'].includes(n.event_type)
+          ? `/applications?app=${encodeURIComponent(n.resource_ref)}&step=${n.event_type === 'INQUIRY_MESSAGE' ? 'messages' : 'interviews'}`
+          : '/applications',
     }];
   }
 
@@ -775,20 +1119,154 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     return [200, { id: updated.id, readAt: updated.read_at.getTime() }];
   }
 
-  // MF-119 / MF-121 / MF-037 / MF-122 / MF-124: Owner-only Studio Vault & temporary grants
+  // MF-119 / MF-121 / MF-037 / MF-122 / MF-124 / P0-01 / Findings #02, #04, #05, #06 / J28
   if (route === 'vault' && method === 'GET') {
+    const releaseMode = isReleaseProfile(process.env);
+    const storageConfigured = Boolean(objectStorage?.enabled === true);
+    const operatorWarnings = releaseMode && !storageConfigured ? ['VAULT_STORAGE_NOT_CONFIGURED'] : [];
     const res = await one('SELECT mf_vault.list_my_vaults($1) AS vaults', digest(token));
-    return [200, { vaults: Array.isArray(res?.vaults) ? res.vaults : [] }];
+    const vaults = Array.isArray(res?.vaults) ? res.vaults : [];
+    const ownedVaultIds = [...new Set(
+      vaults
+        .filter((v) => v?.isOwner === true && typeof v?.id === 'string' && UUID_RE.test(v.id))
+        .map((v) => v.id),
+    )];
+    const ownedIdSet = new Set(ownedVaultIds);
+    const checksByVaultId = new Map();
+    let checksUnavailable = false;
+    if (ownedVaultIds.length > 0) {
+      await client.query('SAVEPOINT mf_vault_checks_batch');
+      try {
+        const rows = await run(PROVISIONING_CHECKS_BATCH_SQL, ownedVaultIds, id);
+        await client.query('RELEASE SAVEPOINT mf_vault_checks_batch');
+        for (const r of rows) {
+          if (!r || !ownedIdSet.has(r.vaultId)) continue;
+          let list = checksByVaultId.get(r.vaultId);
+          if (!list) {
+            list = [];
+            checksByVaultId.set(r.vaultId, list);
+          }
+          list.push({
+            id: r.id,
+            attemptId: r.attemptId ?? null,
+            checkKind: r.checkKind,
+            status: r.status,
+            evidenceDetail: r.evidenceDetail,
+            probedAt: r.probedAt instanceof Date ? r.probedAt.toISOString() : r.probedAt,
+          });
+        }
+      } catch (err) {
+        if (CONNECTION_LOST_CODES.has(err?.code)) throw err;
+        await client.query('ROLLBACK TO SAVEPOINT mf_vault_checks_batch');
+        await client.query('RELEASE SAVEPOINT mf_vault_checks_batch');
+        checksUnavailable = true;
+      }
+    }
+    let hasAnyChecks = false;
+    let hasUnavailableOwned = false;
+    const enriched = vaults.map((v) => {
+      if (v?.isOwner !== true) return v;
+      if (typeof v?.id !== 'string' || !UUID_RE.test(v.id) || checksUnavailable) {
+        hasUnavailableOwned = true;
+        return {
+          ...v,
+          provisioningChecks: null,
+          provisioningChecksStatus: 'unavailable',
+          provisioningChecksError: 'PROVISIONING_CHECKS_UNAVAILABLE',
+        };
+      }
+      const checks = checksByVaultId.get(v.id) ?? [];
+      if (checks.length > 0) {
+        hasAnyChecks = true;
+        return {
+          ...v,
+          provisioningChecks: checks,
+          provisioningChecksStatus: 'available',
+        };
+      }
+      return {
+        ...v,
+        provisioningChecks: [],
+        provisioningChecksStatus: 'never_checked',
+      };
+    });
+    const topChecksStatus = ownedVaultIds.length === 0 && !hasUnavailableOwned
+      ? 'none'
+      : hasUnavailableOwned
+        ? 'unavailable'
+        : hasAnyChecks
+          ? 'available'
+          : 'never_checked';
+    return [200, {
+      vaults: enriched,
+      provisioningChecksStatus: topChecksStatus,
+      ...(hasUnavailableOwned ? { provisioningChecksError: 'PROVISIONING_CHECKS_UNAVAILABLE' } : {}),
+      storageStatus: {
+        configured: storageConfigured,
+        mode: objectStorage?.mode ?? 'pg-fallback',
+        releaseMode,
+      },
+      operatorWarnings,
+    }];
   }
 
   if (route === 'vault/create' && method === 'POST') {
     const projectId = String(body.projectId ?? '').trim();
     if (!projectId) throw new Denied('PROJECT_REQUIRED', 400);
-    const res = await one(
-      'SELECT mf_vault.create_vault($1, $2::uuid, $3, $4) AS result',
-      digest(token), projectId, body.storagePolicyOk === true, body.accessPolicyOk === true,
+    const rawAttemptId = body.attemptId === undefined || body.attemptId === null || String(body.attemptId).trim() === ''
+      ? null
+      : String(body.attemptId).trim();
+    if (rawAttemptId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAttemptId)) {
+      throw new Denied('INVALID_ATTEMPT_ID', 400);
+    }
+    const recheck = body.recheck === true;
+    // P0-01 / Finding #04: Independently verify private storage fixture, contents & boundary on the server.
+    // Missing object (null/404), wrong content, timeout, or exposed boundary NEVER promote to READY.
+    const releaseMode = isReleaseProfile(process.env);
+    let storageProbe = {
+      reachable: false,
+      ready: false,
+      contentMatched: false,
+      privateBoundaryVerified: false,
+      reason: 'STORAGE_NOT_CONFIGURED',
+    };
+    let serverStorageOk = false;
+    if (objectStorage?.enabled === true) {
+      storageProbe = await probeVaultStorage(objectStorage);
+      serverStorageOk = storageProbe.ready === true;
+    } else if (!releaseMode) {
+      const rlsProbe = await one("SELECT row_security_active('mf_uploads.media_object'::regclass) AS ok");
+      const rlsOk = Boolean(rlsProbe?.ok);
+      storageProbe = {
+        reachable: rlsOk,
+        ready: rlsOk,
+        contentMatched: rlsOk,
+        privateBoundaryVerified: rlsOk,
+        reason: rlsOk ? 'LOCAL_PG_FALLBACK_RLS_OK' : 'LOCAL_PG_FALLBACK_RLS_FAILED',
+      };
+      serverStorageOk = rlsOk;
+    }
+    const rlsAccessProbe = await one(
+      `SELECT (row_security_active('mf_vault.studio_vault'::regclass)
+           AND row_security_active('mf_vault.vault_grant'::regclass)) AS ok`,
     );
-    return [201, res.result];
+    const serverAccessOk = Boolean(rlsAccessProbe?.ok);
+    const effectiveStorageOk = serverStorageOk && (releaseMode ? true : body.storagePolicyOk !== false);
+    const effectiveAccessOk = serverAccessOk && (releaseMode ? true : body.accessPolicyOk !== false);
+    const res = await one(
+      'SELECT mf_vault.create_vault($1, $2::uuid, $3, $4, $5::uuid, $6::boolean) AS result',
+      digest(token), projectId, effectiveStorageOk, effectiveAccessOk, rawAttemptId, recheck,
+    );
+    return [201, {
+      ...res.result,
+      storageProbe: {
+        reachable: storageProbe.reachable,
+        ready: storageProbe.ready,
+        contentMatched: storageProbe.contentMatched,
+        privateBoundaryVerified: storageProbe.privateBoundaryVerified,
+        reason: storageProbe.reason,
+      },
+    }];
   }
 
   if (route === 'vault/grant' && method === 'POST') {

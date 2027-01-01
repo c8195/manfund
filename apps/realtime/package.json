@@ -1,0 +1,11 @@
+{
+  "name": "@manfund/realtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.mjs",
+    "build": "node -e \"import { readdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; for (const f of readdirSync('src').filter(x => x.endsWith('.mjs')).sort()) execFileSync(process.execPath, ['--check', 'src/' + f], { stdio: 'inherit' });\"",
+    "typecheck": "node -e \"import { readdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; for (const f of readdirSync('src').filter(x => x.endsWith('.mjs')).sort()) execFileSync(process.execPath, ['--check', 'src/' + f], { stdio: 'inherit' });\"",
+    "test": "node --test src/*.test.mjs"
+  }
+}

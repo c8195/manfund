@@ -1,13 +1,170 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "MAN-FUND Free Events, Alerts & Licensed Catalog Gates (Phase L5)", "version": "1.0.0" },
+  "info": {
+    "title": "MAN-FUND Free Events, Multi-Session Schedules, Podcasts & Licensed Catalog Gates (Phase L5 + M9)",
+    "version": "1.1.0",
+    "description": "Free community events, hierarchical multi-session schedules with MF-065 stream/venue privacy redaction, RFC 5545 .ics export, live-now state computation, non-monetized podcast directories with SSRF-safe RSS ingest, and fail-closed MF-076 catalog ingest tracking."
+  },
   "paths": {
-    "/api/v1/events/list": { "get": { "summary": "Privacy-safe public free events list (MF-061/065)" } },
-    "/api/v1/events/catalog-gates": { "get": { "summary": "External license-gate statuses (all default DISABLED, MF-069..077)" } },
-    "/api/v1/events/ics": { "get": { "summary": "Generate .ics calendar invite (MF-064)" } },
-    "/api/v1/events/create": { "post": { "summary": "Create free event (MF-061/068)" } },
-    "/api/v1/events/rsvp": { "post": { "summary": "Capacity-safe RSVP or automatic WAITLIST (MF-062)" } },
-    "/api/v1/events/alerts": { "post": { "summary": "Save search alert (MF-159)" } },
-    "/api/v1/events/takedown": { "post": { "summary": "File attribution correction/takedown request (MF-077)" } }
+    "/api/v1/events/openapi.json": {
+      "get": {
+        "summary": "Events OpenAPI 3.1 specification",
+        "responses": { "200": { "description": "OpenAPI JSON specification" } }
+      }
+    },
+    "/api/v1/events/list": {
+      "get": {
+        "summary": "Privacy-safe public free events list with liveState (MF-061/065)",
+        "responses": { "200": { "description": "Public events list" } }
+      }
+    },
+    "/api/v1/events/detail": {
+      "get": {
+        "summary": "Event detail with hierarchical sessions tree, liveState, and MF-065 streamUrl redaction",
+        "parameters": [
+          { "name": "eventId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Event detail with session tree" },
+          "400": { "description": "Invalid event ID" },
+          "404": { "description": "Event not found or draft inaccessible" }
+        }
+      }
+    },
+    "/api/v1/events/catalog-gates": {
+      "get": {
+        "summary": "External license-gate statuses (all default DISABLED, MF-069..077)",
+        "responses": { "200": { "description": "Licensed source gates" } }
+      }
+    },
+    "/api/v1/events/catalog-ingest-runs": {
+      "get": {
+        "summary": "Recent MF-076 catalog ingest runs and licensed_source_gate statuses",
+        "responses": { "200": { "description": "Licensed gates and recent ingest run history" } }
+      }
+    },
+    "/api/v1/events/ics": {
+      "get": {
+        "summary": "Generate RFC 5545 .ics calendar invite with parent event and child session VEVENTs (MF-064/065)",
+        "parameters": [
+          { "name": "eventId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "sessionId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "RFC 5545 VCALENDAR payload" },
+          "400": { "description": "Invalid event or session ID" },
+          "404": { "description": "Event or session not found" }
+        }
+      }
+    },
+    "/api/v1/events/create": {
+      "post": {
+        "summary": "Create free event (MF-061/068)",
+        "responses": {
+          "201": { "description": "Created event" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Paid ticketing disabled (ADR-012)" }
+        }
+      }
+    },
+    "/api/v1/events/rsvp": {
+      "post": {
+        "summary": "Capacity-safe RSVP or automatic WAITLIST (MF-062)",
+        "responses": {
+          "200": { "description": "RSVP confirmed or waitlisted" },
+          "401": { "description": "Authentication required" },
+          "404": { "description": "Event not found" }
+        }
+      }
+    },
+    "/api/v1/events/alerts": {
+      "post": {
+        "summary": "Save search alert (MF-159)",
+        "responses": {
+          "201": { "description": "Saved search alert created" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/v1/events/takedown": {
+      "post": {
+        "summary": "File attribution correction/takedown request (MF-077)",
+        "responses": {
+          "201": { "description": "Takedown request created" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/v1/events/sessions/upsert": {
+      "post": {
+        "summary": "Create or update a child event_session (organizer-only, ADR-012 free, cycle-checked)",
+        "responses": {
+          "200": { "description": "Updated session" },
+          "201": { "description": "Created session" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Organizer-only or ADR-012 paid ticketing disabled" },
+          "404": { "description": "Event or session not found" },
+          "409": { "description": "Session hierarchy cycle detected" }
+        }
+      }
+    },
+    "/api/v1/events/sessions/delete": {
+      "post": {
+        "summary": "Delete an event_session (organizer-only)",
+        "responses": {
+          "200": { "description": "Deleted session" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Organizer-only" },
+          "404": { "description": "Event or session not found" }
+        }
+      }
+    },
+    "/api/v1/events/podcasts": {
+      "get": {
+        "summary": "List published podcast shows (and caller-owned unpublished shows if authenticated)",
+        "responses": { "200": { "description": "Podcast shows list with episode counts and ingest status" } }
+      }
+    },
+    "/api/v1/events/podcasts/detail": {
+      "get": {
+        "summary": "Get podcast show metadata and ordered episodes",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "showId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Podcast show and episodes" },
+          "400": { "description": "Missing or invalid query parameter" },
+          "404": { "description": "Podcast show not found" }
+        }
+      }
+    },
+    "/api/v1/events/podcasts/upsert": {
+      "post": {
+        "summary": "Create or update a non-monetized podcast show (SSRF-validated feedUrl, ADR-012 enforced)",
+        "responses": {
+          "200": { "description": "Updated podcast show" },
+          "201": { "description": "Created podcast show" },
+          "400": { "description": "Validation or SSRF feedUrl error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Monetization disabled (ADR-012) or not show owner" },
+          "409": { "description": "Podcast slug already taken" }
+        }
+      }
+    },
+    "/api/v1/events/podcasts/ingest": {
+      "post": {
+        "summary": "Owner queues or runs bounded SSRF-safe RSS ingest for a podcast show",
+        "responses": {
+          "200": { "description": "Ingest queued or completed" },
+          "400": { "description": "Invalid request or RSS fetch/parse error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Not show owner or SSRF blocked" },
+          "404": { "description": "Podcast show not found" }
+        }
+      }
+    }
   }
 }

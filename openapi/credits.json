@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": { "title": "MAN-FUND Credits, Orgs & Role Profiles (Phase L1)", "version": "1.0.0" },
   "paths": {
+    "/api/v1/credits/openapi.json": { "get": { "summary": "Credits & Orgs OpenAPI 3.1 specification" } },
     "/api/v1/credits/public": { "get": { "summary": "Verified screen credits bridge (MF-140)" } },
     "/api/v1/credits/orgs": { "get": { "summary": "List org profiles, members & role groups" }, "post": { "summary": "Create studio/vendor org profile (MF-029/031)" } },
     "/api/v1/credits/fan-profile": { "post": { "summary": "Upsert limited fan/critic profile (MF-033)" } },
@@ -14,6 +15,13 @@
     "/api/v1/credits/transfers": { "post": { "summary": "Initiate dual-approval project owner transfer (MF-153)" } },
     "/api/v1/credits/transfers/accept": { "post": { "summary": "Incoming owner accepts transfer (MF-153)" } },
     "/api/v1/credits/transfers/finalize": { "post": { "summary": "Independent governance operator finalizes transfer (MF-153)" } },
-    "/api/v1/credits/passkeys": { "get": { "summary": "List passkey metadata (MF-005)" }, "post": { "summary": "Register passkey metadata (MF-005)" } }
+    "/api/v1/credits/passkeys": { "get": { "summary": "List passkey metadata (MF-005)" }, "post": { "summary": "Register passkey metadata (MF-005)" } },
+    "/api/v1/credits/orgs/showcases": { "get": { "summary": "List published org showcase pages (plus caller-owned drafts)" } },
+    "/api/v1/credits/orgs/showcases/detail": { "get": { "summary": "Get org showcase page detail by id or orgId+slug" } },
+    "/api/v1/credits/orgs/showcases/upsert": { "post": { "summary": "Org owner creates or updates a showcase page" } },
+    "/api/v1/credits/orgs/showcases/delete": { "post": { "summary": "Org owner deletes a showcase page" } },
+    "/api/v1/credits/orgs/leads/submit": { "post": { "summary": "Submit consent-gated lead enquiry on a published org showcase" } },
+    "/api/v1/credits/orgs/leads/inbox": { "get": { "summary": "Strictly owner-only org lead submission inbox" } },
+    "/api/v1/credits/orgs/leads/status": { "post": { "summary": "Org owner updates lead submission status (NEW/REVIEWED/ARCHIVED)" } }
   }
 }

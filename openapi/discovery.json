@@ -1,0 +1,581 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Discovery, Starter Packs, Collections, Custom Feeds, Search, SafeLink & OG Cards API (M6)",
+    "version": "1.0.0",
+    "description": "Starter packs with atomic bulk-follow and offline QR SVG, curated collections, ADR-009 FTS-first custom feeds, search operators and trends, DB-backed SafeLink rules and short links, dynamic PNG OG cards with sensitive-avatar hiding, oEmbed 1.0, and .well-known app/ATProto links."
+  },
+  "paths": {
+    "/api/v1/discovery/openapi.json": {
+      "get": {
+        "summary": "Discovery OpenAPI 3.1 specification",
+        "responses": { "200": { "description": "OpenAPI JSON specification" } }
+      }
+    },
+    "/api/v1/discovery/starter-packs": {
+      "get": {
+        "summary": "List starter packs (excluding blocked creators) or caller starter packs (?mine=1)",
+        "parameters": [
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "creatorHandle", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "mine", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1", "true", "false"] } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Starter pack summaries and nextCursor" },
+          "401": { "description": "Authentication required when mine=1" }
+        }
+      }
+    },
+    "/api/v1/discovery/starter-packs/detail": {
+      "get": {
+        "summary": "Get starter pack detail with hydrated non-blocked members, visible feed configs, and deterministic QR SVG",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "id", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Starter pack detail" },
+          "404": { "description": "Starter pack not found or creator blocked" }
+        }
+      }
+    },
+    "/api/v1/discovery/starter-packs/qr": {
+      "get": {
+        "summary": "Render deterministic offline QR SVG for a starter pack",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "id", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG QR code",
+            "content": { "image/svg+xml": { "schema": { "type": "string" } } }
+          },
+          "404": { "description": "Starter pack not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/starter-packs/upsert": {
+      "post": {
+        "summary": "Create or update an owned starter pack (resolves @handles server-side and validates feedIds visibility)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "packId": { "type": "string", "format": "uuid" },
+                  "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,64}$" },
+                  "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+                  "description": { "type": "string", "maxLength": 500 },
+                  "memberHandles": { "type": "array", "maxItems": 50, "items": { "type": "string" } },
+                  "memberAccountIds": { "type": "array", "maxItems": 50, "items": { "type": "string", "format": "uuid" } },
+                  "feedIds": { "type": "array", "maxItems": 5, "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Starter pack updated" },
+          "201": { "description": "Starter pack created" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden" },
+          "409": { "description": "Slug conflict" }
+        }
+      }
+    },
+    "/api/v1/discovery/starter-packs/delete": {
+      "post": {
+        "summary": "Delete an owned starter pack",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "packId": { "type": "string", "format": "uuid" },
+                  "slug": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Starter pack deleted" },
+          "403": { "description": "Owner required" },
+          "404": { "description": "Starter pack not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/starter-packs/bulk-follow": {
+      "post": {
+        "summary": "Atomically follow all eligible members of a starter pack in one database transaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "packId": { "type": "string", "format": "uuid" },
+                  "slug": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Atomic bulk-follow result" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Blocked user" },
+          "404": { "description": "Starter pack not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/collections": {
+      "get": {
+        "summary": "List public curated collections or caller collections (?mine=1)",
+        "parameters": [
+          { "name": "mine", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1", "true", "false"] } },
+          { "name": "ownerHandle", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Curated collections list" },
+          "401": { "description": "Authentication required when mine=1" }
+        }
+      }
+    },
+    "/api/v1/discovery/collections/detail": {
+      "get": {
+        "summary": "Get curated collection detail with live visibility/block-filtered items (404 for private non-owners)",
+        "parameters": [
+          { "name": "id", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "ownerHandle", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Collection detail" },
+          "404": { "description": "Collection not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/collections/upsert": {
+      "post": {
+        "summary": "Create or update an owned curated collection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "collectionId": { "type": "string", "format": "uuid" },
+                  "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+                  "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,80}$" },
+                  "description": { "type": "string", "maxLength": 500 },
+                  "visibility": { "type": "string", "enum": ["public", "unlisted", "private"] },
+                  "itemKind": { "type": "string", "enum": ["mixed", "post", "article", "opportunity", "profile"] },
+                  "items": { "type": "array", "maxItems": 100, "items": { "type": "object" } },
+                  "itemIds": { "type": "array", "maxItems": 100, "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Collection updated" },
+          "201": { "description": "Collection created" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Owner required" }
+        }
+      }
+    },
+    "/api/v1/discovery/collections/items": {
+      "post": {
+        "summary": "Add, remove, or reorder items in an owned curated collection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["collectionId", "op"],
+                "properties": {
+                  "collectionId": { "type": "string", "format": "uuid" },
+                  "op": { "type": "string", "enum": ["add", "remove", "reorder"] },
+                  "item": { "type": "object" },
+                  "items": { "type": "array", "items": { "type": "object" } },
+                  "itemId": { "type": "string", "format": "uuid" },
+                  "itemIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                  "orderedItemIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Collection items updated" },
+          "403": { "description": "Owner required" },
+          "404": { "description": "Collection not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/collections/delete": {
+      "post": {
+        "summary": "Delete an owned curated collection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["collectionId"],
+                "properties": { "collectionId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Collection deleted" },
+          "403": { "description": "Owner required" },
+          "404": { "description": "Collection not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/feeds/configs": {
+      "get": {
+        "summary": "List accessible custom feed configs (caller configs + public non-archived configs)",
+        "parameters": [
+          { "name": "mine", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1", "true", "false"] } }
+        ],
+        "responses": {
+          "200": { "description": "Feed configurations list" },
+          "401": { "description": "Authentication required when mine=1" }
+        }
+      }
+    },
+    "/api/v1/discovery/feeds/configs/upsert": {
+      "post": {
+        "summary": "Create or update an owned ADR-009 FTS-first custom feed configuration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "configId": { "type": "string", "format": "uuid" },
+                  "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+                  "slug": { "type": "string" },
+                  "description": { "type": "string", "maxLength": 300 },
+                  "targetingBucket": { "type": "string", "enum": ["all", "feed_new_user", "feed_casual_user", "feed_active_user", "feed_power_user", "digest"] },
+                  "chronologicalOnly": { "type": "boolean" },
+                  "isPublic": { "type": "boolean" },
+                  "isDefault": { "type": "boolean" },
+                  "lookbackHours": { "type": "integer", "minimum": 1, "maximum": 720 },
+                  "recencyWeight": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "tagWeight": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "followWeight": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "ftsWeight": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "diversityWeight": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "includeTags": { "type": "array", "maxItems": 16, "items": { "type": "string" } },
+                  "excludeTags": { "type": "array", "maxItems": 16, "items": { "type": "string" } },
+                  "languages": { "type": "array", "maxItems": 10, "items": { "type": "string" } },
+                  "semanticSearchEnabled": { "type": "boolean", "enum": [false] },
+                  "archived": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Feed config updated" },
+          "201": { "description": "Feed config created" },
+          "400": { "description": "Validation error or ADR_009_FTS_ONLY" },
+          "403": { "description": "Owner required" }
+        }
+      }
+    },
+    "/api/v1/discovery/feeds/configs/delete": {
+      "post": {
+        "summary": "Delete an owned custom feed configuration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["configId"],
+                "properties": { "configId": { "type": "string", "format": "uuid" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Feed config deleted" },
+          "403": { "description": "Owner required" },
+          "404": { "description": "Feed config not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/feeds/run": {
+      "get": {
+        "summary": "Execute an ADR-009 FTS-first custom feed ranking over visible posts and published articles",
+        "parameters": [
+          { "name": "configId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "targetingBucket", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Ranked custom feed items" },
+          "404": { "description": "Feed config not found" }
+        }
+      }
+    },
+    "/api/v1/discovery/search": {
+      "get": {
+        "summary": "Search posts, articles, starter packs, profiles, and opportunities with operators (from:, tag:, has:media, lang:, since:, until:) and HMAC-bound cursor",
+        "parameters": [
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "required": false, "schema": { "type": "string", "enum": ["all", "posts", "articles", "packs", "profiles", "opportunities"] } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Scoped search results" },
+          "400": { "description": "Invalid search date, range, or tampered cursor" }
+        }
+      }
+    },
+    "/api/v1/discovery/trends": {
+      "get": {
+        "summary": "Get trending hashtags ranked by distinct non-blocked authors",
+        "parameters": [
+          { "name": "windowHours", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 720 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 25 } }
+        ],
+        "responses": {
+          "200": { "description": "Trending tags ranked by distinct authors" }
+        }
+      }
+    },
+    "/api/v1/discovery/safelink/check": {
+      "get": {
+        "summary": "Inspect URL safety against SSRF guards and DB-backed SafeLink rules",
+        "parameters": [
+          { "name": "u", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "SafeLink verdict" } }
+      },
+      "post": {
+        "summary": "Inspect URL safety against SSRF guards and DB-backed SafeLink rules",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "properties": { "url": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "SafeLink verdict" } }
+      }
+    },
+    "/api/v1/discovery/safelink/rules": {
+      "get": {
+        "summary": "List SafeLink rules and cursor (governance operator + fresh MFA required)",
+        "responses": {
+          "200": { "description": "SafeLink rules and cursor" },
+          "403": { "description": "Privileged capability or fresh MFA required" }
+        }
+      },
+      "post": {
+        "summary": "Add or remove a SafeLink rule and advance cursor (governance operator + fresh MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url", "pattern", "action"],
+                "properties": {
+                  "eventType": { "type": "string", "enum": ["addRule", "removeRule"] },
+                  "url": { "type": "string" },
+                  "pattern": { "type": "string", "enum": ["domain", "url", "subdomain"] },
+                  "action": { "type": "string", "enum": ["allow", "warn", "block", "whitelist"] },
+                  "reason": { "type": "string", "maxLength": 300 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "SafeLink rule recorded" },
+          "403": { "description": "Privileged capability or fresh MFA required" }
+        }
+      }
+    },
+    "/api/v1/discovery/links/create": {
+      "post": {
+        "summary": "Create an SSRF-validated short link for /l/[slug] interstitial",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["targetUrl"],
+                "properties": {
+                  "slug": { "type": "string", "pattern": "^[A-Za-z0-9_-]{4,32}$" },
+                  "targetUrl": { "type": "string" },
+                  "targetType": { "type": "string", "enum": ["external", "starter_pack", "collection", "post", "article"] },
+                  "targetRefId": { "type": ["string", "null"], "format": "uuid" },
+                  "expiresAt": { "type": ["string", "null"], "format": "date-time" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Short link created" },
+          "400": { "description": "Blocked or invalid target URL" },
+          "401": { "description": "Authentication required" },
+          "409": { "description": "Slug conflict" }
+        }
+      }
+    },
+    "/api/v1/discovery/links/resolve": {
+      "get": {
+        "summary": "Resolve short link slug with SafeLink rule evaluation (no auto-redirect)",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Resolved short link interstitial payload" },
+          "404": { "description": "Short link not found or expired" }
+        }
+      }
+    },
+    "/api/v1/discovery/og-card": {
+      "get": {
+        "summary": "Render dynamic 1200x630 OpenGraph PNG card hiding sensitive/muted/blocked/labeled avatars",
+        "parameters": [
+          { "name": "kind", "in": "query", "required": false, "schema": { "type": "string", "enum": ["starter_pack", "collection", "article", "post", "profile"] } },
+          { "name": "id", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "ownerHandle", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "PNG OpenGraph card image",
+            "content": { "image/png": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "404": { "description": "Target not found or non-public" }
+        }
+      }
+    },
+    "/api/v1/discovery/og-card/self-sensitivity": {
+      "post": {
+        "summary": "Toggle caller self-marked sensitive avatar label for OG card rendering",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["sensitive"],
+                "properties": { "sensitive": { "type": "boolean" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Self-sensitivity updated" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/v1/discovery/og-card/labels": {
+      "post": {
+        "summary": "Issue or revoke a governance account label (governance operator + fresh MFA required)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["op", "accountId", "labelVal"],
+                "properties": {
+                  "op": { "type": "string", "enum": ["issue", "revoke"] },
+                  "accountId": { "type": "string", "format": "uuid" },
+                  "labelVal": { "type": "string", "enum": ["!hide", "!warn", "porn", "sexual", "nudity", "graphic-media", "gore", "sensitive", "impersonation", "scam", "spam"] },
+                  "reason": { "type": "string", "maxLength": 300 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Account label updated" },
+          "403": { "description": "Privileged capability or fresh MFA required" }
+        }
+      }
+    },
+    "/api/v1/discovery/oembed": {
+      "get": {
+        "summary": "oEmbed 1.0 JSON endpoint (strictly PUBLIC / PUBLISHED-only, ignores session cookies)",
+        "parameters": [
+          { "name": "url", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "format", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "maxwidth", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 200, "maximum": 800 } }
+        ],
+        "responses": {
+          "200": { "description": "oEmbed 1.0 rich JSON payload" },
+          "400": { "description": "Invalid oEmbed URL" },
+          "404": { "description": "Public target not found" },
+          "501": { "description": "Unsupported oEmbed format" }
+        }
+      }
+    },
+    "/api/v1/discovery/.well-known/apple-app-site-association": {
+      "get": {
+        "summary": "Apple Universal Links association JSON",
+        "responses": { "200": { "description": "AASA JSON" } }
+      }
+    },
+    "/api/v1/discovery/.well-known/assetlinks.json": {
+      "get": {
+        "summary": "Android Digital Asset Links JSON",
+        "responses": { "200": { "description": "Asset links JSON" } }
+      }
+    },
+    "/api/v1/discovery/.well-known/atproto-did": {
+      "get": {
+        "summary": "ATProto DID text/plain document",
+        "responses": {
+          "200": {
+            "description": "Synthetic DID string",
+            "content": { "text/plain": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  }
+}

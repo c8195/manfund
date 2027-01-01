@@ -110,6 +110,15 @@ export function createSessionManager({ mfa, events } = {}) {
       });
     },
 
+    revokeSession({ accountId, sessionId, now = Date.now() }) {
+      events?.record({ accountId, type: 'session.revoked', now });
+      for (const record of sessions.values()) {
+        if (record.accountId === accountId && record.sessionId === sessionId && record.revokedAt === null) {
+          record.revokedAt = now;
+        }
+      }
+    },
+
     revokeDevice({ accountId, deviceId, now = Date.now() }) {
       events?.record({ accountId, type: 'session.revoked', now });
       revokedDevices.set(deviceKey(accountId, deviceId), now);

@@ -7,13 +7,55 @@ test('worker refuses an absent restricted pool', async () => {
   await assert.rejects(processNextUpload(null), /WORKER_POOL_REQUIRED/);
 });
 
-test('scanner outage rolls back without publication', async () => {
-  const calls = [];
-  const client = { query: async sql => { calls.push(sql); if (sql.includes('AS ok')) return { rows: [{ ok: true }] }; if (sql.includes('SKIP LOCKED')) return { rows: [{ id: 'fixture', private_bytes: Buffer.from('fixture'), original_sha256: createHash('sha256').update('fixture').digest('hex') }] }; return { rows: [] }; }, release() {} };
-  const result = await processNextUpload({ connect: async () => client }, async () => { throw Error('offline'); });
+test('scanner outage closes claim transaction before scan and leaves pending without CLEAN update', async () => {
+  const events = [];
+  let inTx = false;
+  let txOpenDuringScan = null;
+  let releasedBeforeScan = false;
+  let clientSeq = 0;
+
+  const pool = {
+    async connect() {
+      const cid = ++clientSeq;
+      return {
+        async query(sql) {
+          events.push({ cid, sql });
+          if (sql === 'BEGIN') inTx = true;
+          if (sql === 'COMMIT' || sql === 'ROLLBACK') inTx = false;
+          if (sql.includes('AS ok')) return { rows: [{ ok: true }] };
+          if (sql.includes('SKIP LOCKED')) {
+            return {
+              rows: [{
+                id: 'fixture',
+                private_bytes: Buffer.from('fixture'),
+                original_sha256: createHash('sha256').update('fixture').digest('hex'),
+              }],
+            };
+          }
+          return { rows: [] };
+        },
+        release() {
+          events.push({ cid, released: true });
+          if (cid === 1) releasedBeforeScan = !inTx;
+        },
+      };
+    },
+  };
+
+  const result = await processNextUpload(pool, async () => {
+    txOpenDuringScan = inTx;
+    events.push({ scannerCalled: true });
+    throw Error('offline');
+  });
+
   assert.equal(result.status, 'PENDING_SCAN');
-  assert.ok(calls.includes('ROLLBACK'));
-  assert.ok(!calls.some(c => c.includes("scan_status='CLEAN'")));
+  assert.equal(txOpenDuringScan, false);
+  assert.equal(releasedBeforeScan, true);
+  const commitIdx = events.findIndex(e => e.sql === 'COMMIT');
+  const scannerIdx = events.findIndex(e => e.scannerCalled === true);
+  assert.ok(commitIdx !== -1 && scannerIdx !== -1 && commitIdx < scannerIdx);
+  assert.ok(!events.some(e => typeof e.sql === 'string' && e.sql.includes("scan_status='CLEAN'")));
+  assert.ok(!events.some(e => typeof e.sql === 'string' && e.sql.includes('UPDATE mf_uploads.media_object')));
 });
 
 test('malware verdict flags the portfolio and commits without a derivative', async () => {

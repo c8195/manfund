@@ -1,0 +1,32 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Local Sandbox Gated Features API",
+    "version": "1.0.0",
+    "description": "Local portfolio-safe mock/sandbox APIs for ADR-012, ADR-019, ADR-020, federation_gate, MF-069..MF-077/MF-099, and B09 pilot enrollment toggle. Zero real money, real biometrics, external network calls, or live public intake."
+  },
+  "paths": {
+    "/api/v1/sandbox/overview": { "get": { "summary": "List all sandbox gated-feature state for the signed-in account", "responses": { "200": { "description": "Sandbox overview" }, "401": { "description": "Auth required" } } } },
+    "/api/v1/sandbox/openapi.json": { "get": { "summary": "Sandbox OpenAPI 3.1 contract", "responses": { "200": { "description": "OpenAPI JSON" } } } },
+    "/api/v1/sandbox/adr012/escrow/hold": { "post": { "summary": "Create mock ADR-012 escrow hold", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/adr012/escrow/transition": { "post": { "summary": "Release or refund mock ADR-012 escrow hold", "responses": { "200": { "description": "Updated" }, "409": { "description": "Not held" } } } },
+    "/api/v1/sandbox/adr012/tickets/purchase": { "post": { "summary": "Create mock ADR-012 ticket order", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/adr012/tickets/refund": { "post": { "summary": "Refund mock ADR-012 ticket order", "responses": { "200": { "description": "Refunded" } } } },
+    "/api/v1/sandbox/adr012/invoices/create": { "post": { "summary": "Create mock ADR-012 GST invoice", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/adr012/invoices/pay": { "post": { "summary": "Mark mock ADR-012 invoice paid", "responses": { "200": { "description": "Paid (mock)" } } } },
+    "/api/v1/sandbox/adr012/sponsors/create": { "post": { "summary": "Create mock ADR-012 sponsor campaign", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/adr012/investments/create": { "post": { "summary": "Create mock ADR-012 recoupment waterfall", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/adr019/attendance/issue": { "post": { "summary": "Issue mock ADR-019 QR or opt-in mock biometric check-in", "responses": { "201": { "description": "Issued" } } } },
+    "/api/v1/sandbox/adr019/attendance/checkin": { "post": { "summary": "Record mock ADR-019 check-in or check-out", "responses": { "200": { "description": "Updated" } } } },
+    "/api/v1/sandbox/adr020/videos/create": { "post": { "summary": "Queue mock ADR-020 bounded video preview", "responses": { "201": { "description": "Queued" } } } },
+    "/api/v1/sandbox/adr020/videos/transcode": { "post": { "summary": "Advance mock ADR-020 HLS transcode job", "responses": { "200": { "description": "Updated" } } } },
+    "/api/v1/sandbox/federation/activity/publish": { "post": { "summary": "Publish simulated ActivityPub object", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/federation/activity/withdraw": { "post": { "summary": "Withdraw simulated ActivityPub object as R06 Tombstone", "responses": { "200": { "description": "Withdrawn" } } } },
+    "/api/v1/sandbox/federation/fasp/register": { "post": { "summary": "Register simulated FASP provider", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/catalog/ingest": { "post": { "summary": "Ingest mock licensed catalog item", "responses": { "201": { "description": "Ingested" } } } },
+    "/api/v1/sandbox/catalog/takedown": { "post": { "summary": "Mark mock catalog item taken down", "responses": { "200": { "description": "Taken down" } } } },
+    "/api/v1/sandbox/pilot/config": { "post": { "summary": "Update sandbox B09 pilot enrollment toggle", "responses": { "200": { "description": "Updated" } } } },
+    "/api/v1/sandbox/pilot/requests/create": { "post": { "summary": "Create synthetic B09 pilot request", "responses": { "201": { "description": "Created" } } } },
+    "/api/v1/sandbox/pilot/requests/decide": { "post": { "summary": "Decide synthetic B09 pilot request", "responses": { "200": { "description": "Decided" }, "409": { "description": "Sandbox pilot closed or cohort full" } } } }
+  }
+}

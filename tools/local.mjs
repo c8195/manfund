@@ -7,7 +7,19 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { localPostgres } from '../db/local-postgres.mjs';
 import { startApi } from '../apps/api/dist/bootstrap.js';
+import { startRealtimeGateway } from '../apps/realtime/src/main.mjs';
 import { processNextUpload } from '../packages/uploads/postgres-worker.mjs';
+
+async function reserveLoopbackPort(requestedPort, label) {
+  if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) {
+    throw new Error(`Invalid ${label} port`);
+  }
+  const reservation = createServer().listen(requestedPort, '127.0.0.1');
+  await once(reservation, 'listening');
+  const { port } = reservation.address();
+  await new Promise(resolve => reservation.close(resolve));
+  return port;
+}
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cleanup = [];
@@ -56,20 +68,40 @@ try {
     process.env.OIDC_BRIDGE_SECRET = oidcBridgeSecret;
     console.log('OIDC bridge enabled for', process.env.OIDC_ISSUER);
   }
+  const webPort = await reserveLoopbackPort(Number(process.env.WEB_PORT || 0), 'web');
+  const realtimePort = await reserveLoopbackPort(Number(process.env.REALTIME_PORT || 0), 'realtime');
+  const realtimeOrigins = Array.from(new Set([
+    `http://127.0.0.1:${webPort}`,
+    `http://localhost:${webPort}`,
+    ...String(process.env.REALTIME_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
+  ]));
+  process.env.REALTIME_ALLOWED_ORIGINS = realtimeOrigins.join(',');
+  process.env.REALTIME_PORT = String(realtimePort);
+
   const api = await startApi({ port: Number(process.env.API_PORT || 0), pool: fixture.pool, authPool: fixture.authPool });
   cleanup.push(() => api.close());
   const apiUrl = await api.getUrl();
-  const port = Number(process.env.WEB_PORT || 0);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid web port');
-  const reservation = createServer().listen(port, '127.0.0.1');
-  await once(reservation, 'listening');
-  const webPort = reservation.address().port;
-  await new Promise(resolve => reservation.close(resolve));
+
+  const realtime = await startRealtimeGateway({
+    port: realtimePort,
+    host: '127.0.0.1',
+    allowedOrigins: realtimeOrigins,
+    workerPool: fixture.workerPool,
+    authPool: fixture.authPool,
+    authCheckIntervalMs: 5000,
+  });
+  cleanup.push(() => realtime.close());
+  const realtimeUrl = typeof realtime.getUrl === 'function'
+    ? await realtime.getUrl()
+    : (realtime.url || `http://127.0.0.1:${realtimePort}`);
+
   const web = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(webPort)], {
     cwd: new URL('../apps/web/', import.meta.url),
     env: {
       ...process.env,
       API_PORT: new URL(apiUrl).port,
+      REALTIME_PORT: String(realtimePort),
+      REALTIME_ALLOWED_ORIGINS: realtimeOrigins.join(','),
       NEXT_TELEMETRY_DISABLED: '1',
       ...(oidcBridgeSecret ? { OIDC_BRIDGE_SECRET: oidcBridgeSecret } : {}),
     },
@@ -84,15 +116,44 @@ try {
     web.once('exit', code => { clearTimeout(timer); reject(new Error('Web exited ' + code)); });
     web.stdout.on('data', chunk => { if (chunk.toString().includes('Ready in')) { clearTimeout(timer); resolve(); } });
   });
-  const worker = execFileSync(process.execPath, ['apps/worker/dist/main.js'], { cwd: root, timeout: 10000 });
-  process.stdout.write(worker);
+  const checkingRun = process.argv.includes('--studio-check') || process.argv.includes('--check');
+  if (checkingRun) {
+    const worker = execFileSync(process.execPath, ['apps/worker/dist/main.js'], { cwd: root, timeout: 10000 });
+    process.stdout.write(worker);
+  } else {
+    // P1-05: Run continuous worker polling during interactive local sessions (external providers disabled).
+    const pgPort = String(fixture.authPool?.options?.port ?? fixture.pool?.options?.port ?? '');
+    const workerProc = spawn(process.execPath, ['apps/worker/dist/main.js', '--poll'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        MANFUND_WORKER_MODE: 'poll',
+        WORKER_PG_HOST: '127.0.0.1',
+        WORKER_PG_PORT: pgPort,
+        WORKER_PG_DATABASE: 'manfund_synthetic',
+        WORKER_PG_USER: 'mf_processor',
+        WORKER_POLL_MS: process.env.WORKER_POLL_MS || '5000',
+      },
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    cleanup.push(async () => {
+      if (workerProc.exitCode === null) {
+        workerProc.kill('SIGTERM');
+        await Promise.race([once(workerProc, 'exit'), new Promise(r => setTimeout(r, 4000))]);
+      }
+    });
+  }
   const webUrl = 'http://127.0.0.1:' + webPort;
   const response = await fetch(apiUrl + '/api/v1/health/ready');
   if (response.status !== 200 || (await response.json()).status !== 'ready') throw new Error('API readiness failed');
+  const rtHealth = await fetch(realtimeUrl + '/api/v1/realtime/health');
+  if (rtHealth.status !== 200 || (await rtHealth.json()).status !== 'ok') throw new Error('Realtime readiness failed');
   const page = await fetch(webUrl);
   if (page.status !== 200 || !(await page.text()).includes('data-ready="true"')) throw new Error('Web readiness failed');
   console.log('MAN-FUND web ' + webUrl);
   console.log('MAN-FUND API ' + apiUrl);
+  console.log('MAN-FUND realtime ' + realtimeUrl);
+  console.log(`MAN-FUND status: db=READY api=READY realtime=READY web=READY worker=${checkingRun ? 'ONE_SHOT_CHECK' : 'CONTINUOUS_POLL'} uploads=LOCAL_SCAN media=LOCAL_SHARP schedule=ACTIVE delivery=SIMULATED_EXTERNAL_DISABLED`);
   if (process.argv.includes('--studio-check')) {
     try {
       const check = spawn(process.env.STUDIO_PYTHON || 'python', ['-B', 'tools/studio-check.py', webUrl],

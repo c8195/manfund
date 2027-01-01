@@ -125,9 +125,33 @@ export const onboardingMachine = setup({
 export function sanitizeNextPath(raw: string | null | undefined): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const trimmed = raw.trim();
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return null;
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) return null;
-  if (trimmed.startsWith('/login') || trimmed.startsWith('/signup')) return null;
-  return trimmed;
+  if (/^\/%(?:2f|5c)/i.test(trimmed)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, 'https://manfund.invalid');
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== 'https://manfund.invalid') return null;
+  if (/^\/%(?:2f|5c)/i.test(parsed.pathname)) return null;
+  let decodedPath = parsed.pathname;
+  try {
+    decodedPath = decodeURIComponent(parsed.pathname);
+  } catch {
+    return null;
+  }
+  if (/[\u0000-\u001f\u007f\\]/.test(decodedPath) || decodedPath.startsWith('//')) return null;
+  const lowerPath = parsed.pathname.toLowerCase();
+  const lowerDecoded = decodedPath.toLowerCase();
+  if (
+    /^\/(?:login|signup|api)(?:\/|$)/.test(lowerPath) ||
+    /^\/(?:login|signup|api)(?:\/|$)/.test(lowerDecoded)
+  ) {
+    return null;
+  }
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
 }
 
 export function getStageTargetUrl(stage: AccountStage): string {
@@ -173,8 +197,27 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-// Always accessible regardless of onboarding stage (public cards, support, safety, dev hub, public L2/L4/L5 browse).
-const ALWAYS_ALLOWED_PREFIXES = ['/u', '/help', '/safety', '/transparency', '/studio', '/marketplace', '/community', '/events'];
+// Always accessible regardless of onboarding stage (public cards, support, safety, dev hub, public L2/L4/L5/M6/M9 discovery browse, public post threads, articles, spaces, podcasts, org showcases, SafeLink interstitials & embeds).
+const ALWAYS_ALLOWED_PREFIXES = [
+  '/u',
+  '/help',
+  '/safety',
+  '/transparency',
+  '/studio',
+  '/marketplace',
+  '/community',
+  '/post',
+  '/events',
+  '/articles',
+  '/discover',
+  '/starter-packs',
+  '/collections',
+  '/spaces',
+  '/podcasts',
+  '/orgs',
+  '/l',
+  '/embed',
+];
 
 // Strictly requires a completed session + verified contacts + 18+ consent + handle + profile.
 const PROTECTED_WORKSPACE_PREFIXES = [
@@ -189,6 +232,15 @@ const PROTECTED_WORKSPACE_PREFIXES = [
   '/portfolio',
   '/credits',
   '/prodops',
+  '/sandbox',
+  '/channels',
+  '/messages',
+  '/bookmarks',
+  '/media',
+  '/moderation',
+  '/articles/new',
+  '/bots',
+  '/oauth',
   '/admin',
   '/reviews',
 ];
@@ -206,7 +258,10 @@ export function resolveRouteRedirect(
   search: string = '',
 ): string | null {
   if (stage === 'CHECKING') return null;
-  if (matchesPrefix(pathname, ALWAYS_ALLOWED_PREFIXES)) return null;
+  // Check protected workspace prefixes (e.g. /articles/new) BEFORE ALWAYS_ALLOWED_PREFIXES matches /articles
+  if (!matchesPrefix(pathname, ALL_AUTH_REQUIRED_PREFIXES) && matchesPrefix(pathname, ALWAYS_ALLOWED_PREFIXES)) {
+    return null;
+  }
 
   const currentFull = `${pathname}${search || ''}`;
 
@@ -245,7 +300,9 @@ export function resolveRouteRedirect(
     const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
     if (pathname === '/login' && params.get('stay') === '1') return null;
     const safeNext = sanitizeNextPath(params.get('next'));
-    return safeNext?.split('?')[0] === '/onboarding' ? '/' : safeNext ?? '/';
+    if (!safeNext) return '/';
+    const safePath = safeNext.split(/[?#]/)[0]?.toLowerCase();
+    return safePath === '/onboarding' ? '/' : safeNext;
   }
 
   return null;

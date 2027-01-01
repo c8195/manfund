@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1.7
+# Digest-pinning policy (#112): node:26.15.1-alpine pins the exact Node v26.15.1
+# runtime tag; immutable @sha256: multi-arch digest pinning is applied during
+# connected registry release builds (offline build environments cannot resolve
+# remote registry manifest digests).
+FROM node:26.15.1-alpine AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+ENV COREPACK_ENABLE_NETWORK=0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/realtime/package.json apps/realtime/package.json
+COPY apps/worker/package.json apps/worker/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages ./packages
+COPY tools ./tools
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/worker ./apps/worker
+RUN pnpm --filter @manfund/worker run build
+
+FROM node:26.15.1-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    MANFUND_WORKER_MODE=poll \
+    WORKER_HEALTH_HOST=127.0.0.1 \
+    WORKER_HEALTH_PORT=3003
+RUN addgroup -S manfund && adduser -S -G manfund manfund
+COPY --from=builder --chown=manfund:manfund /app/node_modules ./node_modules
+COPY --from=builder --chown=manfund:manfund /app/apps/worker/node_modules ./apps/worker/node_modules
+COPY --from=builder --chown=manfund:manfund /app/package.json ./package.json
+COPY --from=builder --chown=manfund:manfund /app/apps/worker/dist ./apps/worker/dist
+COPY --from=builder --chown=manfund:manfund /app/apps/worker/package.json ./apps/worker/package.json
+COPY --from=builder --chown=manfund:manfund /app/packages ./packages
+USER manfund
+EXPOSE 3003
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3003/healthz || exit 1
+CMD ["node", "apps/worker/dist/main.js", "--poll"]

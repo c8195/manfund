@@ -1,12 +1,12 @@
 'use client';
 
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 /**
  * Apple-inspired spring physics: crisp, weighted, zero bouncy wobble.
- * Automatically respects OS-level prefers-reduced-motion via MotionConfig.
+ * Automatically respects OS-level prefers-reduced-motion via MotionConfig and useReducedMotion.
  */
 export const APPLE_SPRING = {
   type: 'spring' as const,
@@ -28,14 +28,15 @@ export function MotionRoot({ children }: { children: ReactNode }) {
 
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const prefersReduced = useReducedMotion();
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={pathname}
-        initial={{ opacity: 0, y: 10 }}
+        initial={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -6 }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+        exit={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: -6 }}
+        transition={prefersReduced ? { duration: 0 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         {children}
       </motion.div>
@@ -52,12 +53,13 @@ export function Reveal({
   delay?: number;
   className?: string;
 }) {
+  const prefersReduced = useReducedMotion();
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y: 14 }}
+      initial={prefersReduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ ...APPLE_SPRING, delay }}
+      transition={prefersReduced ? { duration: 0 } : { ...APPLE_SPRING, delay }}
     >
       {children}
     </motion.div>
@@ -71,15 +73,16 @@ export function InteractiveCard({
 }: {
   children: ReactNode;
   className?: string;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
 }) {
+  const prefersReduced = useReducedMotion();
   return (
     <motion.div
       className={className}
       style={style}
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.99 }}
-      transition={APPLE_SNAPPY}
+      whileHover={prefersReduced ? undefined : { y: -2 }}
+      whileTap={prefersReduced ? undefined : { scale: 0.99 }}
+      transition={prefersReduced ? { duration: 0 } : APPLE_SNAPPY}
     >
       {children}
     </motion.div>
@@ -87,12 +90,13 @@ export function InteractiveCard({
 }
 
 export function ActivePill({ layoutId }: { layoutId: string }) {
+  const prefersReduced = useReducedMotion();
   return (
     <motion.span
       layoutId={layoutId}
       className="mf-nav-pill-bg"
       aria-hidden="true"
-      transition={APPLE_SNAPPY}
+      transition={prefersReduced ? { duration: 0 } : APPLE_SNAPPY}
     />
   );
 }

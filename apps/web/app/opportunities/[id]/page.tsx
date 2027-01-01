@@ -5,10 +5,11 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Save, Send, ShieldCheck, Users } f
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
-import { useAuth } from '../../../lib/auth-context';
 import { OpeningPlanEditor } from '../../../components/hiring-completion';
+import { Alert, Badge, ErrorBoundary, Field, Skeleton, Stepper, ToggleSwitch } from '../../../components/ui';
+import { apiGet, apiPost, formatApiError } from '../../../lib/api';
+import { useAuth } from '../../../lib/auth-context';
+import { useI18n } from '../../../lib/i18n';
 import { resolveApplyWizardStep } from '../../../lib/workflow-machine';
 
 interface DetailOpportunity {
@@ -40,6 +41,7 @@ export default function OpportunityDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? '';
   const { account } = useAuth();
+  const { t } = useI18n();
   const accountId = account?.accountId;
   const queryClient = useQueryClient();
 
@@ -59,8 +61,8 @@ export default function OpportunityDetailPage() {
   const load = useCallback(async () => {
     setLoading(true);
     const [detailRes, appsRes] = await Promise.all([
-      apiFetch<{ opportunity: DetailOpportunity; draft: DraftState | null }>(`opportunities/detail?id=${encodeURIComponent(id)}`),
-      accountId ? apiFetch<{ applications?: ExistingApp[] }>('hiring/applications') : Promise.resolve(null),
+      apiGet<'opportunities/detail', { opportunity: DetailOpportunity; draft: DraftState | null }>('opportunities/detail', { id }),
+      accountId ? apiGet<'hiring/applications', { applications?: ExistingApp[] }>('hiring/applications') : Promise.resolve(null),
     ]);
     setLoading(false);
     if (detailRes.ok) {
@@ -89,8 +91,9 @@ export default function OpportunityDetailPage() {
   async function submitAssessment(taskId: string) {
     if (busy || !answers[taskId]?.trim()) return;
     setBusy(true);
-    const res = await apiFetch('opportunities/assessments/attempt', {
-      method: 'POST', body: { taskId, submissionSummary: answers[taskId].trim() },
+    const res = await apiPost('opportunities/assessments/attempt', {
+      taskId,
+      submissionSummary: answers[taskId].trim(),
     });
     setBusy(false);
     if (!res.ok) {
@@ -98,17 +101,22 @@ export default function OpportunityDetailPage() {
       return;
     }
     setNotice(null);
-    setOpp(current => current && ({ ...current, assessmentTasks: current.assessmentTasks.map(
-      task => task.id === taskId ? { ...task, submitted: true } : task,
-    ) }));
+    setOpp((current) => current && ({
+      ...current,
+      assessmentTasks: current.assessmentTasks.map((task) =>
+        task.id === taskId ? { ...task, submitted: true } : task,
+      ),
+    }));
   }
 
   async function saveDraftAndContinue() {
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch<DraftState>('opportunities/drafts', {
-      method: 'POST',
-      body: { opportunityId: id, coverNote, qualifyingBasis, expectedVersion: draft?.version },
+    const res = await apiPost<'opportunities/drafts', DraftState>('opportunities/drafts', {
+      opportunityId: id,
+      coverNote,
+      qualifyingBasis,
+      expectedVersion: draft?.version,
     });
     setBusy(false);
     if (!res.ok) {
@@ -124,16 +132,12 @@ export default function OpportunityDetailPage() {
     if (!draft) return;
     setBusy(true);
     setNotice(null);
-    // Submit formal B06 hiring application (creates mf_hiring.application + notifies project owner!).
-    const res = await apiFetch<ExistingApp>('hiring/applications/submit', {
-      method: 'POST',
-      body: {
-        opportunityId: id,
-        coverNote: coverNote.trim(),
-        qualifyingBasis,
-        contactConsentEmail: consentEmail,
-        contactConsentPhone: consentPhone,
-      },
+    const res = await apiPost<'hiring/applications/submit', ExistingApp>('hiring/applications/submit', {
+      opportunityId: id,
+      coverNote: coverNote.trim(),
+      qualifyingBasis,
+      contactConsentEmail: consentEmail,
+      contactConsentPhone: consentPhone,
     });
     setBusy(false);
     if (!res.ok) {
@@ -142,9 +146,8 @@ export default function OpportunityDetailPage() {
     }
     setExistingApp(res.data);
     if (draft.status === 'DRAFT') {
-      const draftRes = await apiFetch<DraftState>('opportunities/drafts/submit', {
-        method: 'POST',
-        body: { draftId: draft.id },
+      const draftRes = await apiPost<'opportunities/drafts/submit', DraftState>('opportunities/drafts/submit', {
+        draftId: draft.id,
       });
       if (draftRes.ok) setDraft(draftRes.data);
     }
@@ -153,7 +156,13 @@ export default function OpportunityDetailPage() {
     setNotice({ tone: 'success', text: 'Formal application submitted! The project owner has been notified.' });
   }
 
-  if (loading) return <div className="mf-card">Loading role call…</div>;
+  if (loading) {
+    return (
+      <div className="mf-card" style={{ maxWidth: 860, margin: '0 auto' }}>
+        <Skeleton count={5} label={t('loading')} />
+      </div>
+    );
+  }
   if (!opp) {
     return (
       <div className="mf-card mf-stack" style={{ maxWidth: 640, margin: '2rem auto', textAlign: 'center' }}>
@@ -230,7 +239,10 @@ export default function OpportunityDetailPage() {
         )}
       </section>
 
-      <OpeningPlanEditor key={`${id}:${accountId}`} opportunityId={id} editable={opp.isOwner} tasks={opp.assessmentTasks} />
+      <ErrorBoundary>
+        <OpeningPlanEditor key={`${id}:${accountId}`} opportunityId={id} editable={opp.isOwner} tasks={opp.assessmentTasks} />
+      </ErrorBoundary>
+
       {opp.isOwner ? (
         <section className="mf-card mf-row-between">
           <div>
@@ -253,8 +265,6 @@ export default function OpportunityDetailPage() {
               <span className="mf-muted">Sign in to save a draft and submit a formal application.</span>
               <Link href={`/login?next=${encodeURIComponent(`/opportunities/${id}`)}`} className="mf-btn mf-btn-primary mf-btn-sm">Sign in</Link>
             </div>
-          ) : opp.isOwner ? (
-            <Link href="/applications?tab=owner">Review incoming applications</Link>
           ) : wizardStep === 'submitted' && existingApp ? (
             <div className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
               <div className="mf-row">
@@ -279,13 +289,12 @@ export default function OpportunityDetailPage() {
                       <option value="PROVISIONAL_PENDING_REVIEW">Provisional pending review</option>
                       <option value="CLEARED_PORTFOLIO">Cleared portfolio item</option>
                       <option value="ASSESSMENT_PASS">Independently reviewed craft qualification</option>
-
                     </select>
                   </Field>
                   {qualifyingBasis === 'PROVISIONAL_PENDING_REVIEW' && (
                     opp.assessmentTasks.length === 0 ? (
                       <p>No public assessment is available for this role. You can save a draft or use cleared work.</p>
-                    ) : opp.assessmentTasks.map(task => (
+                    ) : opp.assessmentTasks.map((task) => (
                       <section className="mf-card-subtle mf-stack-sm" key={task.id}>
                         <strong>{task.title} · {task.minutes} minutes</strong>
                         {task.materials && <p>{task.materials}</p>}
@@ -293,7 +302,7 @@ export default function OpportunityDetailPage() {
                           <>
                             <Field htmlFor={task.id} label="Assessment submission">
                               <textarea id={task.id} className="mf-textarea" disabled={busy}
-                                value={answers[task.id] ?? ''} onChange={e => setAnswers({ ...answers, [task.id]: e.target.value })} />
+                                value={answers[task.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [task.id]: e.target.value })} />
                             </Field>
                             <button type="button" className="mf-btn mf-btn-secondary"
                               disabled={busy || !answers[task.id]?.trim()} onClick={() => submitAssessment(task.id)}>

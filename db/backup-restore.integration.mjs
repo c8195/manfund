@@ -38,7 +38,13 @@ test('synthetic database dump restores schema, committed data and permissions in
   const args = config => ['-h', '127.0.0.1', '-p', String(config.port), '-U', 'mf_bootstrap', '-d', 'manfund_synthetic'];
   const rtoStart = Date.now();
   execFileSync(executable('pg_dump'), [...args(sourceConfig), '-Fc', '-f', dump], { timeout: 30000 });
-  execFileSync(executable('pg_restore'), [...args(targetConfig), '--clean', '--if-exists', '--exit-on-error', dump], { timeout: 30000 });
+  // PG19 declarative partitions (0061) fail `pg_restore --clean` on inherited child PKs;
+  // restore into a freshly recreated empty database matching real disaster recovery.
+  target.stop();
+  target.sql('DROP DATABASE IF EXISTS manfund_synthetic;', { db: 'postgres' });
+  target.sql('CREATE DATABASE manfund_synthetic;', { db: 'postgres' });
+  target.start();
+  execFileSync(executable('pg_restore'), [...args(targetConfig), '--exit-on-error', dump], { timeout: 30000 });
   const rtoMs = Date.now() - rtoStart;
   target.stop();
   assert.match(target.sql("SELECT count(*)=1 AS ok FROM mf_identity.account WHERE email_normalized='restore@example.invalid';"), /ok = "t"/);

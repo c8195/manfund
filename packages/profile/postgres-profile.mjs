@@ -1,4 +1,5 @@
 import { approvedReelUrl } from './reel-url.mjs';
+import { databaseIdentityGuardSql } from '../platform/runtime-config.mjs';
 import { sanitizeLinks } from './profiles.mjs';
 import { createOnboardingWizard } from './onboarding.mjs';
 import { createContextualHelp } from './contextual-help.mjs';
@@ -7,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { normalizeHandle } from './handles.mjs';
 import { CRAFT_DEPARTMENTS, projectPublicCraftAttributes, validateCraftAttributes } from './craft-schemas.mjs';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest();
 const unavailable = [503, { error: 'PROFILE_UNAVAILABLE' }];
 
@@ -34,7 +36,7 @@ export async function postgresProfile(pool, request) {
     await client.query('BEGIN');
     await client.query('SET LOCAL search_path = pg_catalog, mf_profile, mf_identity');
     await client.query("SET LOCAL statement_timeout = '3s'");
-    const guard = await client.query(`SELECT current_database()='manfund_synthetic'
+    const guard = await client.query(`SELECT ${databaseIdentityGuardSql()}
       AND current_user='mf_auth'
       AND row_security_active('mf_identity.account'::regclass)
       AND row_security_active('mf_identity.session'::regclass)
@@ -122,18 +124,51 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     const portfolio = await run('SELECT id,title,png FROM mf_profile.public_portfolio_derivative ORDER BY id');
     const reels = await run('SELECT id,title,reel_url FROM mf_profile.public_reel ORDER BY id');
     const badges = await run('SELECT tier,issuer,scope,expires_at,disclosure FROM mf_profile.public_profile_badge ORDER BY id');
+    const verifiedLinkRows = await run('SELECT id, url, verified_at FROM mf_profile.public_verified_links ORDER BY verified_at DESC NULLS LAST, id');
+    const pinnedItemRows = await run('SELECT id, item_type, item_id, position, title FROM mf_profile.public_pinned_items ORDER BY position ASC, id');
+    const customPropertyRows = await run('SELECT group_slug, group_label, field_key, field_label, value_type, value_json FROM mf_profile.public_property_values ORDER BY group_slug, field_key');
+    const botRes = await query('SELECT mf_community.is_bot_account($1::uuid) AS is_bot', row.account_id);
+    const isBot = Boolean(botRes?.rows?.[0]?.is_bot);
+    const verifiedLinks = verifiedLinkRows.map(l => ({
+      id: l.id,
+      url: l.url,
+      verifiedAt: l.verified_at ? l.verified_at.getTime() : null,
+    }));
+    const pinnedItems = pinnedItemRows.map(p => ({
+      id: p.id,
+      itemType: p.item_type,
+      itemId: p.item_id,
+      position: p.position,
+      title: p.title,
+    }));
+    const customProperties = customPropertyRows.map(v => ({
+      groupSlug: v.group_slug,
+      groupLabel: v.group_label,
+      fieldKey: v.field_key,
+      fieldLabel: v.field_label,
+      valueType: v.value_type,
+      value: v.value_json,
+    }));
     const json = {
       reels: reels.map(r=>({id:r.id,title:r.title,url:r.reel_url})),
       badges: badges.map(b => ({ tier:b.tier,issuer:b.issuer,scope:b.scope,expiresAt:b.expires_at.getTime(),disclosure:b.disclosure })),
       portfolio: portfolio.map(item => ({ id:item.id,title:item.title,previewDataUrl: `data:image/png;base64,${item.png.replace(/\s/g,'')}` })),
+      verifiedLinks,
+      pinnedItems,
+      customProperties,
       accountId: row.account_id, stageName: row.stage_name, pronouns: row.pronouns,
       links: row.links,
+      isBot,
       ...(row.active_persona ? { activePersona: row.active_persona, activeDepartment: row.active_department, activePersonaLabel: row.active_persona_label } : {}),
       ...(row.bio !== null ? { bio: row.bio } : {}),
     };
     return [200, { json, html: `<article><h1>${escapeHtml(json.stageName)}</h1>${json.bio ? `<p>${escapeHtml(json.bio)}</p>` : ''}</article>`,
       handle: row.handle_canonical, portfolioCount: row.eligible + reels.length,
-      crafts: craftRows.map(c => ({ craftId: c.craft_id, department: c.department, label: c.label, attributes: c.public_attributes })) }];
+      isBot,
+      crafts: craftRows.map(c => ({ craftId: c.craft_id, department: c.department, label: c.label, attributes: c.public_attributes })),
+      verifiedLinks,
+      pinnedItems,
+      customProperties }];
   }
   if (route === 'public' && !token) return publicCard(target, handle);
   if (!token) throw new Denied('SESSION_REQUIRED', 401);
@@ -217,32 +252,96 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     case 'onboarding/step':
     case 'onboarding/resume': {
       const wizard = createOnboardingWizard();
-      const apply = ({ step, data, skipped }) => skipped ? wizard.skipStep({ accountId: id, step }) :
+      const apply = ({ step, data, skipped }) => skipped ? wizard.skipStep({ accountId: id, step, data }) :
         wizard.saveStep({ accountId: id, step, data });
-      for (const row of await run('SELECT * FROM mf_profile.onboarding_step WHERE account_id=$1 ORDER BY step',id)) apply(row);
+      for (const row of await run('SELECT * FROM mf_profile.onboarding_step WHERE account_id=$1 ORDER BY step',id)) {
+        if (row.step === 'credits') {
+          const d = row.data && typeof row.data === 'object' && !Array.isArray(row.data) ? row.data : {};
+          if (!row.skipped && (d.decision !== 'RECORDED' || !UUID_RE.test(String(d.creditId ?? '')))) {
+            continue;
+          }
+          if (row.skipped && d.decision !== undefined && d.decision !== 'ADD_LATER') {
+            continue;
+          }
+          apply({ ...row, data: d });
+          continue;
+        }
+        apply(row);
+      }
       if (route === 'onboarding/step') {
         const { step, data = {} } = body;
+        if (!data || Array.isArray(data) || typeof data !== 'object') throw new Denied('INVALID_STEP');
         const skipped = body.skip === true;
+        if (!skipped && !['craft','languages','goals','credits'].includes(step)) throw new Denied('INVALID_STEP');
+        let creditRow = null;
+        let stepPayloadData = data;
         if (step === 'credits' && !skipped) {
-          await query("DELETE FROM mf_profile.onboarding_step WHERE account_id=$1 AND step='credits'",id);
-          return [200, { skipped: false }];
+          for (const key of Object.keys(data)) {
+            if (['isStaff','role','capabilities','permissions','admin'].includes(key)) {
+              throw new Denied('PRIVILEGE_ESCALATION_DENIED', 403);
+            }
+          }
+          const decision = data.decision;
+          const requestedCreditId = typeof data.creditId === 'string' ? data.creditId.trim() : '';
+          if (decision !== 'RECORDED' || !UUID_RE.test(requestedCreditId)) {
+            throw new Denied('CREDITS_DECISION_REQUIRED', 400);
+          }
+          const creditRls = await one("SELECT row_security_active('mf_orgs.screen_credit'::regclass) AS ok");
+          if (!creditRls?.ok) throw new Denied('PROFILE_UNAVAILABLE', 503);
+          creditRow = await one(
+            `SELECT id, project_title, role_title, department, credit_year, status
+             FROM mf_orgs.screen_credit WHERE id=$1 AND account_id=$2`,
+            requestedCreditId,
+            id,
+          );
+          if (!creditRow) throw new Denied('CREDIT_NOT_FOUND', 400);
+          stepPayloadData = { decision: 'RECORDED', creditId: creditRow.id };
         }
-        if (!skipped && !['craft','languages','goals'].includes(step)) throw new Denied('INVALID_STEP');
         let state;
-        try { state = apply({ step, data, skipped }); }
+        try { state = apply({ step, data: stepPayloadData, skipped }); }
         catch (e) {
           if (e.message === 'PRIVILEGE_ESCALATION_DENIED') throw new Denied(e.message,403);
+          if (e.message === 'CREDITS_DECISION_REQUIRED') throw new Denied(e.message,400);
           throw new Denied('INVALID_STEP');
         }
         const key = step === 'craft' ? 'craftId' : step;
         if (step === 'craft' && !await one('SELECT id FROM mf_profile.taxonomy_node WHERE id=$1 AND NOT retired',state.craftId)) {
           throw new Denied('INVALID_PERSONA');
         }
+        const persistedData = step === 'credits'
+          ? (skipped ? { decision: 'ADD_LATER' } : { decision: 'RECORDED', creditId: creditRow.id })
+          : (skipped ? {} : { [key]: state[key] });
         await query(`INSERT INTO mf_profile.onboarding_step(account_id,step,data,skipped) VALUES ($1,$2,$3,$4)
           ON CONFLICT (account_id,step) DO UPDATE SET data=excluded.data,skipped=excluded.skipped`,
-        id,step,skipped ? {} : { [key]: state[key] },skipped);
+        id,step,persistedData,skipped);
       }
-      return [200,wizard.resume({ accountId: id })];
+      const resume = wizard.resume({ accountId: id });
+      let credit = null;
+      if (resume.creditsDecision === 'RECORDED' && resume.creditId && UUID_RE.test(resume.creditId)) {
+        const creditRls = await one("SELECT row_security_active('mf_orgs.screen_credit'::regclass) AS ok");
+        if (!creditRls?.ok) throw new Denied('PROFILE_UNAVAILABLE', 503);
+        const found = await one(
+          `SELECT id, project_title, role_title, department, credit_year, status
+           FROM mf_orgs.screen_credit WHERE id=$1 AND account_id=$2`,
+          resume.creditId,
+          id,
+        );
+        if (found) {
+          credit = {
+            id: found.id,
+            projectTitle: found.project_title,
+            roleTitle: found.role_title,
+            department: found.department,
+            creditYear: found.credit_year,
+            status: found.status,
+          };
+        }
+      }
+      const handleRow = await one(
+        'SELECT handle_canonical FROM mf_profile.handle_reservation WHERE account_id=$1',
+        id,
+      );
+      return [200, { ...resume, credit, reservedHandle: handleRow?.handle_canonical ?? null }];
     }
     case 'handles/rename': {
       let canonical;
@@ -274,11 +373,13 @@ async function dispatch(client, { route, method = 'GET', token, body, target, ha
     case 'handles/reserve': {
       let canonical;
       try { canonical = normalizeHandle(body.handle); } catch (e) { throw new Denied(e.message, 400); }
+      const existing = await run('SELECT handle_canonical FROM mf_profile.handle_reservation WHERE account_id=$1', id);
+      if (existing.length > 0) {
+        return [409, { error: 'ACCOUNT_ALREADY_HAS_HANDLE', handle: existing[0].handle_canonical }];
+      }
       await query("SELECT set_config('manfund.requested_handle',$1,true)",canonical);
       const retired = await run('SELECT 1 FROM mf_profile.unavailable_handle');
-      if (retired.length > 0) return [409, { status: 'HANDLE_RETIRED', handle: canonical }];
-      const existing = await run('SELECT account_id FROM mf_profile.handle_reservation WHERE account_id=$1', id);
-      if (existing.length > 0) throw new Denied('ACCOUNT_ALREADY_HAS_HANDLE', 409);
+      if (retired.length > 0) return [409, { error: 'HANDLE_RETIRED', handle: canonical }];
       const inserted = (await client.query(
         'INSERT INTO mf_profile.handle_reservation(account_id, handle_canonical) VALUES ($1,$2) RETURNING account_id, handle_canonical, last_renamed_at',
         [id, canonical],

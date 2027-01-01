@@ -6,42 +6,935 @@
     "description": "Applications (provisional pending-review entry), multi-stage interviews, two-party inquiries, notification preferences/inbox, and owner-only MFA-gated Studio Vault creation with zero premature candidate membership."
   },
   "paths": {
-    "/api/v1/hiring/plans": { "get": { "summary": "Read the current visible opening plan", "responses": { "200": { "description": "Version and ordered rounds" } } }, "post": { "summary": "Owner creates an immutable plan version using expectedVersion", "responses": { "201": { "description": "Created" }, "409": { "description": "Version conflict" } } } },
-    "/api/v1/hiring/plans/agreement": { "get": { "summary": "Read the caller's application agreement and immutable history", "responses": { "200": { "description": "Agreement" }, "404": { "description": "Not visible" } } } },
-    "/api/v1/hiring/plans/migrate": { "post": { "summary": "Owner explicitly migrates an application plan with expectedRevision and notice", "responses": { "200": { "description": "Migrated and notified" }, "409": { "description": "Version conflict" } } } },
-    "/api/v1/hiring/qualifications": { "get": { "summary": "Own qualifications or assigned-case claims with fresh MFA", "responses": { "200": { "description": "Claims" }, "403": { "description": "Not assigned" } } } },
-    "/api/v1/hiring/qualifications/claim": { "post": { "summary": "Create a self-reported identity, training or craft-assessment claim", "responses": { "201": { "description": "Self-reported claim" } } } },
-    "/api/v1/hiring/qualifications/review": { "post": { "summary": "Assigned independent officer verifies with source and expiry or revokes", "responses": { "200": { "description": "Recorded" }, "403": { "description": "Assignment or MFA required" } } } },
-    "/api/v1/hiring/openapi.json": { "get": { "summary": "Hiring OpenAPI specification", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/applications": { "get": { "summary": "List caller applications (owner or applicant; notes/contacts filtered)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/applications/submit": { "post": { "summary": "Submit application with explicit contact consent (MF-083/096)", "responses": { "201": { "description": "Created" }, "403": { "description": "Missing verified identity or qualifying evidence, or self-application" }, "409": { "description": "Duplicate or closed" } } } },
-    "/api/v1/hiring/applications/consent": { "post": { "summary": "Update or revoke per-application contact-sharing consent", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/applications/withdraw": { "post": { "summary": "Applicant withdraws application (MF-085)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/applications/decide": { "post": { "summary": "Owner human decision with expectedVersion (MF-086/098)", "responses": { "200": { "description": "OK" }, "403": { "description": "Automated or unauthorized denied" }, "409": { "description": "Version conflict" } } } },
-    "/api/v1/hiring/interviews": { "get": { "summary": "List interview rounds (MF-087)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/interviews/revisions": { "get": { "summary": "List immutable interview plan revisions (MF-087)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/interviews/schedule": { "post": { "summary": "Schedule interview round with approved HTTPS meeting link (MF-088)", "responses": { "201": { "description": "Created" } } } },
-    "/api/v1/hiring/delegates": { "get": { "summary": "List project-scoped delegated hiring roles (REC-08/09)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/delegates/grant": { "post": { "summary": "Grant temporary COORDINATOR or INBOX_RESPONDER delegate access", "responses": { "201": { "description": "Created" }, "409": { "description": "Already active" } } } },
-    "/api/v1/hiring/delegates/revoke": { "post": { "summary": "Immediately revoke project delegate access", "responses": { "200": { "description": "Revoked" } } } },
-    "/api/v1/hiring/availability": { "get": { "summary": "Read declared weekly interviewer availability windows", "responses": { "200": { "description": "OK" } } }, "post": { "summary": "Add caller weekly availability window", "responses": { "201": { "description": "Created" } } } },
-    "/api/v1/hiring/messages": { "get": { "summary": "Keyset-paginated scoped inquiry messages with sent/delivered/read states (MF-097/REC-14)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/messages/read": { "post": { "summary": "Mark counterparty messages read in an authorized conversation", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/messages/send": { "post": { "summary": "Send scoped inquiry message (MF-097)",
-      "requestBody": { "required": true, "content": { "application/json": { "schema": {
-        "type": "object", "required": ["applicationId", "body"], "properties": {
-          "applicationId": { "type": "string", "format": "uuid" },
-          "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "requestId": { "type": "string", "format": "uuid", "description": "Optional lowercase UUID v4 for one send. Reuse unchanged on retry." }
+    "/api/v1/hiring/plans": {
+      "get": {
+        "summary": "Read the current visible opening plan",
+        "responses": {
+          "200": {
+            "description": "Version and ordered rounds"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringPlans"
+      },
+      "post": {
+        "summary": "Owner creates an immutable plan version using expectedVersion",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        },
+        "operationId": "postHiringPlans"
+      }
+    },
+    "/api/v1/hiring/plans/agreement": {
+      "get": {
+        "summary": "Read the caller's application agreement and immutable history",
+        "responses": {
+          "200": {
+            "description": "Agreement"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not visible"
+          }
+        },
+        "operationId": "getHiringPlansAgreement"
+      }
+    },
+    "/api/v1/hiring/plans/migrate": {
+      "post": {
+        "summary": "Owner explicitly migrates an application plan with expectedRevision and notice",
+        "responses": {
+          "200": {
+            "description": "Migrated and notified"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        },
+        "operationId": "postHiringPlansMigrate"
+      }
+    },
+    "/api/v1/hiring/qualifications": {
+      "get": {
+        "summary": "Own qualifications or assigned-case claims with fresh MFA",
+        "responses": {
+          "200": {
+            "description": "Claims"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not assigned"
+          }
+        },
+        "operationId": "getHiringQualifications"
+      }
+    },
+    "/api/v1/hiring/qualifications/claim": {
+      "post": {
+        "summary": "Create a self-reported identity, training or craft-assessment claim",
+        "responses": {
+          "201": {
+            "description": "Self-reported claim"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringQualificationsClaim"
+      }
+    },
+    "/api/v1/hiring/qualifications/review": {
+      "post": {
+        "summary": "Assigned independent officer verifies with source and expiry or revokes",
+        "responses": {
+          "200": {
+            "description": "Recorded"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Assignment or MFA required"
+          }
+        },
+        "operationId": "postHiringQualificationsReview"
+      }
+    },
+    "/api/v1/hiring/openapi.json": {
+      "get": {
+        "summary": "Hiring OpenAPI specification",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "operationId": "hiringGetOpenApiSpec"
+      }
+    },
+    "/api/v1/hiring/applications": {
+      "get": {
+        "summary": "List caller applications (owner or applicant; notes/contacts filtered)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringApplications"
+      }
+    },
+    "/api/v1/hiring/applications/submit": {
+      "post": {
+        "summary": "Submit application with explicit contact consent (MF-083/096)",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing verified identity or qualifying evidence, or self-application"
+          },
+          "409": {
+            "description": "Duplicate or closed"
+          }
+        },
+        "operationId": "postHiringApplicationsSubmit"
+      }
+    },
+    "/api/v1/hiring/applications/consent": {
+      "post": {
+        "summary": "Update or revoke per-application contact-sharing consent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringApplicationsConsent"
+      }
+    },
+    "/api/v1/hiring/applications/withdraw": {
+      "post": {
+        "summary": "Applicant withdraws application (MF-085)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringApplicationsWithdraw"
+      }
+    },
+    "/api/v1/hiring/applications/decide": {
+      "post": {
+        "summary": "Owner human decision with expectedVersion (MF-086/098)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Automated or unauthorized denied"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        },
+        "operationId": "postHiringApplicationsDecide"
+      }
+    },
+    "/api/v1/hiring/interviews": {
+      "get": {
+        "summary": "List interview rounds (MF-087)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringInterviews"
+      }
+    },
+    "/api/v1/hiring/interviews/revisions": {
+      "get": {
+        "summary": "List immutable interview plan revisions (MF-087)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringInterviewsRevisions"
+      }
+    },
+    "/api/v1/hiring/interviews/schedule": {
+      "post": {
+        "summary": "Schedule interview round with approved HTTPS meeting link (MF-088)",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringInterviewsSchedule"
+      }
+    },
+    "/api/v1/hiring/interviews/cancel": {
+      "post": {
+        "summary": "Cancel scheduled interview round with immutable revision audit (MF-087/088)",
+        "responses": {
+          "200": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized"
+          }
+        },
+        "operationId": "postHiringInterviewsCancel"
+      }
+    },
+    "/api/v1/hiring/interviews/reschedule": {
+      "post": {
+        "summary": "Reschedule interview round with slot conflict check and revision audit (MF-087/088)",
+        "responses": {
+          "200": {
+            "description": "Rescheduled"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "INTERVIEW_SLOT_CONFLICT"
+          }
+        },
+        "operationId": "postHiringInterviewsReschedule"
+      }
+    },
+    "/api/v1/hiring/delegates": {
+      "get": {
+        "summary": "List project-scoped delegated hiring roles (REC-08/09)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringDelegates"
+      }
+    },
+    "/api/v1/hiring/delegates/grant": {
+      "post": {
+        "summary": "Grant temporary COORDINATOR or INBOX_RESPONDER delegate access",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already active"
+          }
+        },
+        "operationId": "postHiringDelegatesGrant"
+      }
+    },
+    "/api/v1/hiring/delegates/revoke": {
+      "post": {
+        "summary": "Immediately revoke project delegate access",
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringDelegatesRevoke"
+      }
+    },
+    "/api/v1/hiring/availability": {
+      "get": {
+        "summary": "Read declared weekly interviewer availability windows",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringAvailability"
+      },
+      "post": {
+        "summary": "Add caller weekly availability window",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringAvailability"
+      }
+    },
+    "/api/v1/hiring/messages": {
+      "get": {
+        "summary": "Keyset-paginated scoped inquiry messages with sent/delivered/read states (MF-097/REC-14)",
+        "responses": {
+          "200": {
+            "description": "Paginated inquiry message history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "messages"
+                  ],
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InquiryMessage"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized to read messages",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringMessages"
+      }
+    },
+    "/api/v1/hiring/messages/read": {
+      "post": {
+        "summary": "Mark counterparty messages read in an authorized conversation",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringMessagesRead"
+      }
+    },
+    "/api/v1/hiring/messages/send": {
+      "post": {
+        "summary": "Send scoped inquiry message (MF-097)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "applicationId",
+                  "body"
+                ],
+                "properties": {
+                  "applicationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Message persisted or idempotently replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InquiryMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller is not authorized to message on this application",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MESSAGE_REQUEST_CONFLICT when requestId is reused with different body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringMessagesSend"
+      }
+    },
+    "/api/v1/hiring/notifications": {
+      "get": {
+        "summary": "Read notification preferences and inbox (MF-052/166)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringNotifications"
+      }
+    },
+    "/api/v1/hiring/notifications/open": {
+      "get": {
+        "summary": "Open and validate notification target link for authorized recipient (MF-052/166)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "operationId": "getHiringNotificationsOpen"
+      }
+    },
+    "/api/v1/hiring/notifications/preferences": {
+      "post": {
+        "summary": "Update event notification preference (mandatory events locked)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringNotificationsPreferences"
+      }
+    },
+    "/api/v1/hiring/notifications/read": {
+      "post": {
+        "summary": "Mark inbox notification read",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringNotificationsRead"
+      }
+    },
+    "/api/v1/hiring/vault": {
+      "get": {
+        "summary": "List owner or granted Studio Vaults (zero candidate membership)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getHiringVault"
+      }
+    },
+    "/api/v1/hiring/vault/create": {
+      "post": {
+        "summary": "Idempotent owner-only MFA-gated Vault creation (MF-119/122)",
+        "responses": {
+          "201": {
+            "description": "Created or existing single Vault"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "MFA or verified project required"
+          }
+        },
+        "operationId": "postHiringVaultCreate"
+      }
+    },
+    "/api/v1/hiring/vault/grant": {
+      "post": {
+        "summary": "Issue temporary non-candidate Vault grant (MF-037/121)",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Candidate membership forbidden in B06"
+          }
+        },
+        "operationId": "postHiringVaultGrant"
+      }
+    },
+    "/api/v1/hiring/vault/revoke": {
+      "post": {
+        "summary": "Immediately revoke temporary Vault grant (MF-037)",
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postHiringVaultRevoke"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
-      } } } },
-      "responses": { "201": { "description": "Stored or same sender and content replayed" }, "409": { "description": "Request ID conflict" } } } },
-    "/api/v1/hiring/notifications": { "get": { "summary": "Read notification preferences and inbox (MF-052/166)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/notifications/preferences": { "post": { "summary": "Update event notification preference (mandatory events locked)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/notifications/read": { "post": { "summary": "Mark inbox notification read", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/vault": { "get": { "summary": "List owner or granted Studio Vaults (zero candidate membership)", "responses": { "200": { "description": "OK" } } } },
-    "/api/v1/hiring/vault/create": { "post": { "summary": "Idempotent owner-only MFA-gated Vault creation (MF-119/122)", "responses": { "201": { "description": "Created or existing single Vault" }, "403": { "description": "MFA or verified project required" } } } },
-    "/api/v1/hiring/vault/grant": { "post": { "summary": "Issue temporary non-candidate Vault grant (MF-037/121)", "responses": { "201": { "description": "Created" }, "403": { "description": "Candidate membership forbidden in B06" } } } },
-    "/api/v1/hiring/vault/revoke": { "post": { "summary": "Immediately revoke temporary Vault grant (MF-037)", "responses": { "200": { "description": "Revoked" } } } }
+      },
+      "InquiryMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "applicationId",
+          "senderId",
+          "body",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "senderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "deliveredAt": {
+            "type": "integer",
+            "nullable": true
+          },
+          "readAt": {
+            "type": "integer",
+            "nullable": true
+          }
+        }
+      }
+    }
   }
 }

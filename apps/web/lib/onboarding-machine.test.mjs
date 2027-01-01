@@ -78,6 +78,8 @@ test('resolveRouteRedirect enforces every progressive gate and blocks skipping a
   assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/onboarding'), '/login?next=%2Fonboarding');
   assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/profile/edit'), '/login?next=%2Fprofile%2Fedit');
   assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/portfolio'), '/login?next=%2Fportfolio');
+  assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/channels'), '/login?next=%2Fchannels');
+  assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/messages'), '/login?next=%2Fmessages');
   assert.equal(resolveRouteRedirect('UNAUTHENTICATED', '/search', '?q=dp'), '/login?next=%2Fsearch%3Fq%3Ddp');
 
   // Email unverified

@@ -57,6 +57,571 @@ erDiagram
     text derivative_sha256
     timestamptz created_at
   }
+  mf_community_account_presence {
+    uuid account_id PK, FK
+    text status
+    text custom_text
+    timestamptz updated_at
+  }
+  mf_community_article {
+    uuid id PK
+    uuid author_id FK
+    uuid series_id FK
+    text slug
+    text title
+    text summary
+    text body_markdown
+    text ai_disclosure_level
+    text status
+    timestamptz published_at
+    timestamptz created_at
+    timestamptz updated_at
+    uuid organization_id FK
+    uuid subcommunity_id FK
+    text[] tags
+    text canonical_url
+    text cover_image_url
+    text body_html
+    jsonb toc_json
+    int4 reading_time_minutes
+    int4 word_count
+    int4 series_position
+    int4 revision
+    timestamptz edited_at
+    tsvector search_document
+    uuid cover_media_id FK
+  }
+  mf_community_article_coauthor {
+    uuid article_id PK, FK
+    uuid coauthor_id PK, FK
+    text status
+    timestamptz created_at
+  }
+  mf_community_article_context_note {
+    uuid id PK
+    uuid article_id FK
+    uuid author_id FK
+    text note_text
+    text status
+    timestamptz created_at
+    text note_kind
+    uuid moderated_by FK
+    timestamptz moderated_at
+    timestamptz updated_at
+  }
+  mf_community_article_series {
+    uuid id PK
+    uuid author_id FK
+    text slug
+    text title
+    text description
+    timestamptz created_at
+    uuid organization_id FK
+    uuid subcommunity_id FK
+    timestamptz updated_at
+  }
+  mf_community_bot_account {
+    uuid id PK
+    uuid account_id FK, UK
+    uuid owner_id FK
+    text display_name
+    text description
+    timestamptz disabled_at
+    timestamptz created_at
+    text bot_handle
+    bytea token_sha256
+    text[] scopes
+    timestamptz updated_at
+  }
+  mf_community_burn_audit_event {
+    int8 id PK
+    uuid post_id
+    uuid actor_id FK
+    text action
+    timestamptz occurred_at
+  }
+  mf_community_channel_bookmark {
+    uuid id PK
+    uuid channel_id FK
+    text display_name
+    text url
+    uuid created_by FK
+    timestamptz created_at
+    int4 sort_order
+    text emoji
+    text bookmark_type
+    timestamptz updated_at
+  }
+  mf_community_channel_join_request {
+    uuid id PK
+    uuid channel_id FK
+    uuid requester_id FK
+    text note
+    text status
+    uuid decided_by FK
+    timestamptz created_at
+  }
+  mf_community_channel_member {
+    uuid channel_id PK, FK
+    uuid account_id PK, FK
+    text role
+    text notify_level
+    int8 last_read_seq
+    timestamptz joined_at
+  }
+  mf_community_channel_post {
+    uuid id PK
+    int8 seq UK
+    uuid channel_id FK
+    uuid author_id FK
+    uuid root_post_id FK
+    text body
+    text priority
+    bool is_pinned
+    bool is_ephemeral
+    bool burn_on_read
+    timestamptz burned_at
+    int4 revision
+    timestamptz created_at
+    timestamptz updated_at
+    uuid reply_to_post_id FK
+    timestamptz pinned_at
+    uuid pinned_by FK
+    int4 burn_ttl_seconds
+    timestamptz revealed_at
+    uuid revealed_by FK
+    timestamptz burn_expires_at
+  }
+  mf_community_channel_post_revision {
+    uuid id PK
+    uuid post_id FK
+    int4 revision
+    uuid editor_id FK
+    text body
+    timestamptz edited_at
+  }
+  mf_community_connection_request {
+    uuid id PK
+    uuid requester_id FK
+    uuid target_id FK
+    text status
+    timestamptz updated_at
+  }
+  mf_community_creative_poll {
+    uuid id PK
+    uuid creator_id FK
+    text question
+    text[] options
+    bool is_financial_offering
+    timestamptz created_at
+    text poll_type
+    uuid post_id FK
+    int4 scale_min
+    int4 scale_max
+    int4 max_choices
+    bool allow_skip
+    timestamptz closes_at
+    timestamptz closed_at
+  }
+  mf_community_curated_collection {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    uuid[] item_ids
+    text visibility
+    timestamptz created_at
+    text slug
+    text description
+    text item_kind
+    jsonb items_json
+    timestamptz updated_at
+  }
+  mf_community_custom_emoji {
+    uuid id PK
+    text name UK
+    uuid creator_id FK
+    text media_sha256
+    timestamptz created_at
+    text glyph
+    text image_data_url
+  }
+  mf_community_dm_message {
+    uuid id PK
+    uuid thread_id FK
+    uuid sender_id FK
+    text body
+    timestamptz created_at
+  }
+  mf_community_dm_thread {
+    uuid id PK
+    uuid initiator_id FK
+    uuid recipient_id FK
+    text status
+    bool allow_attachments
+    timestamptz created_at
+  }
+  mf_community_feed_config {
+    uuid id PK
+    uuid account_id FK
+    text name
+    bool chronological_only
+    jsonb weights_json
+    bool semantic_search_enabled
+    timestamptz updated_at
+    text slug
+    text description
+    text targeting_bucket
+    bool is_public
+    bool is_default
+    int4 lookback_hours
+    numeric recency_weight
+    numeric tag_weight
+    numeric follow_weight
+    numeric fts_weight
+    numeric diversity_weight
+    text[] include_tags
+    text[] exclude_tags
+    text[] languages
+    bool archived
+    timestamptz created_at
+  }
+  mf_community_feed_like {
+    uuid post_id PK, FK
+    uuid account_id PK, FK
+    timestamptz created_at
+  }
+  mf_community_feed_post {
+    uuid id PK
+    uuid author_id FK
+    text post_kind
+    text title
+    text body
+    text visibility
+    text[] tags
+    text attachment_url
+    text source_attribution
+    text moderation_state
+    int4 reaction_count
+    timestamptz created_at
+    timestamptz updated_at
+    text content_warning
+    text language
+    uuid reply_to_post_id FK
+    uuid root_post_id FK
+    int4 thread_position
+    text[] hashtags
+    uuid[] mention_account_ids
+    int4 like_count
+    int4 repost_count
+    int4 quote_count
+    int4 reply_count
+    int4 revision
+    timestamptz edited_at
+    timestamptz deleted_at
+    uuid poll_id FK
+    tsvector search_document
+    uuid subcommunity_id FK
+  }
+  mf_community_feed_post_attachment {
+    uuid id PK
+    uuid post_id FK
+    uuid author_id FK
+    uuid portfolio_item_id FK
+    uuid media_id FK
+    text attachment_kind
+    text url
+    text alt_text
+    int4 sort_order
+    int4 width
+    int4 height
+    bool is_gallery_promoted
+    timestamptz created_at
+  }
+  mf_community_feed_post_revision {
+    uuid id PK
+    uuid post_id FK
+    int4 revision
+    uuid editor_id FK
+    text title
+    text body
+    text content_warning
+    text language
+    jsonb alt_texts_json
+    timestamptz edited_at
+  }
+  mf_community_feed_repost {
+    uuid post_id PK, FK
+    uuid account_id PK, FK
+    timestamptz created_at
+  }
+  mf_community_follow_edge {
+    uuid follower_id PK, FK
+    uuid target_id PK, FK
+    timestamptz created_at
+  }
+  mf_community_newsletter_pref {
+    uuid account_id PK, FK
+    bool opted_in
+    text frequency
+    timestamptz updated_at
+  }
+  mf_community_oauth_access_token {
+    uuid id PK
+    uuid client_app_id FK
+    uuid account_id FK
+    bytea token_sha256 UK
+    text[] scopes
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_community_oauth_auth_code {
+    uuid id PK
+    uuid client_app_id FK
+    uuid account_id FK
+    bytea code_sha256 UK
+    text code_challenge
+    text challenge_method
+    text redirect_uri
+    text[] scopes
+    text state_nonce
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz created_at
+  }
+  mf_community_oauth_client_app {
+    uuid id PK
+    uuid owner_id FK
+    text client_id UK
+    bytea secret_sha256
+    text display_name
+    text[] redirect_uris
+    text[] scopes
+    bool is_trusted
+    timestamptz created_at
+    text description
+    text homepage_url
+    bool is_public
+    bool require_pkce
+    bool enabled
+    timestamptz updated_at
+  }
+  mf_community_oauth_consent_grant {
+    uuid id PK
+    uuid client_app_id FK
+    uuid account_id FK
+    text[] granted_scopes
+    timestamptz revoked_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_community_poll_skip {
+    uuid poll_id PK, FK
+    uuid voter_id PK, FK
+    timestamptz skipped_at
+  }
+  mf_community_poll_vote {
+    uuid poll_id PK, FK
+    uuid voter_id PK, FK
+    int4 option_index
+    timestamptz created_at
+    int4[] option_indices
+    int4 scale_value
+    text text_answer
+  }
+  mf_community_post_acknowledgement {
+    uuid post_id PK, FK
+    uuid account_id PK, FK
+    timestamptz acknowledged_at
+  }
+  mf_community_post_comment {
+    uuid id PK
+    uuid post_id FK
+    uuid author_id FK
+    text body
+    bool is_accepted_answer
+    jsonb edit_history
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_community_post_reaction {
+    uuid post_id PK, FK
+    uuid account_id PK, FK
+    text emoji_name PK
+    timestamptz created_at
+  }
+  mf_community_post_reminder {
+    uuid id PK
+    uuid account_id FK
+    uuid post_id FK
+    timestamptz remind_at
+    timestamptz completed_at
+    timestamptz created_at
+    text note
+    timestamptz fired_at
+  }
+  mf_community_quote_post {
+    uuid id PK
+    uuid quoting_post_id FK
+    uuid quoted_post_id FK
+    uuid author_id FK
+    text consent_status
+    timestamptz created_at
+    timestamptz detached_at
+    uuid detached_by FK
+  }
+  mf_community_saved_item {
+    uuid account_id PK, FK
+    uuid post_id PK, FK
+    timestamptz created_at
+  }
+  mf_community_scheduled_post {
+    uuid id PK
+    uuid owner_id FK
+    uuid channel_id FK
+    jsonb payload
+    timestamptz scheduled_at
+    text recurrence_rule
+    text status
+    timestamptz created_at
+    int4 attempts
+    timestamptz lease_until
+    text last_error
+    uuid sent_post_id FK
+    timestamptz sent_at
+    timestamptz updated_at
+  }
+  mf_community_server_draft {
+    uuid id PK
+    uuid owner_id FK
+    text scope
+    uuid target_id
+    jsonb payload
+    int4 version
+    timestamptz updated_at
+    uuid root_post_id FK
+    text connection_id
+  }
+  mf_community_sidebar_category {
+    uuid id PK
+    uuid account_id FK
+    text display_name
+    int4 sort_order
+    uuid[] channel_ids
+    timestamptz created_at
+  }
+  mf_community_slash_command {
+    uuid id PK
+    uuid owner_id FK
+    text trigger_word UK
+    text target_url
+    bytea token_sha256
+    bool enabled
+    timestamptz created_at
+    uuid channel_id FK
+    uuid subcommunity_id FK
+    text display_name
+    text description
+    bool auto_complete
+    text auto_complete_hint
+    jsonb hmac_secret_envelope
+    bytea hmac_secret_sha256
+    timestamptz updated_at
+  }
+  mf_community_slash_command_execution {
+    uuid id PK
+    uuid command_id FK
+    uuid caller_id FK
+    uuid channel_id FK
+    text command_text
+    text signature_header
+    int4 http_status
+    bool blocked_ssrf
+    text response_type
+    text response_text
+    timestamptz created_at
+  }
+  mf_community_starter_pack {
+    uuid id PK
+    uuid creator_id FK
+    text slug UK
+    text title
+    text description
+    uuid[] member_account_ids
+    timestamptz created_at
+    uuid[] feed_ids
+    int4 bulk_follow_count
+    timestamptz updated_at
+  }
+  mf_community_subcommunity {
+    uuid id PK
+    text slug UK
+    text display_name
+    uuid owner_id FK
+    text description
+    bool discoverable
+    timestamptz created_at
+    text domain
+    bool is_root
+    text default_locale
+    text rules_markdown
+    int8 cache_version
+    timestamptz updated_at
+  }
+  mf_community_subcommunity_cache_sentinel {
+    text sentinel_key PK
+    int8 generation
+    uuid last_subcommunity_id
+    text last_op
+    timestamptz updated_at
+  }
+  mf_community_subcommunity_member {
+    uuid subcommunity_id PK, FK
+    uuid account_id PK, FK
+    text role
+    text status
+    uuid invited_by FK
+    timestamptz joined_at
+  }
+  mf_community_survey_response {
+    uuid id PK
+    uuid survey_id FK
+    uuid respondent_id FK
+    jsonb answers_json
+    timestamptz submitted_at
+  }
+  mf_community_survey_template {
+    uuid id PK
+    uuid creator_id FK
+    text title
+    jsonb questions_json
+    bool is_financial_offering
+    timestamptz closes_at
+    timestamptz created_at
+  }
+  mf_community_threadgate_policy {
+    uuid post_id PK, FK
+    uuid owner_id FK
+    text reply_scope
+    bool allow_quotes
+    timestamptz updated_at
+    text quote_approval_mode
+    uuid[] hidden_reply_ids
+  }
+  mf_community_workspace_channel {
+    uuid id PK
+    uuid project_id FK
+    text slug
+    text display_name
+    text channel_type
+    uuid creator_id FK
+    text purpose
+    timestamptz archived_at
+    timestamptz created_at
+    bool discoverable
+    text dm_key UK
+    timestamptz updated_at
+  }
   mf_engagements_deadline_decision {
     uuid id PK
     uuid engagement_id FK
@@ -265,8 +830,147 @@ erDiagram
     int4 version
     timestamptz created_at
   }
+  mf_events_attribution_takedown {
+    uuid id PK
+    text source_key FK
+    uuid reporter_id FK
+    text reason
+    text status
+    timestamptz created_at
+  }
+  mf_events_catalog_ingest_run {
+    uuid id PK
+    text source_key FK
+    text status
+    int4 rate_budget_remaining
+    text note
+    timestamptz ran_at
+  }
+  mf_events_community_event {
+    uuid id PK
+    uuid organizer_id FK
+    text title
+    text description
+    timestamptz starts_at
+    timestamptz ends_at
+    int4 capacity
+    bool is_online
+    text public_area
+    text venue_private_until_rsvp
+    text meeting_url
+    bool ticket_price_enabled
+    text status
+    timestamptz created_at
+  }
+  mf_events_event_rsvp {
+    uuid id PK
+    uuid event_id FK
+    uuid account_id FK
+    text status
+    timestamptz created_at
+  }
+  mf_events_event_session {
+    uuid id PK
+    uuid event_id FK
+    uuid parent_session_id FK
+    text title
+    timestamptz starts_at
+    timestamptz ends_at
+    bool ticket_price_enabled
+    text description
+    text track_name
+    text[] speaker_names
+    text[] speaker_handles
+    text stream_url
+    text room_or_area
+    int4 sort_order
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_events_licensed_source_gate {
+    text source_key PK
+    bool enabled
+    text entitlement_status
+    int4 hourly_rate_budget
+    bool attribution_required
+    timestamptz updated_at
+  }
+  mf_events_podcast_episode {
+    uuid id PK
+    uuid show_id FK
+    text guid
+    text title
+    text audio_url
+    int4 duration_seconds
+    timestamptz published_at
+    text description
+    text website_url
+    text mime_type
+    int8 byte_size
+    int4 episode_number
+    timestamptz created_at
+  }
+  mf_events_podcast_show {
+    uuid id PK
+    uuid owner_id FK
+    text slug UK
+    text title
+    text feed_url
+    bool monetization_enabled
+    bool published
+    timestamptz created_at
+    text description
+    text author_name
+    text image_url
+    text website_url
+    text language
+    timestamptz last_ingested_at
+    text last_ingest_status
+    text last_ingest_error
+    timestamptz ingest_requested_at
+    timestamptz updated_at
+  }
+  mf_events_saved_search_alert {
+    uuid id PK
+    uuid account_id FK
+    text label
+    text query_text
+    text region
+    bool enabled
+    timestamptz created_at
+  }
   mf_fixture_sample {
     text label PK
+  }
+  mf_governance_account_label {
+    uuid account_id PK, FK
+    text label_val PK
+    text reason
+    uuid issued_by FK
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_governance_account_warning {
+    uuid id PK
+    uuid account_id FK
+    uuid issuer_id FK
+    text severity
+    text reason
+    bool reversible
+    timestamptz appealed_at
+    timestamptz created_at
+    text status
+    uuid flag_id FK
+    text classifier_label
+    numeric classifier_score
+    timestamptz expires_at
+    text appeal_reason
+    text appeal_decision
+    uuid appeal_reviewer_id FK
+    text appeal_review_note
+    timestamptz appeal_reviewed_at
+    timestamptz overruled_at
+    uuid overruled_by FK
   }
   mf_governance_cohort_budget_state {
     int4 id PK
@@ -283,12 +987,98 @@ erDiagram
     bool high_watermark_paused
     timestamptz updated_at
   }
+  mf_governance_compliance_export_job {
+    uuid id PK
+    uuid requested_by FK
+    text scope
+    text status
+    int4 row_count
+    timestamptz created_at
+    timestamptz completed_at
+    text format
+    timestamptz date_from
+    timestamptz date_to
+    text keywords
+    int4 retention_days_applied
+    text artifact_text
+    text artifact_sha256
+    int4 attempts
+    timestamptz lease_until
+    text last_error
+    timestamptz expires_at
+  }
+  mf_governance_content_flag {
+    uuid id PK
+    text target_type
+    uuid target_id
+    uuid reporter_id FK
+    text reason
+    text comment
+    text status
+    uuid assigned_reviewer_id FK
+    uuid decided_by FK
+    text decision_note
+    text classifier_label
+    numeric classifier_score
+    timestamptz created_at
+    timestamptz decided_at
+    timestamptz updated_at
+  }
+  mf_governance_custom_filter {
+    uuid id PK
+    uuid account_id FK
+    text phrase
+    text action
+    text[] contexts
+    timestamptz expires_at
+    timestamptz created_at
+    text title
+    timestamptz updated_at
+  }
+  mf_governance_custom_filter_keyword {
+    uuid id PK
+    uuid filter_id FK
+    uuid account_id FK
+    text keyword
+    bool whole_word
+    timestamptz created_at
+  }
+  mf_governance_custom_filter_status {
+    uuid id PK
+    uuid filter_id FK
+    uuid account_id FK
+    uuid post_id FK
+    timestamptz created_at
+  }
+  mf_governance_data_retention_policy {
+    uuid id PK
+    text scope_type
+    uuid scope_id
+    text display_name
+    int4 retention_days
+    bool enabled
+    uuid updated_by FK
+    timestamptz updated_at
+  }
   mf_governance_deletion_tombstone {
     text subject_type PK
     uuid subject_id PK
     text reason
     timestamptz deleted_at
     int4 applied_count
+  }
+  mf_governance_domain_block {
+    text domain PK
+    text severity
+    text reason
+    uuid created_by FK
+    timestamptz created_at
+    bool reject_media
+    bool reject_reports
+    bool obfuscate
+    text private_comment
+    text public_comment
+    timestamptz updated_at
   }
   mf_governance_evidence_retention_case {
     uuid id PK
@@ -300,6 +1090,31 @@ erDiagram
     timestamptz appeal_opened_at
     text status
     timestamptz purged_at
+    timestamptz created_at
+  }
+  mf_governance_labeler_catalog {
+    uuid id PK
+    text slug UK
+    text display_name
+    text description
+    text default_action
+    bool active
+    timestamptz created_at
+  }
+  mf_governance_labeler_subscription {
+    uuid account_id PK, FK
+    uuid labeler_id PK
+    text labeler_name
+    bool enabled
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_governance_mod_list {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    text purpose
+    uuid[] member_account_ids
     timestamptz created_at
   }
   mf_governance_moderation_action {
@@ -381,6 +1196,11 @@ erDiagram
     text attribution_status
     uuid opened_by FK
   }
+  mf_governance_thread_mute {
+    uuid account_id PK, FK
+    uuid root_post_id PK
+    timestamptz muted_at
+  }
   mf_governance_transparency_policy {
     text policy_key PK
     text version PK
@@ -436,6 +1256,15 @@ erDiagram
     timestamptz closing_at
     uuid actor_id FK
     text notice
+    timestamptz created_at
+  }
+  mf_hiring_email_unsubscribe_token {
+    uuid id PK
+    uuid account_id FK
+    text event_type
+    bytea token_sha256 UK
+    timestamptz consumed_at
+    timestamptz expires_at
     timestamptz created_at
   }
   mf_hiring_inquiry_message {
@@ -497,6 +1326,21 @@ erDiagram
     timestamptz read_at
     text idempotency_key UK
     timestamptz created_at
+    uuid actor_id FK
+    text source_kind
+  }
+  mf_hiring_notification_policy {
+    uuid account_id PK, FK
+    bool filter_not_following
+    bool filter_new_accounts
+    bool filter_bots
+    timestamptz updated_at
+    text for_not_following
+    text for_not_followers
+    text for_new_accounts
+    text for_private_mentions
+    text for_limited_accounts
+    text for_bots
   }
   mf_hiring_notification_preference {
     uuid account_id PK, FK
@@ -504,6 +1348,20 @@ erDiagram
     bool in_app
     bool email
     bool mandatory
+    timestamptz updated_at
+  }
+  mf_hiring_notification_request {
+    uuid id PK
+    uuid account_id FK
+    uuid sender_id FK
+    int4 notifications_count
+    text status
+    text latest_event_type
+    text latest_title
+    text latest_summary
+    text latest_resource_ref
+    jsonb buffered_items
+    timestamptz created_at
     timestamptz updated_at
   }
   mf_hiring_opening_plan {
@@ -546,6 +1404,63 @@ erDiagram
     text action
     timestamptz created_at
   }
+  mf_hiring_web_push_delivery {
+    uuid id PK
+    uuid subscription_id FK
+    uuid account_id FK
+    text title
+    text body
+    text target_path
+    text status
+    int4 attempts
+    timestamptz next_retry_at
+    timestamptz lease_until
+    int4 last_status_code
+    text last_error
+    timestamptz created_at
+    timestamptz sent_at
+  }
+  mf_hiring_web_push_subscription {
+    uuid id PK
+    uuid account_id FK
+    text endpoint UK
+    text p256dh
+    text auth_secret
+    timestamptz created_at
+    bool enabled
+    text user_agent
+    bytea unsubscribe_token_sha256 UK
+    timestamptz unsubscribed_at
+    int4 failure_count
+    timestamptz last_pushed_at
+    text last_error
+    timestamptz updated_at
+  }
+  mf_identity_abac_policy {
+    uuid id PK
+    text name UK
+    text resource_type
+    text effect
+    int4 priority
+    jsonb conditions
+    bool enabled
+    uuid created_by FK
+    timestamptz created_at
+    text policy_type
+    text scope
+    uuid scope_id
+    uuid[] imports
+    text[] actions
+    timestamptz updated_at
+  }
+  mf_identity_abac_policy_assignment {
+    uuid id PK
+    uuid policy_id FK
+    text resource_type
+    uuid resource_id
+    uuid assigned_by FK
+    timestamptz created_at
+  }
   mf_identity_account {
     uuid id PK
     text email_normalized
@@ -556,6 +1471,35 @@ erDiagram
     text lifecycle_status
     bool age_eligible
     int8 upload_bytes
+    bool is_bot
+  }
+  mf_identity_age_assurance_region_config {
+    text region_code PK
+    int4 min_age
+    bool aa_required
+    bool allows_os_age_range
+    bool allows_invite_verified
+    uuid updated_by FK
+    timestamptz updated_at
+  }
+  mf_identity_age_assurance_state {
+    uuid account_id PK, FK
+    text region_code
+    text assurance_status
+    text source_signal
+    bool biometric_collected
+    timestamptz verified_at
+    timestamptz updated_at
+  }
+  mf_identity_cidr_access_rule {
+    uuid id PK
+    cidr cidr_block
+    text action
+    text scope
+    text note
+    bool enabled
+    uuid created_by FK
+    timestamptz created_at
   }
   mf_identity_consent_event {
     uuid id PK
@@ -593,6 +1537,16 @@ erDiagram
     timestamptz subject_expires_at
     timestamptz created_at
   }
+  mf_identity_guest_grant {
+    uuid id PK
+    uuid account_id FK
+    text scope_type
+    uuid scope_id
+    uuid granted_by FK
+    timestamptz starts_at
+    timestamptz expires_at
+    timestamptz revoked_at
+  }
   mf_identity_local_reviewer_assignment {
     text issuer PK
     text subject PK
@@ -618,6 +1572,17 @@ erDiagram
     timestamptz starts_at
     timestamptz expires_at
   }
+  mf_identity_passkey_challenge {
+    uuid id PK
+    uuid account_id FK
+    text purpose
+    bytea challenge_sha256 UK
+    text rp_id
+    text origin
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz created_at
+  }
   mf_identity_phone_challenge {
     uuid id PK
     uuid account_id FK
@@ -628,6 +1593,53 @@ erDiagram
     timestamptz expires_at
     timestamptz consumed_at
     timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_pkce_exchange {
+    uuid id PK
+    uuid account_id FK
+    text client_kind
+    bytea code_sha256 UK
+    text code_challenge
+    text challenge_method
+    text redirect_uri
+    timestamptz expires_at
+    timestamptz consumed_at
+    timestamptz created_at
+  }
+  mf_identity_rbac_assignment {
+    uuid id PK
+    uuid scheme_id FK
+    text subject_type
+    uuid subject_id
+    text scope_type
+    uuid scope_id
+    uuid assigned_by FK
+    timestamptz expires_at
+    timestamptz revoked_at
+    timestamptz created_at
+  }
+  mf_identity_rbac_scheme {
+    uuid id PK
+    text slug UK
+    text display_name
+    text scope
+    text[] permissions
+    timestamptz created_at
+    int8 permission_mask
+    int4 position
+    bool require_2fa
+    bool is_system
+    timestamptz updated_at
+  }
+  mf_identity_realtime_ticket {
+    uuid id PK
+    uuid account_id FK
+    uuid session_id FK
+    bytea ticket_sha256 UK
+    text origin
+    timestamptz expires_at
+    timestamptz consumed_at
     timestamptz created_at
   }
   mf_identity_review_case {
@@ -660,6 +1672,94 @@ erDiagram
     bytea token_sha256
     text device_id
     int4 epoch
+  }
+  mf_identity_session_switch_link {
+    uuid id PK
+    uuid device_group_id
+    uuid account_id FK
+    uuid session_id FK
+    bool is_active
+    timestamptz created_at
+  }
+  mf_identity_user_group {
+    uuid id PK
+    text slug UK
+    text display_name
+    uuid owner_id FK
+    bool allow_mention
+    timestamptz created_at
+  }
+  mf_identity_user_group_member {
+    uuid group_id PK, FK
+    uuid account_id PK, FK
+    uuid added_by FK
+    timestamptz created_at
+  }
+  mf_identity_webauthn_credential {
+    uuid id PK
+    uuid account_id FK
+    text credential_id UK
+    text public_key_spki
+    text algorithm
+    int8 sign_count
+    text label
+    text[] transports
+    timestamptz created_at
+    timestamptz last_used_at
+    timestamptz revoked_at
+    text aaguid
+    text device_type
+    bool backed_up
+  }
+  mf_marketplace_resource_dispute {
+    uuid id PK
+    uuid listing_id FK
+    uuid reporter_id FK
+    text reason
+    text status
+    timestamptz created_at
+  }
+  mf_marketplace_resource_enquiry {
+    uuid id PK
+    uuid listing_id FK
+    uuid requester_id FK
+    uuid owner_id FK
+    text message
+    bool is_in_kind_sponsorship
+    bool contact_consent_email
+    bool contact_consent_phone
+    text status
+    text response_note
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_marketplace_resource_hold {
+    uuid id PK
+    uuid listing_id FK
+    uuid holder_id FK
+    tstzrange hold_window
+    text status
+    timestamptz expires_at
+    text note
+    timestamptz created_at
+  }
+  mf_marketplace_resource_listing {
+    uuid id PK
+    uuid owner_id FK
+    uuid org_id FK
+    text resource_type
+    text title
+    text description
+    text region
+    text privacy_safe_area
+    text portfolio_notes
+    text status
+    text inventory_state
+    text off_platform_disclaimer
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
   }
   mf_meta_schema_version {
     int4 version PK
@@ -728,6 +1828,134 @@ erDiagram
     bool publisher_verified
     bool photo_id_live_match
     text evidence_status
+    text evidence_ref
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_orgs_credit_dispute {
+    uuid id PK
+    uuid credit_id FK
+    uuid reporter_id FK
+    text reason
+    text status
+    uuid resolved_by FK
+    timestamptz created_at
+  }
+  mf_orgs_fan_critic_profile {
+    uuid account_id PK, FK
+    text persona_kind
+    text display_name
+    text[] favorite_genres
+    text bio
+    text visibility
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_orgs_org_audit_event {
+    int8 id PK
+    uuid actor_id FK
+    text event_type
+    uuid resource_id
+    jsonb details
+    timestamptz created_at
+  }
+  mf_orgs_org_lead_submission {
+    uuid id PK
+    uuid org_id FK
+    uuid submitter_id FK
+    text message
+    bool contact_consent
+    timestamptz created_at
+    uuid showcase_page_id FK
+    text preferred_contact
+    text status
+    uuid reviewed_by FK
+    timestamptz reviewed_at
+    timestamptz updated_at
+  }
+  mf_orgs_org_member {
+    uuid id PK
+    uuid org_id FK
+    uuid account_id FK
+    uuid role_group_id FK
+    text status
+    uuid invited_by FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_orgs_org_profile {
+    uuid id PK
+    uuid owner_id FK
+    text org_type
+    text display_name
+    text region
+    text summary
+    text website_url
+    text visibility
+    int4 version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_orgs_org_role_group {
+    uuid id PK
+    uuid org_id FK
+    text name
+    text[] permissions
+    int4 version
+    timestamptz updated_at
+  }
+  mf_orgs_org_showcase_page {
+    uuid id PK
+    uuid org_id FK
+    text slug
+    text title
+    text body_markdown
+    bool published
+    timestamptz created_at
+    text body_html
+    bool lead_form_enabled
+    text lead_form_title
+    text lead_form_description
+    text lead_button_text
+    timestamptz updated_at
+  }
+  mf_orgs_owner_transfer_request {
+    uuid id PK
+    uuid project_id FK
+    uuid from_owner_id FK
+    uuid to_owner_id FK
+    timestamptz outgoing_approved_at
+    timestamptz incoming_approved_at
+    uuid reviewer_id FK
+    timestamptz reviewer_approved_at
+    text status
+    text reason
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_orgs_passkey_credential_meta {
+    uuid id PK
+    uuid account_id FK
+    text credential_id_sha256 UK
+    text label
+    text aaguid
+    text[] transports
+    text status
+    timestamptz created_at
+    timestamptz revoked_at
+  }
+  mf_orgs_screen_credit {
+    uuid id PK
+    uuid account_id FK
+    uuid project_id FK
+    text project_title
+    text role_title
+    text department
+    int4 credit_year
+    text status
+    uuid corroborated_by FK
+    timestamptz corroborated_at
     text evidence_ref
     int4 version
     timestamptz created_at
@@ -811,6 +2039,12 @@ erDiagram
     text event_id PK, FK
     timestamptz delivered_at
   }
+  mf_platform_federation_gate {
+    text gate_key PK
+    bool enabled
+    text reason
+    timestamptz updated_at
+  }
   mf_platform_idempotency_key {
     text actor_id PK
     text route PK
@@ -819,6 +2053,34 @@ erDiagram
     int4 response_status
     jsonb response_body
     timestamptz created_at
+  }
+  mf_platform_outbound_webhook {
+    uuid id PK
+    uuid owner_id FK
+    text target_url
+    text[] event_types
+    bytea hmac_secret_sha256
+    bool enabled
+    timestamptz created_at
+    text name
+    jsonb secret_envelope
+    text secret_prefix
+    timestamptz updated_at
+  }
+  mf_platform_outbound_webhook_delivery {
+    uuid id PK
+    uuid webhook_id FK
+    uuid owner_id FK
+    text event_type
+    jsonb payload_json
+    text status
+    int4 attempts
+    timestamptz next_retry_at
+    timestamptz lease_until
+    int4 http_status
+    text last_error
+    timestamptz created_at
+    timestamptz delivered_at
   }
   mf_platform_outbox_event {
     text event_id PK
@@ -830,12 +2092,122 @@ erDiagram
     text last_error
     timestamptz created_at
   }
+  mf_platform_safelink_cursor {
+    int8 id PK
+    text cursor
+    timestamptz updated_at
+  }
+  mf_platform_safelink_rule {
+    int8 id PK
+    text event_type
+    text url
+    text pattern
+    text action
+    text reason
+    uuid created_by FK
+    timestamptz created_at
+  }
+  mf_platform_short_link {
+    text slug PK
+    text target_url
+    text risk_level
+    uuid created_by FK
+    timestamptz created_at
+    text target_type
+    uuid target_ref_id
+    int8 click_count
+    timestamptz expires_at
+  }
   mf_platform_versioned_record {
     text id PK
     int4 version
     jsonb payload
     timestamptz deleted_at
     timestamptz blob_purged_at
+  }
+  mf_prodops_activity_event {
+    int8 id PK
+    uuid project_id FK
+    uuid actor_id FK
+    text event_type
+    text summary
+    timestamptz created_at
+  }
+  mf_prodops_attendance_checkin {
+    uuid id PK
+    uuid project_id FK
+    uuid account_id FK
+    date shoot_date
+    bool consent_opt_in
+    bool biometric_collected
+    text check_in_note
+    timestamptz created_at
+  }
+  mf_prodops_budget_line {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    text department
+    text category
+    numeric planned_amount
+    text currency
+    timestamptz created_at
+  }
+  mf_prodops_doc_change_approval {
+    uuid id PK
+    uuid project_id FK
+    uuid document_id
+    uuid requested_by FK
+    uuid approver_id FK
+    text change_summary
+    text status
+    timestamptz created_at
+    timestamptz decided_at
+  }
+  mf_prodops_draft_autosave {
+    uuid id PK
+    uuid account_id FK
+    text resource_key
+    jsonb content
+    int4 version
+    timestamptz updated_at
+  }
+  mf_prodops_expense_claim {
+    uuid id PK
+    uuid project_id FK
+    uuid budget_line_id FK
+    uuid claimant_id FK
+    text description
+    numeric amount
+    text currency
+    text receipt_sha256
+    text anomaly_review_flag
+    text status
+    uuid first_approver_id FK
+    uuid second_approver_id FK
+    bool payment_execution_enabled
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_prodops_lookbook_item {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    text title
+    text embed_url
+    text rights_note
+    timestamptz created_at
+  }
+  mf_prodops_production_baseline {
+    uuid id PK
+    uuid project_id FK
+    uuid owner_id FK
+    text phase
+    text baseline_label
+    timestamptz locked_at
+    jsonb snapshot
+    int4 version
+    timestamptz created_at
   }
   mf_profile_account_skill {
     uuid account_id PK, FK
@@ -921,6 +2293,14 @@ erDiagram
     timestamptz updated_at
     text[] links
   }
+  mf_profile_pinned_item {
+    uuid id PK
+    uuid account_id FK
+    text item_type
+    uuid item_id
+    int4 position
+    timestamptz created_at
+  }
   mf_profile_portfolio_item {
     uuid id PK
     uuid account_id FK
@@ -939,6 +2319,31 @@ erDiagram
     text[] public_fields
     timestamptz updated_at
     int4 catalogue_revision
+  }
+  mf_profile_property_field {
+    uuid id PK
+    uuid group_id FK
+    text field_key
+    text label
+    text value_type
+    text[] options
+    text visibility
+  }
+  mf_profile_property_group {
+    uuid id PK
+    text slug UK
+    text label
+    text target_type
+    timestamptz created_at
+    uuid created_by FK
+  }
+  mf_profile_property_value {
+    uuid id PK
+    uuid field_id FK
+    uuid owner_id FK
+    uuid target_id
+    jsonb value_json
+    timestamptz updated_at
   }
   mf_profile_retired_handle {
     text handle_canonical PK
@@ -973,6 +2378,204 @@ erDiagram
     text[] aliases
     jsonb attribute_schema
   }
+  mf_profile_verified_link {
+    uuid id PK
+    uuid account_id FK
+    text url
+    text status
+    timestamptz verified_at
+    timestamptz created_at
+    timestamptz last_checked_at
+    text failure_reason
+    int4 attempts
+    timestamptz next_retry_at
+    text matched_rel_me_href
+  }
+  mf_sandbox_adr012_escrow_hold {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    text counterparty_label
+    text currency
+    int8 amount_minor
+    text status
+    text notes
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr012_investment_waterfall {
+    uuid id PK
+    uuid owner_id FK
+    text project_title
+    text investor_label
+    int8 principal_minor
+    numeric preferred_return_pct
+    int8 projected_revenue_minor
+    text eligibility_status
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr012_invoice_payout {
+    uuid id PK
+    uuid owner_id FK
+    text invoice_number UK
+    text vendor_name
+    text description
+    int8 subtotal_minor
+    numeric gst_rate_pct
+    int8 total_minor
+    text currency
+    text status
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr012_sponsor_campaign {
+    uuid id PK
+    uuid owner_id FK
+    text sponsor_name
+    text campaign_title
+    int8 budget_minor
+    text currency
+    text status
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr012_ticket_order {
+    uuid id PK
+    uuid owner_id FK
+    text event_title
+    text tier_name
+    int4 quantity
+    int8 unit_price_minor
+    text currency
+    text ticket_code UK
+    text status
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr019_attendance_session {
+    uuid id PK
+    uuid owner_id FK
+    text production_title
+    text attendee_label
+    text check_in_method
+    text qr_token UK
+    text mock_biometric_sha256
+    bool biometric_opt_in
+    text status
+    timestamptz checked_in_at
+    timestamptz checked_out_at
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_adr020_video_preview {
+    uuid id PK
+    uuid owner_id FK
+    text title
+    int4 duration_seconds
+    int8 size_bytes
+    text resolution
+    text transcode_status
+    text hls_manifest
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_catalog_item {
+    uuid id PK
+    uuid owner_id FK
+    text source_key
+    text external_ref
+    text title
+    date release_date
+    text attribution_text
+    jsonb metadata
+    text status
+    text takedown_reason
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_sandbox_federation_activity {
+    uuid id PK
+    uuid owner_id FK
+    text direction
+    text activity_type
+    text object_uri
+    text summary
+    jsonb payload_json
+    timestamptz withdrawn_at
+    bool sandbox_only
+    timestamptz created_at
+  }
+  mf_sandbox_federation_fasp_provider {
+    uuid id PK
+    uuid owner_id FK
+    text provider_name
+    text base_url
+    text status
+    timestamptz last_synced_at
+    bool sandbox_only
+    timestamptz created_at
+  }
+  mf_sandbox_pilot_enrollment_config {
+    text config_key PK
+    bool enrollment_open
+    bool kill_switch_active
+    int4 cohort_cap
+    text status_note
+    bool sandbox_only
+    uuid updated_by FK
+    timestamptz updated_at
+  }
+  mf_sandbox_pilot_enrollment_request {
+    uuid id PK
+    uuid owner_id FK
+    text applicant_label
+    text craft_role
+    text city
+    text status
+    text decision_note
+    bool sandbox_only
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  mf_uploads_media_metadata {
+    uuid media_id PK, FK
+    uuid owner_id FK
+    text alt_text
+    text blurhash
+    float4 focal_x
+    float4 focal_y
+    bool is_public_mass_video
+    text extracted_text
+    timestamptz updated_at
+    text media_kind
+    text mime_type
+    text filename
+    int8 byte_size
+    text dominant_color
+    int4 width
+    int4 height
+    float4 aspect_ratio
+    int4 duration_ms
+    text video_codec
+    text audio_codec
+    float4 frame_rate
+    text scan_status
+    text processing_status
+    text processing_error
+    text extraction_status
+    int4 page_count
+    timestamptz processed_at
+    timestamptz created_at
+  }
   mf_uploads_media_object {
     uuid id PK
     uuid owner_id FK
@@ -987,6 +2590,43 @@ erDiagram
     bytea private_bytes
     uuid portfolio_id FK, UK
     bytea derivative_bytes
+    uuid upload_session_id FK, UK
+    text media_kind
+    text mime_type
+    bytea quarantine_bytes
+  }
+  mf_uploads_upload_chunk {
+    uuid session_id PK, FK
+    uuid owner_id FK
+    int4 chunk_index PK
+    int8 byte_offset
+    int4 byte_size
+    text chunk_sha256
+    bytea chunk_bytes
+    timestamptz created_at
+  }
+  mf_uploads_upload_session {
+    uuid id PK
+    uuid owner_id FK
+    text filename
+    text mime_type
+    int8 total_bytes
+    int8 received_bytes
+    text status
+    timestamptz expires_at
+    timestamptz created_at
+    text media_kind
+    text expected_sha256
+    int4 chunk_size
+    int4 total_chunks
+    text alt_text
+    float4 focal_x
+    float4 focal_y
+    text target_scope
+    uuid media_id FK
+    text last_error
+    timestamptz assembled_at
+    timestamptz updated_at
   }
   mf_vault_studio_vault {
     uuid id PK
@@ -1025,6 +2665,116 @@ erDiagram
   mf_identity_account ||--o{ mf_assessments_room_invite : applicant_id
   mf_assessments_attempt ||--o{ mf_assessments_watermarked_sample : attempt_id
   mf_identity_account ||--o{ mf_assessments_watermarked_sample : owner_id
+  mf_identity_account ||--o| mf_community_account_presence : account_id
+  mf_identity_account ||--o{ mf_community_article : author_id
+  mf_community_article_series |o--o{ mf_community_article : series_id
+  mf_orgs_org_profile |o--o{ mf_community_article : organization_id
+  mf_community_subcommunity |o--o{ mf_community_article : subcommunity_id
+  mf_uploads_media_object |o--o{ mf_community_article : cover_media_id
+  mf_community_article ||--o{ mf_community_article_coauthor : article_id
+  mf_identity_account ||--o{ mf_community_article_coauthor : coauthor_id
+  mf_community_article ||--o{ mf_community_article_context_note : article_id
+  mf_identity_account ||--o{ mf_community_article_context_note : author_id
+  mf_identity_account |o--o{ mf_community_article_context_note : moderated_by
+  mf_identity_account ||--o{ mf_community_article_series : author_id
+  mf_orgs_org_profile |o--o{ mf_community_article_series : organization_id
+  mf_community_subcommunity |o--o{ mf_community_article_series : subcommunity_id
+  mf_identity_account ||--o| mf_community_bot_account : account_id
+  mf_identity_account ||--o{ mf_community_bot_account : owner_id
+  mf_identity_account ||--o{ mf_community_burn_audit_event : actor_id
+  mf_community_workspace_channel ||--o{ mf_community_channel_bookmark : channel_id
+  mf_identity_account ||--o{ mf_community_channel_bookmark : created_by
+  mf_community_workspace_channel ||--o{ mf_community_channel_join_request : channel_id
+  mf_identity_account ||--o{ mf_community_channel_join_request : requester_id
+  mf_identity_account |o--o{ mf_community_channel_join_request : decided_by
+  mf_community_workspace_channel ||--o{ mf_community_channel_member : channel_id
+  mf_identity_account ||--o{ mf_community_channel_member : account_id
+  mf_community_workspace_channel ||--o{ mf_community_channel_post : channel_id
+  mf_identity_account ||--o{ mf_community_channel_post : author_id
+  mf_community_channel_post |o--o{ mf_community_channel_post : root_post_id
+  mf_community_channel_post |o--o{ mf_community_channel_post : reply_to_post_id
+  mf_identity_account |o--o{ mf_community_channel_post : pinned_by
+  mf_identity_account |o--o{ mf_community_channel_post : revealed_by
+  mf_community_channel_post ||--o{ mf_community_channel_post_revision : post_id
+  mf_identity_account ||--o{ mf_community_channel_post_revision : editor_id
+  mf_identity_account ||--o{ mf_community_connection_request : requester_id
+  mf_identity_account ||--o{ mf_community_connection_request : target_id
+  mf_identity_account ||--o{ mf_community_creative_poll : creator_id
+  mf_community_feed_post |o--o{ mf_community_creative_poll : post_id
+  mf_identity_account ||--o{ mf_community_curated_collection : owner_id
+  mf_identity_account ||--o{ mf_community_custom_emoji : creator_id
+  mf_community_dm_thread ||--o{ mf_community_dm_message : thread_id
+  mf_identity_account ||--o{ mf_community_dm_message : sender_id
+  mf_identity_account ||--o{ mf_community_dm_thread : initiator_id
+  mf_identity_account ||--o{ mf_community_dm_thread : recipient_id
+  mf_identity_account ||--o{ mf_community_feed_config : account_id
+  mf_community_feed_post ||--o{ mf_community_feed_like : post_id
+  mf_identity_account ||--o{ mf_community_feed_like : account_id
+  mf_identity_account ||--o{ mf_community_feed_post : author_id
+  mf_community_feed_post |o--o{ mf_community_feed_post : reply_to_post_id
+  mf_community_feed_post |o--o{ mf_community_feed_post : root_post_id
+  mf_community_creative_poll |o--o{ mf_community_feed_post : poll_id
+  mf_community_subcommunity |o--o{ mf_community_feed_post : subcommunity_id
+  mf_community_feed_post ||--o{ mf_community_feed_post_attachment : post_id
+  mf_identity_account ||--o{ mf_community_feed_post_attachment : author_id
+  mf_profile_portfolio_item |o--o{ mf_community_feed_post_attachment : portfolio_item_id
+  mf_uploads_media_object |o--o{ mf_community_feed_post_attachment : media_id
+  mf_community_feed_post ||--o{ mf_community_feed_post_revision : post_id
+  mf_identity_account ||--o{ mf_community_feed_post_revision : editor_id
+  mf_community_feed_post ||--o{ mf_community_feed_repost : post_id
+  mf_identity_account ||--o{ mf_community_feed_repost : account_id
+  mf_identity_account ||--o{ mf_community_follow_edge : follower_id
+  mf_identity_account ||--o{ mf_community_follow_edge : target_id
+  mf_identity_account ||--o| mf_community_newsletter_pref : account_id
+  mf_community_oauth_client_app ||--o{ mf_community_oauth_access_token : client_app_id
+  mf_identity_account ||--o{ mf_community_oauth_access_token : account_id
+  mf_community_oauth_client_app ||--o{ mf_community_oauth_auth_code : client_app_id
+  mf_identity_account ||--o{ mf_community_oauth_auth_code : account_id
+  mf_identity_account ||--o{ mf_community_oauth_client_app : owner_id
+  mf_community_oauth_client_app ||--o{ mf_community_oauth_consent_grant : client_app_id
+  mf_identity_account ||--o{ mf_community_oauth_consent_grant : account_id
+  mf_community_creative_poll ||--o{ mf_community_poll_skip : poll_id
+  mf_identity_account ||--o{ mf_community_poll_skip : voter_id
+  mf_community_creative_poll ||--o{ mf_community_poll_vote : poll_id
+  mf_identity_account ||--o{ mf_community_poll_vote : voter_id
+  mf_community_channel_post ||--o{ mf_community_post_acknowledgement : post_id
+  mf_identity_account ||--o{ mf_community_post_acknowledgement : account_id
+  mf_community_feed_post ||--o{ mf_community_post_comment : post_id
+  mf_identity_account ||--o{ mf_community_post_comment : author_id
+  mf_community_channel_post ||--o{ mf_community_post_reaction : post_id
+  mf_identity_account ||--o{ mf_community_post_reaction : account_id
+  mf_identity_account ||--o{ mf_community_post_reminder : account_id
+  mf_community_channel_post ||--o{ mf_community_post_reminder : post_id
+  mf_community_feed_post ||--o{ mf_community_quote_post : quoting_post_id
+  mf_community_feed_post ||--o{ mf_community_quote_post : quoted_post_id
+  mf_identity_account ||--o{ mf_community_quote_post : author_id
+  mf_identity_account |o--o{ mf_community_quote_post : detached_by
+  mf_identity_account ||--o{ mf_community_saved_item : account_id
+  mf_community_feed_post ||--o{ mf_community_saved_item : post_id
+  mf_identity_account ||--o{ mf_community_scheduled_post : owner_id
+  mf_community_workspace_channel |o--o{ mf_community_scheduled_post : channel_id
+  mf_community_channel_post |o--o{ mf_community_scheduled_post : sent_post_id
+  mf_identity_account ||--o{ mf_community_server_draft : owner_id
+  mf_community_channel_post |o--o{ mf_community_server_draft : root_post_id
+  mf_identity_account ||--o{ mf_community_sidebar_category : account_id
+  mf_identity_account ||--o{ mf_community_slash_command : owner_id
+  mf_community_workspace_channel |o--o{ mf_community_slash_command : channel_id
+  mf_community_subcommunity |o--o{ mf_community_slash_command : subcommunity_id
+  mf_community_slash_command ||--o{ mf_community_slash_command_execution : command_id
+  mf_identity_account ||--o{ mf_community_slash_command_execution : caller_id
+  mf_community_workspace_channel |o--o{ mf_community_slash_command_execution : channel_id
+  mf_identity_account ||--o{ mf_community_starter_pack : creator_id
+  mf_identity_account ||--o{ mf_community_subcommunity : owner_id
+  mf_community_subcommunity ||--o{ mf_community_subcommunity_member : subcommunity_id
+  mf_identity_account ||--o{ mf_community_subcommunity_member : account_id
+  mf_identity_account |o--o{ mf_community_subcommunity_member : invited_by
+  mf_community_survey_template ||--o{ mf_community_survey_response : survey_id
+  mf_identity_account ||--o{ mf_community_survey_response : respondent_id
+  mf_identity_account ||--o{ mf_community_survey_template : creator_id
+  mf_community_feed_post ||--o| mf_community_threadgate_policy : post_id
+  mf_identity_account ||--o{ mf_community_threadgate_policy : owner_id
+  mf_opportunities_project |o--o{ mf_community_workspace_channel : project_id
+  mf_identity_account ||--o{ mf_community_workspace_channel : creator_id
   mf_engagements_engagement ||--o{ mf_engagements_deadline_decision : engagement_id
   mf_identity_account ||--o{ mf_engagements_deadline_decision : decided_by
   mf_engagements_vault_document ||--o{ mf_engagements_document_version : document_id
@@ -1077,8 +2827,40 @@ erDiagram
   mf_opportunities_project ||--o{ mf_engagements_vault_folder : project_id
   mf_engagements_vault_folder |o--o{ mf_engagements_vault_folder : parent_folder_id
   mf_identity_account ||--o{ mf_engagements_vault_folder : owner_id
+  mf_events_licensed_source_gate ||--o{ mf_events_attribution_takedown : source_key
+  mf_identity_account ||--o{ mf_events_attribution_takedown : reporter_id
+  mf_events_licensed_source_gate ||--o{ mf_events_catalog_ingest_run : source_key
+  mf_identity_account ||--o{ mf_events_community_event : organizer_id
+  mf_events_community_event ||--o{ mf_events_event_rsvp : event_id
+  mf_identity_account ||--o{ mf_events_event_rsvp : account_id
+  mf_events_community_event ||--o{ mf_events_event_session : event_id
+  mf_events_event_session |o--o{ mf_events_event_session : parent_session_id
+  mf_events_podcast_show ||--o{ mf_events_podcast_episode : show_id
+  mf_identity_account ||--o{ mf_events_podcast_show : owner_id
+  mf_identity_account ||--o{ mf_events_saved_search_alert : account_id
+  mf_identity_account ||--o{ mf_governance_account_label : account_id
+  mf_identity_account ||--o{ mf_governance_account_label : issued_by
+  mf_identity_account ||--o{ mf_governance_account_warning : account_id
+  mf_identity_account ||--o{ mf_governance_account_warning : issuer_id
+  mf_governance_content_flag |o--o{ mf_governance_account_warning : flag_id
+  mf_identity_account |o--o{ mf_governance_account_warning : appeal_reviewer_id
+  mf_identity_account |o--o{ mf_governance_account_warning : overruled_by
+  mf_identity_account ||--o{ mf_governance_compliance_export_job : requested_by
+  mf_identity_account ||--o{ mf_governance_content_flag : reporter_id
+  mf_identity_account |o--o{ mf_governance_content_flag : assigned_reviewer_id
+  mf_identity_account |o--o{ mf_governance_content_flag : decided_by
+  mf_identity_account ||--o{ mf_governance_custom_filter : account_id
+  mf_governance_custom_filter ||--o{ mf_governance_custom_filter_keyword : filter_id
+  mf_identity_account ||--o{ mf_governance_custom_filter_keyword : account_id
+  mf_governance_custom_filter ||--o{ mf_governance_custom_filter_status : filter_id
+  mf_identity_account ||--o{ mf_governance_custom_filter_status : account_id
+  mf_community_feed_post ||--o{ mf_governance_custom_filter_status : post_id
+  mf_identity_account |o--o{ mf_governance_data_retention_policy : updated_by
+  mf_identity_account ||--o{ mf_governance_domain_block : created_by
   mf_identity_account ||--o{ mf_governance_evidence_retention_case : account_id
   mf_governance_retention_policy ||--o{ mf_governance_evidence_retention_case : evidence_class
+  mf_identity_account ||--o{ mf_governance_labeler_subscription : account_id
+  mf_identity_account ||--o{ mf_governance_mod_list : owner_id
   mf_identity_account ||--o{ mf_governance_moderation_action : actor_id
   mf_governance_moderation_action |o--o{ mf_governance_moderation_action : reverses_action_id
   mf_governance_moderation_action ||--o{ mf_governance_moderation_appeal : moderation_action_id
@@ -1090,6 +2872,7 @@ erDiagram
   mf_identity_account ||--o{ mf_governance_release_approval : reviewer_id
   mf_opportunities_project |o--o{ mf_governance_security_incident : project_id
   mf_identity_account ||--o{ mf_governance_security_incident : opened_by
+  mf_identity_account ||--o{ mf_governance_thread_mute : account_id
   mf_identity_account |o--o{ mf_governance_whistleblower_report : reporter_id
   mf_identity_account |o--o{ mf_governance_whistleblower_report : accused_account_id
   mf_opportunities_project |o--o{ mf_governance_whistleblower_report : project_id
@@ -1101,6 +2884,7 @@ erDiagram
   mf_identity_account |o--o{ mf_hiring_application : human_actor_id
   mf_hiring_application ||--o{ mf_hiring_application_plan : application_id
   mf_identity_account ||--o{ mf_hiring_application_plan : actor_id
+  mf_identity_account ||--o{ mf_hiring_email_unsubscribe_token : account_id
   mf_hiring_application ||--o{ mf_hiring_inquiry_message : application_id
   mf_identity_account ||--o{ mf_hiring_inquiry_message : sender_id
   mf_identity_account ||--o{ mf_hiring_inquiry_message : owner_id
@@ -1114,7 +2898,11 @@ erDiagram
   mf_identity_account |o--o{ mf_hiring_interview_round : coordinator_id
   mf_identity_account ||--o{ mf_hiring_interviewer_availability : account_id
   mf_identity_account ||--o{ mf_hiring_notification_inbox : recipient_id
+  mf_identity_account |o--o{ mf_hiring_notification_inbox : actor_id
+  mf_identity_account ||--o| mf_hiring_notification_policy : account_id
   mf_identity_account ||--o{ mf_hiring_notification_preference : account_id
+  mf_identity_account ||--o{ mf_hiring_notification_request : account_id
+  mf_identity_account ||--o{ mf_hiring_notification_request : sender_id
   mf_opportunities_opportunity ||--o{ mf_hiring_opening_plan : opportunity_id
   mf_identity_account ||--o{ mf_hiring_opening_plan : owner_id
   mf_opportunities_project ||--o{ mf_hiring_project_delegate : project_id
@@ -1127,22 +2915,55 @@ erDiagram
   mf_hiring_qualification ||--o{ mf_hiring_qualification_review : qualification_id
   mf_identity_account ||--o{ mf_hiring_qualification_review : actor_id
   mf_identity_review_case ||--o{ mf_hiring_qualification_review : case_id
+  mf_hiring_web_push_subscription ||--o{ mf_hiring_web_push_delivery : subscription_id
+  mf_identity_account ||--o{ mf_hiring_web_push_delivery : account_id
+  mf_identity_account ||--o{ mf_hiring_web_push_subscription : account_id
+  mf_identity_account ||--o{ mf_identity_abac_policy : created_by
+  mf_identity_abac_policy ||--o{ mf_identity_abac_policy_assignment : policy_id
+  mf_identity_account ||--o{ mf_identity_abac_policy_assignment : assigned_by
+  mf_identity_account |o--o{ mf_identity_age_assurance_region_config : updated_by
+  mf_identity_account ||--o| mf_identity_age_assurance_state : account_id
+  mf_identity_account ||--o{ mf_identity_cidr_access_rule : created_by
   mf_identity_account ||--o{ mf_identity_consent_event : account_id
   mf_identity_account ||--o{ mf_identity_draft : owner_id
   mf_identity_account ||--o{ mf_identity_email_challenge : account_id
   mf_identity_account ||--o{ mf_identity_external_identity : account_id
+  mf_identity_account ||--o{ mf_identity_guest_grant : account_id
+  mf_identity_account ||--o{ mf_identity_guest_grant : granted_by
   mf_identity_account ||--o{ mf_identity_mfa_assertion : account_id
   mf_identity_session ||--o{ mf_identity_mfa_assertion : session_id
   mf_identity_external_identity ||--o{ mf_identity_mfa_assertion : issuer
   mf_identity_external_identity ||--o{ mf_identity_mfa_assertion : subject
   mf_identity_review_case ||--o{ mf_identity_officer_grant : case_id
   mf_identity_account ||--o{ mf_identity_officer_grant : account_id
+  mf_identity_account |o--o{ mf_identity_passkey_challenge : account_id
   mf_identity_account ||--o{ mf_identity_phone_challenge : account_id
+  mf_identity_account ||--o{ mf_identity_pkce_exchange : account_id
+  mf_identity_rbac_scheme ||--o{ mf_identity_rbac_assignment : scheme_id
+  mf_identity_account ||--o{ mf_identity_rbac_assignment : assigned_by
+  mf_identity_account ||--o{ mf_identity_realtime_ticket : account_id
+  mf_identity_session ||--o{ mf_identity_realtime_ticket : session_id
   mf_identity_account ||--o{ mf_identity_review_case : subject_id
   mf_identity_account ||--o{ mf_identity_security_event : account_id
   mf_identity_account ||--o{ mf_identity_session : account_id
   mf_identity_external_identity ||--o{ mf_identity_session : issuer
   mf_identity_external_identity ||--o{ mf_identity_session : subject
+  mf_identity_account ||--o{ mf_identity_session_switch_link : account_id
+  mf_identity_session ||--o{ mf_identity_session_switch_link : session_id
+  mf_identity_account ||--o{ mf_identity_user_group : owner_id
+  mf_identity_user_group ||--o{ mf_identity_user_group_member : group_id
+  mf_identity_account ||--o{ mf_identity_user_group_member : account_id
+  mf_identity_account ||--o{ mf_identity_user_group_member : added_by
+  mf_identity_account ||--o{ mf_identity_webauthn_credential : account_id
+  mf_marketplace_resource_listing ||--o{ mf_marketplace_resource_dispute : listing_id
+  mf_identity_account ||--o{ mf_marketplace_resource_dispute : reporter_id
+  mf_marketplace_resource_listing ||--o{ mf_marketplace_resource_enquiry : listing_id
+  mf_identity_account ||--o{ mf_marketplace_resource_enquiry : requester_id
+  mf_identity_account ||--o{ mf_marketplace_resource_enquiry : owner_id
+  mf_marketplace_resource_listing ||--o{ mf_marketplace_resource_hold : listing_id
+  mf_identity_account ||--o{ mf_marketplace_resource_hold : holder_id
+  mf_identity_account ||--o{ mf_marketplace_resource_listing : owner_id
+  mf_orgs_org_profile |o--o{ mf_marketplace_resource_listing : org_id
   mf_opportunities_opportunity ||--o{ mf_opportunities_application_draft : opportunity_id
   mf_identity_account ||--o{ mf_opportunities_application_draft : applicant_id
   mf_opportunities_project ||--o{ mf_opportunities_episode : project_id
@@ -1153,6 +2974,30 @@ erDiagram
   mf_opportunities_opportunity ||--o{ mf_opportunities_opportunity_version : opportunity_id
   mf_identity_account ||--o{ mf_opportunities_opportunity_version : owner_id
   mf_identity_account ||--o{ mf_opportunities_project : owner_id
+  mf_orgs_screen_credit ||--o{ mf_orgs_credit_dispute : credit_id
+  mf_identity_account ||--o{ mf_orgs_credit_dispute : reporter_id
+  mf_identity_account |o--o{ mf_orgs_credit_dispute : resolved_by
+  mf_identity_account ||--o| mf_orgs_fan_critic_profile : account_id
+  mf_identity_account ||--o{ mf_orgs_org_audit_event : actor_id
+  mf_orgs_org_profile ||--o{ mf_orgs_org_lead_submission : org_id
+  mf_identity_account ||--o{ mf_orgs_org_lead_submission : submitter_id
+  mf_orgs_org_showcase_page |o--o{ mf_orgs_org_lead_submission : showcase_page_id
+  mf_identity_account |o--o{ mf_orgs_org_lead_submission : reviewed_by
+  mf_orgs_org_profile ||--o{ mf_orgs_org_member : org_id
+  mf_identity_account ||--o{ mf_orgs_org_member : account_id
+  mf_orgs_org_role_group |o--o{ mf_orgs_org_member : role_group_id
+  mf_identity_account ||--o{ mf_orgs_org_member : invited_by
+  mf_identity_account ||--o{ mf_orgs_org_profile : owner_id
+  mf_orgs_org_profile ||--o{ mf_orgs_org_role_group : org_id
+  mf_orgs_org_profile ||--o{ mf_orgs_org_showcase_page : org_id
+  mf_opportunities_project ||--o{ mf_orgs_owner_transfer_request : project_id
+  mf_identity_account ||--o{ mf_orgs_owner_transfer_request : from_owner_id
+  mf_identity_account ||--o{ mf_orgs_owner_transfer_request : to_owner_id
+  mf_identity_account |o--o{ mf_orgs_owner_transfer_request : reviewer_id
+  mf_identity_account ||--o{ mf_orgs_passkey_credential_meta : account_id
+  mf_identity_account ||--o{ mf_orgs_screen_credit : account_id
+  mf_opportunities_project |o--o{ mf_orgs_screen_credit : project_id
+  mf_identity_account |o--o{ mf_orgs_screen_credit : corroborated_by
   mf_pilot_pilot_cohort ||--o{ mf_pilot_pilot_adjudication_reversal : cohort_id
   mf_engagements_engagement ||--o{ mf_pilot_pilot_adjudication_reversal : engagement_id
   mf_identity_account ||--o{ mf_pilot_pilot_adjudication_reversal : decided_by
@@ -1165,6 +3010,30 @@ erDiagram
   mf_pilot_pilot_cohort ||--o{ mf_pilot_pilot_score_snapshot : cohort_id
   mf_platform_audit_event |o--o{ mf_platform_audit_event : corrects_event_id
   mf_platform_outbox_event ||--o{ mf_platform_event_delivery : event_id
+  mf_identity_account ||--o{ mf_platform_outbound_webhook : owner_id
+  mf_platform_outbound_webhook ||--o{ mf_platform_outbound_webhook_delivery : webhook_id
+  mf_identity_account ||--o{ mf_platform_outbound_webhook_delivery : owner_id
+  mf_identity_account |o--o{ mf_platform_safelink_rule : created_by
+  mf_identity_account ||--o{ mf_platform_short_link : created_by
+  mf_opportunities_project ||--o{ mf_prodops_activity_event : project_id
+  mf_identity_account ||--o{ mf_prodops_activity_event : actor_id
+  mf_opportunities_project ||--o{ mf_prodops_attendance_checkin : project_id
+  mf_identity_account ||--o{ mf_prodops_attendance_checkin : account_id
+  mf_opportunities_project ||--o{ mf_prodops_budget_line : project_id
+  mf_identity_account ||--o{ mf_prodops_budget_line : owner_id
+  mf_opportunities_project ||--o{ mf_prodops_doc_change_approval : project_id
+  mf_identity_account ||--o{ mf_prodops_doc_change_approval : requested_by
+  mf_identity_account |o--o{ mf_prodops_doc_change_approval : approver_id
+  mf_identity_account ||--o{ mf_prodops_draft_autosave : account_id
+  mf_opportunities_project ||--o{ mf_prodops_expense_claim : project_id
+  mf_prodops_budget_line |o--o{ mf_prodops_expense_claim : budget_line_id
+  mf_identity_account ||--o{ mf_prodops_expense_claim : claimant_id
+  mf_identity_account |o--o{ mf_prodops_expense_claim : first_approver_id
+  mf_identity_account |o--o{ mf_prodops_expense_claim : second_approver_id
+  mf_opportunities_project ||--o{ mf_prodops_lookbook_item : project_id
+  mf_identity_account ||--o{ mf_prodops_lookbook_item : owner_id
+  mf_opportunities_project ||--o{ mf_prodops_production_baseline : project_id
+  mf_identity_account ||--o{ mf_prodops_production_baseline : owner_id
   mf_identity_account ||--o{ mf_profile_account_skill : account_id
   mf_profile_taxonomy_node ||--o{ mf_profile_account_skill : craft_id
   mf_identity_account ||--o{ mf_profile_admin_capability : account_id
@@ -1177,18 +3046,43 @@ erDiagram
   mf_identity_account ||--o| mf_profile_handle_reservation : account_id
   mf_identity_account ||--o{ mf_profile_onboarding_step : account_id
   mf_identity_account ||--o| mf_profile_person_profile : account_id
+  mf_identity_account ||--o{ mf_profile_pinned_item : account_id
   mf_identity_account ||--o{ mf_profile_portfolio_item : account_id
   mf_identity_account ||--o{ mf_profile_profile_craft_detail : account_id
   mf_profile_taxonomy_node ||--o{ mf_profile_profile_craft_detail : craft_id
+  mf_profile_property_group ||--o{ mf_profile_property_field : group_id
+  mf_identity_account |o--o{ mf_profile_property_group : created_by
+  mf_profile_property_field ||--o{ mf_profile_property_value : field_id
+  mf_identity_account ||--o{ mf_profile_property_value : owner_id
   mf_identity_account ||--o{ mf_profile_retired_handle : former_account_id
   mf_identity_account ||--o{ mf_profile_safety_block : blocker_id
   mf_identity_account ||--o{ mf_profile_safety_block : blocked_id
   mf_identity_account ||--o{ mf_profile_support_request : account_id
   mf_profile_taxonomy_node |o--o{ mf_profile_taxonomy_node : successor_id
+  mf_identity_account ||--o{ mf_profile_verified_link : account_id
+  mf_identity_account ||--o{ mf_sandbox_adr012_escrow_hold : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr012_investment_waterfall : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr012_invoice_payout : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr012_sponsor_campaign : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr012_ticket_order : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr019_attendance_session : owner_id
+  mf_identity_account ||--o{ mf_sandbox_adr020_video_preview : owner_id
+  mf_identity_account ||--o{ mf_sandbox_catalog_item : owner_id
+  mf_identity_account ||--o{ mf_sandbox_federation_activity : owner_id
+  mf_identity_account ||--o{ mf_sandbox_federation_fasp_provider : owner_id
+  mf_identity_account |o--o{ mf_sandbox_pilot_enrollment_config : updated_by
+  mf_identity_account ||--o{ mf_sandbox_pilot_enrollment_request : owner_id
+  mf_uploads_media_object ||--o| mf_uploads_media_metadata : media_id
+  mf_identity_account ||--o{ mf_uploads_media_metadata : owner_id
   mf_identity_account ||--o{ mf_uploads_media_object : owner_id
   mf_profile_portfolio_item ||--o{ mf_uploads_media_object : owner_id
   mf_profile_portfolio_item |o--o| mf_uploads_media_object : portfolio_id
   mf_profile_portfolio_item |o--o| mf_uploads_media_object : portfolio_id
+  mf_uploads_upload_session |o--o| mf_uploads_media_object : upload_session_id
+  mf_uploads_upload_session ||--o{ mf_uploads_upload_chunk : session_id
+  mf_identity_account ||--o{ mf_uploads_upload_chunk : owner_id
+  mf_identity_account ||--o{ mf_uploads_upload_session : owner_id
+  mf_uploads_media_object |o--o{ mf_uploads_upload_session : media_id
   mf_opportunities_project ||--o| mf_vault_studio_vault : project_id
   mf_identity_account ||--o{ mf_vault_studio_vault : owner_id
   mf_vault_studio_vault ||--o{ mf_vault_vault_grant : vault_id

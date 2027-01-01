@@ -59,7 +59,12 @@ test('AT-B03-PG Nest auth survives restart, isolates accounts and fails closed',
   assert.equal((await call('otp/verify', { purpose, code: first.code }, token, 400)).error, 'RETRY_CAP_EXCEEDED');
   const otp = await issue();
   db.stop();
-  assert.deepEqual(await call(history, null, token, 503), { error: 'AUTH_UNAVAILABLE' });
+  const unavailableBody = await call(history, null, token, 503);
+  assert.equal(unavailableBody.error, 'AUTH_UNAVAILABLE');
+  assert.equal(unavailableBody.code, 'AUTH_UNAVAILABLE');
+  assert.equal(unavailableBody.status, 503);
+  assert.equal(unavailableBody.type, 'https://manfund.invalid/problems/AUTH_UNAVAILABLE');
+  assert.ok(typeof unavailableBody.traceId === 'string' && unavailableBody.traceId.length > 0);
   // Inspect with the offline bootstrap process while no server is running.
   const check = expression => assert.match(db.sql('SELECT (' + expression + ') AS ok;'), /ok = "t"/);
   check('(SELECT count(*)=2 FROM mf_identity.account)');
@@ -131,7 +136,13 @@ test('Nest without a PostgreSQL auth pool serves docs but never stores accounts 
     body: JSON.stringify(register.requestBody.content['application/json'].example),
   });
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: 'AUTH_UNAVAILABLE' });
+  assert.match(response.headers.get('content-type') || '', /^application\/problem\+json\b/);
+  const noPoolBody = await response.json();
+  assert.equal(noPoolBody.error, 'AUTH_UNAVAILABLE');
+  assert.equal(noPoolBody.code, 'AUTH_UNAVAILABLE');
+  assert.equal(noPoolBody.status, 503);
+  assert.equal(noPoolBody.type, 'https://manfund.invalid/problems/AUTH_UNAVAILABLE');
+  assert.ok(typeof noPoolBody.traceId === 'string' && noPoolBody.traceId.length > 0);
 });
 
 test('local OIDC bridge creates/reuses RLS account strictly with valid bridge secret and issuer', async t => {

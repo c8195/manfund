@@ -1,0 +1,216 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Realtime Gateway API (Milestone M2)",
+    "version": "1.0.0",
+    "description": "Clean-room loopback WebSocket (RFC 6455) and Server-Sent Events (SSE) realtime gateway backed by PostgreSQL LISTEN/NOTIFY, single-use connection tickets, CSWSH Origin protection, deadQueue resume diagnostics, and 5s session revocation enforcement."
+  },
+  "paths": {
+    "/api/v1/realtime/health": {
+      "get": {
+        "summary": "Realtime gateway liveness, sequence watermark, active connections, and PG LISTEN status",
+        "operationId": "getRealtimeHealth",
+        "responses": {
+          "200": {
+            "description": "Realtime gateway health and PG LISTEN status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "activeConnections": {
+                      "type": "integer"
+                    },
+                    "pgListening": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/realtime/ticket": {
+      "post": {
+        "summary": "Issue a single-use 30s connection ticket bound to request Origin and active session",
+        "operationId": "postRealtimeTicket",
+        "responses": {
+          "200": {
+            "description": "Single-use 30s realtime connection ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ticket",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "ticket": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/realtime/stream": {
+      "get": {
+        "summary": "Server-Sent Events (SSE) realtime stream with Last-Event-ID / deadQueue resume and CSWSH Origin guard",
+        "operationId": "getRealtimeStream",
+        "responses": {
+          "200": {
+            "description": "SSE event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ticket or session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/realtime/ws": {
+      "get": {
+        "summary": "RFC 6455 WebSocket upgrade endpoint with single-use ticket/cookie auth, CSWSH Origin guard, and deadQueue resume",
+        "operationId": "getRealtimeWs",
+        "responses": {
+          "101": {
+            "description": "WebSocket protocol upgrade"
+          },
+          "200": {
+            "description": "Upgrade metadata when probed over HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Ticket or session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSWSH Origin rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

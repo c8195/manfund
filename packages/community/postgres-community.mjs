@@ -5,14 +5,28 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const digest = value => createHash('sha256').update(value).digest();
 
 function mapPgError(err) {
-  const msg = String(err?.message || '');
+  const msg = String(err?.message || '').split('\n')[0].trim();
   const code = err?.code || '';
   if (msg.includes('UNAUTHORIZED')) return [401, { error: 'UNAUTHORIZED' }];
+  if (msg.includes('THREADGATE_REPLY_DENIED')) return [403, { error: 'THREADGATE_REPLY_DENIED' }];
+  if (msg.includes('QUOTE_NOT_ALLOWED')) return [403, { error: 'QUOTE_NOT_ALLOWED' }];
+  if (msg.includes('BLOCKED_USER')) return [403, { error: 'BLOCKED_USER' }];
   if (code === '42501' || msg.includes('FORBIDDEN')) return [403, { error: 'FORBIDDEN' }];
   if (msg.includes('NOT_FOUND')) return [404, { error: 'NOT_FOUND' }];
+  if (msg.includes('POLL_CLOSED')) return [409, { error: 'POLL_CLOSED' }];
+  if (msg.includes('POLL_ALREADY_SKIPPED')) return [409, { error: 'POLL_ALREADY_SKIPPED' }];
+  if (msg.includes('POLL_ALREADY_VOTED')) return [409, { error: 'POLL_ALREADY_VOTED' }];
   if (code === '23505') return [409, { error: 'CONFLICT' }];
-  if (code === '22023' || msg.includes('INVALID_') || msg.includes('SPAM_') || msg.includes('SOURCE_')) {
-    return [400, { error: msg.split('\n')[0].trim() }];
+  if (
+    code === '23514' ||
+    code === '22023' ||
+    code === '22P02' ||
+    msg.includes('INVALID_') ||
+    msg.includes('SPAM_') ||
+    msg.includes('SOURCE_')
+  ) {
+    const safe = /^[A-Z0-9_]{3,64}$/.test(msg) ? msg : 'INVALID_REQUEST';
+    return [400, { error: safe }];
   }
   return [500, { error: 'COMMUNITY_ERROR' }];
 }
@@ -56,14 +70,44 @@ export async function postgresCommunity(pool, { route, method, body = {}, token 
     if (route === 'follow' && method === 'POST') {
       const targetId = String(body.targetId ?? '');
       if (!UUID_RE.test(targetId) || targetId === actorId) { await client.query('ROLLBACK'); return [400, { error: 'INVALID_TARGET' }]; }
-      if (body.unfollow === true) {
+      const rawReqId = body.requestId;
+      let requestId = null;
+      if (rawReqId !== undefined && rawReqId !== null && rawReqId !== '') {
+        if (typeof rawReqId !== 'string' || rawReqId.trim().length > 128 || /[\u0000-\u001F\u007F]/.test(rawReqId)) {
+          await client.query('ROLLBACK'); return [400, { error: 'INVALID_REQUEST_ID' }];
+        }
+        requestId = rawReqId.trim() || null;
+      }
+      const hasExplicitFollowing = body.following !== undefined && body.following !== null;
+      if (hasExplicitFollowing && typeof body.following !== 'boolean') {
+        await client.query('ROLLBACK'); return [400, { error: 'INVALID_DESIRED_STATE' }];
+      }
+      const wantFollow = hasExplicitFollowing ? body.following : body.unfollow !== true;
+      if (!wantFollow) {
         await client.query('DELETE FROM mf_community.follow_edge WHERE follower_id=$1 AND target_id=$2', [actorId, targetId]);
         await client.query('COMMIT');
-        return [200, { following: false }];
+        return [200, { following: false, targetId, ...(requestId ? { requestId } : {}) }];
       }
-      await client.query('INSERT INTO mf_community.follow_edge(follower_id, target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [actorId, targetId]);
+      const { rows: [checkRow] } = await client.query(
+        'SELECT mf_community.can_follow_account($1::uuid, $2::uuid) AS status',
+        [actorId, targetId],
+      );
+      const status = checkRow?.status ?? 'TARGET_NOT_FOUND';
+      if (status === 'INVALID_TARGET') {
+        await client.query('ROLLBACK'); return [400, { error: 'INVALID_TARGET' }];
+      }
+      if (status === 'TARGET_NOT_FOUND') {
+        await client.query('ROLLBACK'); return [404, { error: 'TARGET_NOT_FOUND' }];
+      }
+      if (status === 'BLOCKED_USER') {
+        await client.query('ROLLBACK'); return [403, { error: 'BLOCKED_USER' }];
+      }
+      const { rowCount } = await client.query(
+        'INSERT INTO mf_community.follow_edge(follower_id, target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [actorId, targetId],
+      );
       await client.query('COMMIT');
-      return [201, { following: true }];
+      return [rowCount > 0 ? 201 : 200, { following: true, targetId, ...(requestId ? { requestId } : {}) }];
     }
 
     if (route === 'comments' && method === 'POST') {

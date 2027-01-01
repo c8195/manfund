@@ -32,6 +32,14 @@
       "post": { "summary": "Create opt-in skill task with anti-free-labor cap check (MF-089)", "responses": { "201": { "description": "Created" } } }
     },
     "/api/v1/opportunities/assessments/room-invite": { "post": { "summary": "Issue time-bound separate assessment room invite (MF-150)", "responses": { "201": { "description": "Issued" } } } },
+    "/api/v1/opportunities/detail": { "get": { "summary": "Read published or authorized opportunity detail (MF-080)", "responses": { "200": { "description": "Opportunity detail" }, "404": { "description": "Not found or hidden" } } } },
+    "/api/v1/opportunities/drafts/submit": { "post": { "summary": "Submit a persisted application draft with version check (MF-083)", "responses": { "200": { "description": "Submitted" }, "409": { "description": "Version or status conflict" } } } },
+    "/api/v1/opportunities/admin/review": { "post": { "summary": "Scoped reviewer verifies or returns project/task review item (MF-034/DEF-004)", "responses": { "200": { "description": "Review recorded" }, "403": { "description": "Capability, MFA, or non-self check failed" } } } },
+    "/api/v1/opportunities/assessments/attempt": { "post": { "summary": "Submit candidate assessment attempt into immutable ledger (MF-089)", "responses": { "201": { "description": "Attempt recorded" }, "403": { "description": "Invite required" } } } },
+    "/api/v1/opportunities/assessments/evaluate": { "post": { "summary": "Evaluate assessment attempt with rubric bounds (MF-089)", "responses": { "200": { "description": "Evaluated" }, "403": { "description": "Reviewer authorization required" } } } },
+    "/api/v1/opportunities/assessments/appeal": { "post": { "summary": "Submit assessment evaluation appeal (MF-089/DEF-013)", "responses": { "201": { "description": "Appeal recorded" }, "403": { "description": "Not attempt owner" } } } },
+    "/api/v1/opportunities/assessments/appeal/decide": { "post": { "summary": "Independent reviewer decides an assessment evaluation appeal (MF-089 / B-12)", "responses": { "200": { "description": "Appeal decided" }, "403": { "description": "Independent reviewer required" } } } },
+    "/api/v1/opportunities/assessments/room-open": { "post": { "summary": "Open separate assessment room session using invite token (MF-150)", "responses": { "200": { "description": "Room opened" }, "403": { "description": "Invalid or expired invite" } } } },
     "/api/v1/opportunities/assessments/watermark": { "post": { "summary": "Render distinct sharp PNG watermark preview per evaluator (MF-090)", "responses": { "200": { "description": "Marked PNG" } } } }
   }
 }

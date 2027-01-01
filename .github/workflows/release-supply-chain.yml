@@ -1,0 +1,58 @@
+name: Release Supply Chain (Trivy, Cosign, Gitleaks)
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign_images:
+        description: "Sign built container images with keyless Cosign (OIDC)"
+        required: false
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+  security-events: write
+
+jobs:
+  supply-chain:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api, realtime, worker, web]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+
+      - name: Secret scan (gitleaks)
+        if: matrix.service == 'api'
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build container image (no push by default)
+        run: |
+          docker build -f infra/docker/Dockerfile.${{ matrix.service }} -t manfund-${{ matrix.service }}:${{ github.sha }} .
+
+      - name: Trivy vulnerability, IaC & SBOM scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "manfund-${{ matrix.service }}:${{ github.sha }}"
+          format: "sarif"
+          output: "trivy-${{ matrix.service }}.sarif"
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+
+      - name: Install Cosign (keyless signing ready)
+        if: inputs.sign_images == true && env.REGISTRY_IMAGE != ''
+        uses: sigstore/cosign-installer@v3.7.0
+
+      - name: Sign container image with Cosign (opt-in when registry configured)
+        if: inputs.sign_images == true && env.REGISTRY_IMAGE != ''
+        env:
+          COSIGN_EXPERIMENTAL: "1"
+        run: |
+          cosign sign --yes "${REGISTRY_IMAGE}@${IMAGE_DIGEST}"

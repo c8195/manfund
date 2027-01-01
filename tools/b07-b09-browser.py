@@ -95,9 +95,9 @@ with sync_playwright() as p:
                 app.get_by_role('button', name='Create cohort', exact=True).click()
                 expect(app.get_by_text(f'Browser synthetic {width}', exact=True)).to_be_visible()
                 app.wait_for_load_state('networkidle')
-                if not app.get_by_label('Project UUID', exact=True).is_visible():
+                if not app.get_by_label('Project to enroll', exact=True).is_visible():
                     app.get_by_text('Create cohort, enroll production, or record reversal', exact=True).click()
-                app.get_by_label('Project UUID', exact=True).fill('11111111-1111-4111-8111-111111111111')
+                app.get_by_label('Project to enroll', exact=True).fill('pilot')
                 expect(app.get_by_role('button', name='Enroll live', exact=True)).to_be_disabled()
                 app.reload(wait_until='networkidle')
                 expect(app.get_by_text(f'Browser synthetic {width}', exact=True)).to_be_visible()

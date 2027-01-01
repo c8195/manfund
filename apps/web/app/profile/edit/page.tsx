@@ -12,23 +12,31 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { M1ProfilePanels } from '../../../components/m1-profile-panels';
+import { DisabledReason } from '../../../components/tooltip';
 import {
   Alert,
   Badge,
   Dialog,
   DialogContent,
   DialogTrigger,
+  ErrorBoundary,
   Field,
+  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
   ToggleSwitch,
 } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { UnsavedChangesBanner } from '../../../components/unsaved-changes-banner';
+import { apiGet, apiPost, formatApiError } from '../../../lib/api';
 import { useAuth } from '../../../lib/auth-context';
-import { useI18n } from '../../../lib/i18n';
+import { useI18n, type Locale } from '../../../lib/i18n';
+import { useUnsavedChangesGuard } from '../../../lib/use-unsaved-changes';
+
+type LocalizedMap = Partial<Record<Locale, string>> & { en: string };
 
 interface CraftField {
   key: string;
@@ -41,14 +49,14 @@ interface CraftNode {
   id: string;
   department: string;
   label: string;
-  localizedLabels: { en: string; te: string; hi: string };
+  localizedLabels: LocalizedMap;
   aliases: string[];
   fields: CraftField[];
 }
 
 interface DepartmentDef {
   id: string;
-  label: { en: string; te: string; hi: string };
+  label: LocalizedMap;
 }
 
 interface SavedCraft {
@@ -90,9 +98,160 @@ interface PublicPreview {
   crafts?: { craftId: string; department: string; label: string; attributes: Record<string, unknown> }[];
 }
 
+const PROF_COPY: Record<
+  Locale,
+  {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    compareBtn: string;
+    tabIdentity: string;
+    tabCrafts: string;
+    tabAvailability: string;
+    tabCredentials: string;
+    identityHeading: string;
+    stageName: string;
+    legalName: string;
+    pronouns: string;
+    activePersona: string;
+    bio: string;
+    showBio: string;
+    publicLinks: string;
+    saveIdentity: string;
+    saving: string;
+    cityLabel: string;
+    workModeLabel: string;
+    saveAvailability: string;
+    credentialTitle: string;
+    addBtn: string;
+    craftDisabledIdentityReason: string;
+    craftDisabledSelectReason: string;
+    credDisabledReason: string;
+  }
+> = {
+  en: {
+    eyebrow: 'Profile · Creator Workspace',
+    title: 'Edit profile',
+    subtitle: 'Every field defaults to private until you explicitly choose to share it publicly.',
+    compareBtn: 'Compare public vs private',
+    tabIdentity: 'Identity & Handle',
+    tabCrafts: 'Crafts',
+    tabAvailability: 'Skills & Availability',
+    tabCredentials: 'Credentials & Badges',
+    identityHeading: 'Identity projection',
+    stageName: 'Stage name',
+    legalName: 'Legal name',
+    pronouns: 'Pronouns (optional)',
+    activePersona: 'Active persona',
+    bio: 'Bio',
+    showBio: 'Show bio publicly',
+    publicLinks: 'Public links (one per line)',
+    saveIdentity: 'Save identity',
+    saving: 'Saving…',
+    cityLabel: 'City / base location',
+    workModeLabel: 'Work mode',
+    saveAvailability: 'Save skills & availability',
+    credentialTitle: 'Credential title',
+    addBtn: 'Add',
+    craftDisabledIdentityReason: 'Save your profile identity first to unlock saving craft details.',
+    craftDisabledSelectReason: 'Select a craft role from the list first.',
+    credDisabledReason: 'Enter a credential title before adding.',
+  },
+  hi: {
+    eyebrow: 'प्रोफ़ाइल · क्रिएटर कार्यक्षेत्र',
+    title: 'प्रोफ़ाइल संपादित करें',
+    subtitle: 'हर फ़ील्ड डिफ़ॉल्ट रूप से निजी रहता है जब तक आप इसे सार्वजनिक रूप से साझा न करें।',
+    compareBtn: 'सार्वजनिक बनाम निजी तुलना करें',
+    tabIdentity: 'पहचान व हैंडल',
+    tabCrafts: 'कौशल',
+    tabAvailability: 'कौशल व उपलब्धता',
+    tabCredentials: 'प्रमाणपत्र व बैज',
+    identityHeading: 'पहचान प्रक्षेपण',
+    stageName: 'स्टेज नाम',
+    legalName: 'कानूनी नाम',
+    pronouns: 'सर्वनाम (वैकल्पिक)',
+    activePersona: 'सक्रिय भूमिका',
+    bio: 'परिचय',
+    showBio: 'परिचय सार्वजनिक रूप से दिखाएँ',
+    publicLinks: 'सार्वजनिक लिंक (प्रति पंक्ति एक)',
+    saveIdentity: 'पहचान सहेजें',
+    saving: 'सहेजा जा रहा है…',
+    cityLabel: 'शहर / आधार स्थान',
+    workModeLabel: 'कार्य मोड',
+    saveAvailability: 'कौशल व उपलब्धता सहेजें',
+    credentialTitle: 'प्रमाणपत्र शीर्षक',
+    addBtn: 'जोड़ें',
+    craftDisabledIdentityReason: 'कौशल विवरण सहेजने के लिए पहले अपनी प्रोफ़ाइल पहचान सहेजें।',
+    craftDisabledSelectReason: 'पहले सूची से एक कौशल भूमिका चुनें।',
+    credDisabledReason: 'जोड़ने से पहले प्रमाणपत्र शीर्षक दर्ज करें।',
+  },
+  te: {
+    eyebrow: 'ప్రొఫైల్ · క్రియేటర్ వర్క్‌స్పేస్',
+    title: 'ప్రొఫైల్ సవరించండి',
+    subtitle: 'మీరు స్పష్టంగా ప్రజా వీక్షణకు ఎంచుకునే వరకు ప్రతి ఫీల్డ్ ప్రైవేట్‌గా ఉంటుంది.',
+    compareBtn: 'ప్రజా vs ప్రైవేట్ పోల్చండి',
+    tabIdentity: 'గుర్తింపు & హ్యాండిల్',
+    tabCrafts: 'క్రాఫ్ట్‌లు',
+    tabAvailability: 'నైపుణ్యాలు & లభ్యత',
+    tabCredentials: 'అర్హతలు & బ్యాడ్జ్‌లు',
+    identityHeading: 'గుర్తింపు ప్రొజెక్షన్',
+    stageName: 'స్టేజ్ పేరు',
+    legalName: 'చట్టపరమైన పేరు',
+    pronouns: 'సర్వనామాలు (ఐచ్ఛికం)',
+    activePersona: 'క్రియాశీల పాత్ర',
+    bio: 'బయో',
+    showBio: 'బయోను ప్రజలకు చూపండి',
+    publicLinks: 'ప్రజా లింకులు (ప్రతి లైన్‌కు ఒకటి)',
+    saveIdentity: 'గుర్తింపును సేవ్ చేయండి',
+    saving: 'సేవ్ అవుతోంది…',
+    cityLabel: 'నగరం / ఆధారిత ప్రాంతం',
+    workModeLabel: 'పని విధానం',
+    saveAvailability: 'నైపుణ్యాలు & లభ్యతను సేవ్ చేయండి',
+    credentialTitle: 'అర్హత శీర్షిక',
+    addBtn: 'జోడించు',
+    craftDisabledIdentityReason: 'క్రాఫ్ట్ వివరాలను అన్‌లాక్ చేయడానికి ముందుగా మీ ప్రొఫైల్ గుర్తింపును సేవ్ చేయండి.',
+    craftDisabledSelectReason: 'ముందుగా జాబితా నుండి క్రాఫ్ట్ పాత్రను ఎంచుకోండి.',
+    credDisabledReason: 'జోడించే ముందు అర్హత శీర్షికను నమోదు చేయండి.',
+  },
+  ta: {
+    eyebrow: 'சுயவிவரம் · படைப்பாளர் பணியிடம்',
+    title: 'சுயவிவரத்தைத் திருத்து',
+    subtitle: 'நீங்கள் பொதுவில் பகிரத் தேர்ந்தெடுக்கும் வரை ஒவ்வொரு புலமும் தனிப்பட்டதாகவே இருக்கும்.',
+    compareBtn: 'பொது vs தனிப்பட்டதை ஒப்பிடு',
+    tabIdentity: 'அடையாளம் & @பெயர்',
+    tabCrafts: 'கலைகள்',
+    tabAvailability: 'திறன்கள் & கிடைக்கும் நிலை',
+    tabCredentials: 'சான்றிதழ்கள் & சின்னங்கள்',
+    identityHeading: 'அடையாளத் தோற்றம்',
+    stageName: 'மேடைப் பெயர்',
+    legalName: 'சட்டப் பெயர்',
+    pronouns: 'பிரதிபெயர்கள் (விருப்பம்)',
+    activePersona: 'செயலில் உள்ள கலை',
+    bio: 'சுயகுறிப்பு',
+    showBio: 'சுயகுறிப்பைப் பொதுவில் காட்டு',
+    publicLinks: 'பொது இணைப்புகள் (வரிக்கு ஒன்று)',
+    saveIdentity: 'அடையாளத்தைச் சேமி',
+    saving: 'சேமிக்கப்படுகிறது…',
+    cityLabel: 'நகரம் / அடிப்படை இடம்',
+    workModeLabel: 'வேலை முறை',
+    saveAvailability: 'திறன்கள் & கிடைக்கும் நிலையைச் சேமி',
+    credentialTitle: 'சான்றிதழ் தலைப்பு',
+    addBtn: 'சேர்',
+    craftDisabledIdentityReason: 'கலை விவரங்களைச் சேமிக்க முதலில் உங்கள் சுயவிவர அடையாளத்தைச் சேமிக்கவும்.',
+    craftDisabledSelectReason: 'முதலில் பட்டியலிலிருந்து ஒரு கலைப் பொறுப்பைத் தேர்ந்தெடுக்கவும்.',
+    credDisabledReason: 'சேர்ப்பதற்கு முன் சான்றிதழ் தலைப்பை உள்ளிடவும்.',
+  },
+};
+
+function pickLocalized(map: LocalizedMap | undefined, locale: Locale, fallback = ''): string {
+  if (!map) return fallback;
+  return map[locale] ?? map.en ?? fallback;
+}
+
 export default function ProfileEditPage() {
   const { account, loading, refresh } = useAuth();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
+  const copy = PROF_COPY[locale] ?? PROF_COPY.en;
 
   const [departments, setDepartments] = useState<DepartmentDef[]>([]);
   const [crafts, setCrafts] = useState<CraftNode[]>([]);
@@ -136,8 +295,56 @@ export default function ProfileEditPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const [profileExists, setProfileExists] = useState(false);
+  const [profileLoadState, setProfileLoadState] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'error' | 'auth_error'>('idle');
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+  const loadedAccountIdRef = useRef<string | null>(null);
+  const profileLoadReadyRef = useRef(false);
+  const serverHasProfileRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        stageName,
+        legalName,
+        pronouns,
+        bio,
+        bioPublic,
+        linksText,
+        activePersona,
+        city,
+        workMode,
+        timezone,
+        intervals,
+        skillCrafts,
+        skillLangs,
+      }),
+    [
+      stageName,
+      legalName,
+      pronouns,
+      bio,
+      bioPublic,
+      linksText,
+      activePersona,
+      city,
+      workMode,
+      timezone,
+      intervals,
+      skillCrafts,
+      skillLangs,
+    ],
+  );
+
+  const isDirty =
+    (savedSnapshot !== null && currentSnapshot !== savedSnapshot) ||
+    newHandle.trim().length > 0 ||
+    credTitle.trim().length > 0;
+
+  useUnsavedChangesGuard(isDirty);
 
   const hydrateCraftForm = useCallback((craftId: string, list: SavedCraft[]) => {
     const existing = list.find((c) => c.craftId === craftId);
@@ -154,16 +361,38 @@ export default function ProfileEditPage() {
     setCraftPublicFields(existing.publicFields ?? []);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    const taxRes = await apiFetch<{ departments: DepartmentDef[]; crafts: CraftNode[] }>('profile/taxonomy');
+  useEffect(() => {
+    serverHasProfileRef.current = Boolean(account?.hasProfile || account?.stage === 'READY');
+  }, [account?.hasProfile, account?.stage]);
+
+  const loadAll = useCallback(async ({ preserveExisting = false }: { preserveExisting?: boolean } = {}) => {
+    const seq = ++loadSeqRef.current;
+    const targetAccountId = account?.accountId ?? null;
+    const sameLoadedAccount =
+      preserveExisting &&
+      profileLoadReadyRef.current &&
+      targetAccountId !== null &&
+      loadedAccountIdRef.current === targetAccountId;
+    if (!sameLoadedAccount) {
+      profileLoadReadyRef.current = false;
+      setProfileLoadState('loading');
+      setProfileLoadError(null);
+    }
+    const taxRes = await apiGet<'profile/taxonomy', { departments: DepartmentDef[]; crafts: CraftNode[] }>('profile/taxonomy');
+    if (seq !== loadSeqRef.current) return false;
     if (taxRes.ok && taxRes.data.crafts) {
       setDepartments(taxRes.data.departments);
       setCrafts(taxRes.data.crafts);
     }
-    const meRes = await apiFetch<MePayload>('profile/me');
+    const meRes = await apiGet<'profile/me', MePayload>('profile/me');
+    if (seq !== loadSeqRef.current) return false;
     if (meRes.ok && meRes.data.accountId) {
       const m = meRes.data;
+      loadedAccountIdRef.current = m.accountId;
+      profileLoadReadyRef.current = true;
       setProfileExists(true);
+      setProfileLoadState('ready');
+      setProfileLoadError(null);
       setHandle(m.handle);
       setHandleLastRenamedAt(m.handleLastRenamedAt);
       setHandleCooldownSeconds(m.handleCooldownSeconds || 2592000);
@@ -187,25 +416,96 @@ export default function ProfileEditPage() {
       if (m.skills?.languages?.length) setSkillLangs(m.skills.languages.join(', '));
       setCredentials(m.credentials ?? []);
       setBadges(m.badges ?? []);
-    } else {
-      // Load saved onboarding craft/languages defaults for first-time editors
-      const obRes = await apiFetch<{ craftId?: string; languages?: string[] }>('profile/onboarding/resume');
+      setSavedSnapshot(
+        JSON.stringify({
+          stageName: m.stageName ?? '',
+          legalName: m.legalName ?? '',
+          pronouns: m.pronouns ?? '',
+          bio: m.bio ?? '',
+          bioPublic: Boolean(m.bioPublic),
+          linksText: (m.links ?? []).join('\n'),
+          activePersona: m.activePersona || 'cinematographer',
+          city: m.availability?.city ?? '',
+          workMode: m.availability?.workMode ?? 'ON_SITE',
+          timezone: m.availability?.timezone ?? 'Asia/Kolkata',
+          intervals: m.availability?.intervals?.length ? m.availability.intervals : [{ start: '09:00', end: '18:00' }],
+          skillCrafts: m.skills?.craftIds?.length ? m.skills.craftIds.join(', ') : 'cinematographer',
+          skillLangs: m.skills?.languages?.length ? m.skills.languages.join(', ') : 'Telugu, English',
+        }),
+      );
+      return true;
+    } else if (meRes.status === 404 && !serverHasProfileRef.current && !sameLoadedAccount) {
+      loadedAccountIdRef.current = targetAccountId;
+      profileLoadReadyRef.current = false;
+      setProfileExists(false);
+      const obRes = await apiGet<'profile/onboarding/resume', { craftId?: string; languages?: string[] }>('profile/onboarding/resume');
+      if (seq !== loadSeqRef.current) return false;
+      let nextPersona = 'cinematographer';
+      let nextCrafts = 'cinematographer';
+      let nextLangs = 'Telugu, English';
       if (obRes.ok) {
         if (obRes.data.craftId) {
-          setActivePersona(obRes.data.craftId);
-          setEditingCraftId(obRes.data.craftId);
-          setSkillCrafts(obRes.data.craftId);
+          nextPersona = obRes.data.craftId;
+          nextCrafts = obRes.data.craftId;
+          setActivePersona(nextPersona);
+          setEditingCraftId(nextPersona);
+          setSkillCrafts(nextCrafts);
         }
-        if (obRes.data.languages?.length) setSkillLangs(obRes.data.languages.join(', '));
+        if (obRes.data.languages?.length) {
+          nextLangs = obRes.data.languages.join(', ');
+          setSkillLangs(nextLangs);
+        }
+      } else if (obRes.status !== 404) {
+        setNotice({ tone: 'warning', text: `${formatApiError(obRes.error, obRes.status)} Onboarding defaults could not be loaded.` });
       }
+      setSavedSnapshot(
+        JSON.stringify({
+          stageName: '',
+          legalName: '',
+          pronouns: '',
+          bio: '',
+          bioPublic: false,
+          linksText: '',
+          activePersona: nextPersona,
+          city: '',
+          workMode: 'ON_SITE',
+          timezone: 'Asia/Kolkata',
+          intervals: [{ start: '09:00', end: '18:00' }],
+          skillCrafts: nextCrafts,
+          skillLangs: nextLangs,
+        }),
+      );
+      setProfileLoadState('missing');
+      return true;
+    } else if (meRes.status === 401) {
+      profileLoadReadyRef.current = false;
+      setProfileLoadState('auth_error');
+      setProfileLoadError(formatApiError(meRes.error, meRes.status));
+      void refresh();
+      return false;
+    } else {
+      // Never assume a profile is missing or allow creating a second/overwriting profile when the read is unavailable or contradicts auth/me.
+      const msg = meRes.status === 404
+        ? 'Your saved profile could not be read right now. We did not create a replacement profile.'
+        : formatApiError(meRes.error, meRes.status);
+      if (sameLoadedAccount) {
+        setProfileLoadError(msg);
+        setNotice({ tone: 'danger', text: `${msg} Your unsaved edits are still preserved on this page.` });
+        return false;
+      }
+      profileLoadReadyRef.current = false;
+      setProfileLoadState('error');
+      setProfileLoadError(msg);
+      return false;
     }
-  }, [hydrateCraftForm]);
+  }, [account?.accountId, hydrateCraftForm, refresh]);
 
   useEffect(() => {
     if (account && account.status === 'CONTACTS_VERIFIED' && account.ageEligible) {
-      void loadAll();
+      const sameAccount = loadedAccountIdRef.current === account.accountId && profileLoadReadyRef.current;
+      void loadAll({ preserveExisting: sameAccount });
     }
-  }, [account, loadAll]);
+  }, [account?.accountId, account?.status, account?.ageEligible, loadAll]);
 
   const selectedCraft = crafts.find((c) => c.id === editingCraftId) ?? null;
   const visibleCrafts = crafts.filter((c) => {
@@ -222,6 +522,10 @@ export default function ProfileEditPage() {
 
   async function saveIdentity(e: React.FormEvent) {
     e.preventDefault();
+    if (profileLoadState !== 'ready' && profileLoadState !== 'missing') {
+      setNotice({ tone: 'danger', text: 'Retry loading your existing profile before saving. No new profile was created.' });
+      return;
+    }
     if (!stageName.trim()) {
       setNotice({ tone: 'danger', text: 'Enter a public stage name.' });
       return;
@@ -229,17 +533,14 @@ export default function ProfileEditPage() {
     const links = linksText.split('\n').map((l) => l.trim()).filter(Boolean);
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('profile/create', {
-      method: 'POST',
-      body: {
-        stageName: stageName.trim(),
-        legalName: legalName.trim(),
-        pronouns: pronouns.trim() || null,
-        bio: bio.trim(),
-        links,
-        activePersona,
-        visibility: { bio: bioPublic ? 'PUBLIC' : 'PRIVATE' },
-      },
+    const res = await apiPost('profile/create', {
+      stageName: stageName.trim(),
+      legalName: legalName.trim(),
+      pronouns: pronouns.trim() || null,
+      bio: bio.trim(),
+      links,
+      activePersona,
+      visibility: { bio: bioPublic ? 'PUBLIC' : 'PRIVATE' },
     });
     setBusy(false);
     if (!res.ok) {
@@ -247,20 +548,23 @@ export default function ProfileEditPage() {
       return;
     }
     setProfileExists(true);
-    await loadAll();
+    setProfileLoadState('ready');
+    profileLoadReadyRef.current = true;
+    loadedAccountIdRef.current = account?.accountId ?? loadedAccountIdRef.current;
+    const reloaded = await loadAll({ preserveExisting: true });
     await refresh();
-    setNotice({ tone: 'success', text: 'Profile identity saved. Legal name stays strictly private and your full workspace is now unlocked.' });
+    if (reloaded) {
+      setNotice({ tone: 'success', text: 'Profile identity saved. Legal name stays strictly private and your full workspace is now unlocked.' });
+    }
   }
 
   async function handleReserveOrRename() {
     if (!newHandle.trim()) return;
     setBusy(true);
     setNotice(null);
-    const route = handle ? 'profile/handles/rename' : 'profile/handles/reserve';
-    const res = await apiFetch<{ handle?: string; nextAllowedAt?: number; error?: string }>(route, {
-      method: 'POST',
-      body: handle ? { newHandle: newHandle.trim() } : { handle: newHandle.trim() },
-    });
+    const res = handle
+      ? await apiPost<'profile/handles/rename', { handle?: string; nextAllowedAt?: number; error?: string }>('profile/handles/rename', { newHandle: newHandle.trim() })
+      : await apiPost<'profile/handles/reserve', { handle?: string; nextAllowedAt?: number; error?: string }>('profile/handles/reserve', { handle: newHandle.trim() });
     setBusy(false);
     if (!res.ok) {
       const extra = res.data?.nextAllowedAt
@@ -271,8 +575,10 @@ export default function ProfileEditPage() {
     }
     setHandle(res.data.handle ?? newHandle.trim().toLowerCase());
     setNewHandle('');
-    await loadAll();
-    setNotice({ tone: 'success', text: `Handle updated to @${res.data.handle}.` });
+    const reloaded = await loadAll({ preserveExisting: true });
+    if (reloaded) {
+      setNotice({ tone: 'success', text: `Handle updated to @${res.data.handle}.` });
+    }
   }
 
   async function saveCraftDetails() {
@@ -291,20 +597,17 @@ export default function ProfileEditPage() {
     }
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('profile/crafts/details', {
-      method: 'POST',
-      body: {
-        craftId: selectedCraft.id,
-        attributes,
-        publicFields: craftPublicFields.filter((k) => selectedCraft.fields.some((f) => f.key === k)),
-      },
+    const res = await apiPost('profile/crafts/details', {
+      craftId: selectedCraft.id,
+      attributes,
+      publicFields: craftPublicFields.filter((k) => selectedCraft.fields.some((f) => f.key === k)),
     });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
-    const listRes = await apiFetch<{ crafts: SavedCraft[] }>('profile/crafts/details');
+    const listRes = await apiGet<'profile/crafts/details', { crafts: SavedCraft[] }>('profile/crafts/details');
     if (listRes.ok && listRes.data.crafts) {
       setSavedCrafts(listRes.data.crafts);
     }
@@ -320,21 +623,24 @@ export default function ProfileEditPage() {
     const languages = skillLangs.split(',').map((s) => s.trim()).filter(Boolean);
     setBusy(true);
     setNotice(null);
-    const sRes = await apiFetch('profile/skills', { method: 'POST', body: { craftIds, languages } });
+    const sRes = await apiPost('profile/skills', { craftIds, languages });
     if (!sRes.ok) {
       setBusy(false);
       setNotice({ tone: 'danger', text: formatApiError(sRes.error, sRes.status) });
       return;
     }
-    const aRes = await apiFetch('profile/availability', {
-      method: 'POST',
-      body: { city: city.trim(), workMode, timezone: timezone.trim() || 'Asia/Kolkata', intervals },
+    const aRes = await apiPost('profile/availability', {
+      city: city.trim(),
+      workMode,
+      timezone: timezone.trim() || 'Asia/Kolkata',
+      intervals,
     });
     setBusy(false);
     if (!aRes.ok) {
       setNotice({ tone: 'danger', text: formatApiError(aRes.error, aRes.status) });
       return;
     }
+    setSavedSnapshot(currentSnapshot);
     setNotice({ tone: 'success', text: 'Skills, languages, and availability windows saved to PostgreSQL.' });
   }
 
@@ -342,38 +648,46 @@ export default function ProfileEditPage() {
     if (!credTitle.trim()) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('profile/credential', { method: 'POST', body: { title: credTitle.trim() } });
+    const res = await apiPost('profile/credential', { title: credTitle.trim() });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
     setCredTitle('');
-    await loadAll();
-    setNotice({ tone: 'success', text: 'Self-reported credential added (clearly marked as non-identity-establishing).' });
+    const reloaded = await loadAll({ preserveExisting: true });
+    if (reloaded) {
+      setNotice({ tone: 'success', text: 'Self-reported credential added (clearly marked as non-identity-establishing).' });
+    }
   }
 
   async function addBadge() {
     setBusy(true);
     setNotice(null);
     const expiresAt = Date.now() + Math.max(1, Number(badgeDays)) * 24 * 60 * 60 * 1000;
-    const res = await apiFetch('profile/badge', {
-      method: 'POST',
-      body: { tier: badgeTier, issuer: badgeIssuer.trim(), scope: badgeScope.trim(), expiresAt },
+    const res = await apiPost('profile/badge', {
+      tier: badgeTier,
+      issuer: badgeIssuer.trim(),
+      scope: badgeScope.trim(),
+      expiresAt,
     });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
-    await loadAll();
-    setNotice({ tone: 'success', text: 'Expiring disclosure badge recorded.' });
+    const reloaded = await loadAll({ preserveExisting: true });
+    if (reloaded) {
+      setNotice({ tone: 'success', text: 'Expiring disclosure badge recorded.' });
+    }
   }
 
   async function openPublicPreview() {
     if (!account) return;
-    const qs = handle ? `handle=${encodeURIComponent(handle)}` : `accountId=${encodeURIComponent(account.accountId)}`;
-    const res = await apiFetch<PublicPreview>(`profile/public?${qs}`);
+    const res = await apiGet<'profile/public', PublicPreview>(
+      'profile/public',
+      handle ? { handle } : { accountId: account.accountId },
+    );
     if (res.ok) {
       setPublicPreview(res.data);
       setPreviewOpen(true);
@@ -382,7 +696,13 @@ export default function ProfileEditPage() {
     }
   }
 
-  if (loading) return <div className="mf-card">Loading profile workspace…</div>;
+  if (loading) {
+    return (
+      <div className="mf-card">
+        <Skeleton count={5} label={t('loading')} />
+      </div>
+    );
+  }
   if (!account || account.status !== 'CONTACTS_VERIFIED' || !account.ageEligible) {
     return (
       <div className="mf-card mf-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
@@ -390,6 +710,31 @@ export default function ProfileEditPage() {
         <p className="mf-lead">Profile editing requires a verified email, mobile OTP, and 18+ consent.</p>
         <div className="mf-row">
           <Link href="/signup" className="mf-btn mf-btn-primary">Create / verify account</Link>
+        </div>
+      </div>
+    );
+  }
+  if (profileLoadState === 'idle' || profileLoadState === 'loading') {
+    return (
+      <div className="mf-card">
+        <Skeleton count={5} label={t('loading')} />
+      </div>
+    );
+  }
+  if (profileLoadState === 'error' || profileLoadState === 'auth_error') {
+    return (
+      <div className="mf-card mf-stack" style={{ maxWidth: 640, margin: '0 auto' }} data-testid="profile-load-retry">
+        <h1 className="mf-h1">{copy.title}</h1>
+        <Alert tone="danger">
+          {profileLoadError ?? 'Your profile is temporarily unavailable.'} We did not create a replacement profile.
+        </Alert>
+        <div className="mf-row">
+          <button type="button" className="mf-btn mf-btn-primary" onClick={() => void loadAll()}>
+            Retry loading profile
+          </button>
+          <button type="button" className="mf-btn mf-btn-secondary" onClick={() => void refresh()}>
+            {t('retryConnection')}
+          </button>
         </div>
       </div>
     );
@@ -404,9 +749,9 @@ export default function ProfileEditPage() {
     <div>
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B04 · Creator Profile Workspace</p>
-          <h1 className="mf-h1">Edit profile</h1>
-          <p className="mf-lead">Every field defaults to private until you explicitly choose to share it publicly.</p>
+          <p className="mf-eyebrow">{copy.eyebrow}</p>
+          <h1 className="mf-h1">{copy.title}</h1>
+          <p className="mf-lead">{copy.subtitle}</p>
         </div>
         <div className="mf-row">
           {handle && (
@@ -417,7 +762,7 @@ export default function ProfileEditPage() {
           <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
             <DialogTrigger asChild>
               <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" onClick={openPublicPreview}>
-                <Eye size={15} /> Compare public vs private
+                <Eye size={15} /> {copy.compareBtn}
               </button>
             </DialogTrigger>
             <DialogContent
@@ -452,45 +797,46 @@ export default function ProfileEditPage() {
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      <UnsavedChangesBanner isDirty={isDirty} />
 
       <Tabs defaultValue="identity">
         <TabsList>
-          <TabsTrigger value="identity"><UserCircle2 size={15} /> Identity &amp; Handle</TabsTrigger>
-          <TabsTrigger value="crafts"><Sparkles size={15} /> Crafts ({savedCrafts.length})</TabsTrigger>
-          <TabsTrigger value="availability"><CalendarClock size={15} /> Skills &amp; Availability</TabsTrigger>
-          <TabsTrigger value="credentials"><Award size={15} /> Credentials &amp; Badges</TabsTrigger>
+          <TabsTrigger value="identity"><UserCircle2 size={15} /> {copy.tabIdentity}</TabsTrigger>
+          <TabsTrigger value="crafts"><Sparkles size={15} /> {copy.tabCrafts} ({savedCrafts.length})</TabsTrigger>
+          <TabsTrigger value="availability"><CalendarClock size={15} /> {copy.tabAvailability}</TabsTrigger>
+          <TabsTrigger value="credentials"><Award size={15} /> {copy.tabCredentials}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="identity">
           <div className="mf-grid-2">
             <form className="mf-card mf-stack" onSubmit={saveIdentity}>
               <div className="mf-card-head">
-                <h2 className="mf-h2">Identity projection</h2>
+                <h2 className="mf-h2">{copy.identityHeading}</h2>
                 <Badge tone={profileExists ? 'success' : 'warning'}>{profileExists ? 'Saved' : 'Draft'}</Badge>
               </div>
-              <Field htmlFor="prof-stage" label="Stage name" badge={<Badge tone="success">Public</Badge>} hint="Multilingual supported (e.g. Priya DP · ప్రియ).">
+              <Field htmlFor="prof-stage" label={copy.stageName} badge={<Badge tone="success">Public</Badge>} hint="Multilingual supported (e.g. Priya DP · ప్రియ).">
                 <input id="prof-stage" className="mf-input" value={stageName} onChange={(e) => setStageName(e.target.value)} required />
               </Field>
-              <Field htmlFor="prof-legal" label="Legal name" badge={<Badge tone="warning">Private</Badge>} hint="Never shown on public profiles or search.">
+              <Field htmlFor="prof-legal" label={copy.legalName} badge={<Badge tone="warning">Private</Badge>} hint="Never shown on public profiles or search.">
                 <input id="prof-legal" className="mf-input" value={legalName} onChange={(e) => setLegalName(e.target.value)} />
               </Field>
               <div className="mf-grid-2">
-                <Field htmlFor="prof-pronouns" label="Pronouns (optional)">
+                <Field htmlFor="prof-pronouns" label={copy.pronouns}>
                   <input id="prof-pronouns" className="mf-input" placeholder="she/her, they/them" value={pronouns} onChange={(e) => setPronouns(e.target.value)} />
                 </Field>
-                <Field htmlFor="prof-persona" label="Active persona">
+                <Field htmlFor="prof-persona" label={copy.activePersona}>
                   <select id="prof-persona" className="mf-select" value={activePersona} onChange={(e) => setActivePersona(e.target.value)}>
                     {crafts.length > 0 ? departments.map((d) => (
-                      <optgroup key={d.id} label={d.label[locale] ?? d.label.en}>
+                      <optgroup key={d.id} label={pickLocalized(d.label, locale, d.id)}>
                         {crafts.filter((c) => c.department === d.id).map((c) => (
-                          <option key={c.id} value={c.id}>{c.localizedLabels[locale] ?? c.label}</option>
+                          <option key={c.id} value={c.id}>{pickLocalized(c.localizedLabels, locale, c.label)}</option>
                         ))}
                       </optgroup>
                     )) : <option value={activePersona}>{activePersona}</option>}
                   </select>
                 </Field>
               </div>
-              <Field htmlFor="prof-bio" label="Bio">
+              <Field htmlFor="prof-bio" label={copy.bio}>
                 <textarea id="prof-bio" className="mf-textarea" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Describe your film experience and collaborations…" />
               </Field>
               <div className="mf-card-subtle">
@@ -498,15 +844,15 @@ export default function ProfileEditPage() {
                   id="prof-bio-public"
                   checked={bioPublic}
                   onCheckedChange={setBioPublic}
-                  label="Show bio publicly"
+                  label={copy.showBio}
                   hint="Unchecked keeps your bio visible only to you."
                 />
               </div>
-              <Field htmlFor="prof-links" label="Public links (one per line)" hint="Only https:// or http:// links without embedded credentials.">
+              <Field htmlFor="prof-links" label={copy.publicLinks} hint="Only https:// or http:// links without embedded credentials.">
                 <textarea id="prof-links" className="mf-textarea mf-mono" placeholder="https://example.invalid/reel" value={linksText} onChange={(e) => setLinksText(e.target.value)} />
               </Field>
               <button type="submit" className="mf-btn mf-btn-primary" disabled={busy}>
-                {busy ? 'Saving…' : 'Save identity'}
+                {busy ? copy.saving : copy.saveIdentity}
               </button>
             </form>
 
@@ -567,26 +913,26 @@ export default function ProfileEditPage() {
                 <h2 className="mf-h2">Department-specific craft details</h2>
                 <p className="mf-muted" style={{ margin: 0 }}>No home address, government IDs, or biometrics are ever collected here (ADR-016 / ADR-019).</p>
               </div>
-              {selectedCraft && <Badge tone="info">{selectedCraft.localizedLabels[locale] ?? selectedCraft.label}</Badge>}
+              {selectedCraft && <Badge tone="info">{pickLocalized(selectedCraft.localizedLabels, locale, selectedCraft.label)}</Badge>}
             </div>
 
             <div className="mf-grid-3">
               <Field htmlFor="craft-dept" label="Department">
                 <select id="craft-dept" className="mf-select" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
                   <option value="">All 11 departments</option>
-                  {departments.map((d) => <option key={d.id} value={d.id}>{d.label[locale] ?? d.label.en}</option>)}
+                  {departments.map((d) => <option key={d.id} value={d.id}>{pickLocalized(d.label, locale, d.id)}</option>)}
                 </select>
               </Field>
               <Field htmlFor="craft-q" label="Search role">
                 <div style={{ position: 'relative' }}>
-                  <Search size={15} style={{ position: 'absolute', left: 10, top: 12, color: '#5a6d69' }} />
+                  <Search size={15} style={{ position: 'absolute', left: 10, top: 12, color: 'var(--mf-ink-muted)' }} />
                   <input id="craft-q" className="mf-input" style={{ paddingLeft: 32 }} placeholder="DP, gaffer, foley…" value={craftQuery} onChange={(e) => setCraftQuery(e.target.value)} />
                 </div>
               </Field>
               <Field htmlFor="craft-pick" label="Role to edit">
                 <select id="craft-pick" className="mf-select" value={editingCraftId} onChange={(e) => selectCraftForEditing(e.target.value)}>
                   {visibleCrafts.map((c) => (
-                    <option key={c.id} value={c.id}>{c.localizedLabels[locale] ?? c.label}</option>
+                    <option key={c.id} value={c.id}>{pickLocalized(c.localizedLabels, locale, c.label)}</option>
                   ))}
                 </select>
               </Field>
@@ -630,9 +976,14 @@ export default function ProfileEditPage() {
             )}
 
             <div className="mf-row">
-              <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !profileExists || !selectedCraft} onClick={saveCraftDetails}>
-                Save craft details
-              </button>
+              <DisabledReason
+                disabled={!profileExists || !selectedCraft}
+                reason={!profileExists ? copy.craftDisabledIdentityReason : copy.craftDisabledSelectReason}
+              >
+                <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !profileExists || !selectedCraft} onClick={saveCraftDetails}>
+                  Save craft details
+                </button>
+              </DisabledReason>
               {!profileExists && <span className="mf-muted">Save Identity first to unlock craft persistence.</span>}
             </div>
           </div>
@@ -642,10 +993,10 @@ export default function ProfileEditPage() {
           <div className="mf-card mf-stack">
             <h2 className="mf-h2">Skills, languages &amp; working availability</h2>
             <div className="mf-grid-3">
-              <Field htmlFor="av-city" label="City / base location">
+              <Field htmlFor="av-city" label={copy.cityLabel}>
                 <input id="av-city" className="mf-input" placeholder="Hyderabad, Mumbai, Chennai" value={city} onChange={(e) => setCity(e.target.value)} />
               </Field>
-              <Field htmlFor="av-mode" label="Work mode">
+              <Field htmlFor="av-mode" label={copy.workModeLabel}>
                 <select id="av-mode" className="mf-select" value={workMode} onChange={(e) => setWorkMode(e.target.value)}>
                   <option value="ON_SITE">On-site</option>
                   <option value="HYBRID">Hybrid</option>
@@ -712,7 +1063,7 @@ export default function ProfileEditPage() {
 
             <div className="mf-row">
               <button type="button" className="mf-btn mf-btn-primary" disabled={busy} onClick={saveDiscovery}>
-                Save skills &amp; availability
+                {copy.saveAvailability}
               </button>
             </div>
           </div>
@@ -723,13 +1074,15 @@ export default function ProfileEditPage() {
             <div className="mf-card mf-stack">
               <div className="mf-card-head">
                 <h2 className="mf-h2">Self-reported credentials</h2>
-                <Badge tone="neutral">MF-025</Badge>
+                <Badge tone="neutral">Self-reported</Badge>
               </div>
               <p className="mf-muted" style={{ margin: 0 }}>Diplomas, workshops, and certificates are explicitly marked SELF_REPORTED and never establish identity.</p>
-              <Field htmlFor="cred-title" label="Credential title">
+              <Field htmlFor="cred-title" label={copy.credentialTitle}>
                 <div className="mf-row">
                   <input id="cred-title" className="mf-input" style={{ flex: 1 }} placeholder="Cinematography Diploma (FTII)" value={credTitle} onChange={(e) => setCredTitle(e.target.value)} />
-                  <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !credTitle.trim()} onClick={addCredential}>Add</button>
+                  <DisabledReason disabled={!credTitle.trim()} reason={copy.credDisabledReason}>
+                    <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !credTitle.trim()} onClick={addCredential}>{copy.addBtn}</button>
+                  </DisabledReason>
                 </div>
               </Field>
               <div className="mf-stack-sm">
@@ -744,12 +1097,19 @@ export default function ProfileEditPage() {
                 ))}
                 {credentials.length === 0 && <span className="mf-muted">No credentials added yet.</span>}
               </div>
+              <div className="mf-card-subtle mf-row-between" data-testid="profile-credits-enrichment-link">
+                <div>
+                  <strong>Screen credits &amp; filmography</strong>
+                  <div className="mf-muted">Add self-reported credits or request project verification anytime.</div>
+                </div>
+                <Link href="/credits" className="mf-btn mf-btn-secondary mf-btn-sm">Open Credits</Link>
+              </div>
             </div>
 
             <div className="mf-card mf-stack">
               <div className="mf-card-head">
                 <h2 className="mf-h2">Expiring disclosure badges</h2>
-                <Badge tone="neutral">MF-028</Badge>
+                <Badge tone="neutral">Badges</Badge>
               </div>
               <div className="mf-grid-2">
                 <Field htmlFor="bdg-tier" label="Tier">
@@ -790,6 +1150,12 @@ export default function ProfileEditPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {account && (
+        <ErrorBoundary>
+          <M1ProfilePanels key={`m1-prof-${account.accountId}`} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }

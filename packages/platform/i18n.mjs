@@ -20,9 +20,16 @@ const catalog = {
     'status.ready': 'तैयार',
     'status.unavailable': 'उपलब्ध नहीं',
   },
+  ta: {
+    'form.applicantName': 'விண்ணப்பதாரர் பெயர்',
+    'form.craft': 'கலைப் பிரிவு',
+    'error.invalidDate': 'சரியான தேதியை உள்ளிடவும்.',
+    'status.ready': 'தயார்',
+    'status.unavailable': 'கிடைக்கவில்லை',
+  },
 };
 
-export const supportedUiLocales = ['en', 'te', 'hi'];
+export const supportedUiLocales = ['en', 'te', 'hi', 'ta'];
 
 export function translate(uiLocale, key) {
   const locale = supportedUiLocales.includes(uiLocale) ? uiLocale : 'en';
@@ -30,7 +37,7 @@ export function translate(uiLocale, key) {
 }
 
 export function formatUtcDate(isoDate, uiLocale) {
-  const localeMap = { en: 'en-IN', te: 'te-IN', hi: 'hi-IN' };
+  const localeMap = { en: 'en-IN', te: 'te-IN', hi: 'hi-IN', ta: 'ta-IN' };
   const tag = localeMap[uiLocale] ?? 'en-IN';
   return new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(isoDate));
 }

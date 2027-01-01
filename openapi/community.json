@@ -1,17 +1,4144 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "MAN-FUND Creator Community (Phase L4)", "version": "1.0.0" },
+  "info": {
+    "title": "MAN-FUND Creator Community & Messaging API (L4 + M3 + M4 + M9)",
+    "version": "2.2.0",
+    "description": "Creator community feed v2, rich threads, quotes (FEP-044f), edit history, threadgates, multi-format polls & surveys, DMs, workspace channels, group DMs, sidebar categories, join requests, bookmarks, burn-on-read, custom emojis, reactions, typing, server drafts, scheduled posts, reminders, subcommunity spaces + cache sentinel, bot accounts, slash commands, and OAuth2 PKCE."
+  },
   "paths": {
-    "/api/v1/community/feed": { "get": { "summary": "Non-manipulative chronological public feed (MF-060)" } },
-    "/api/v1/community/posts": { "post": { "summary": "Create update, question, review, or news submission (MF-043/046/057/058)" } },
-    "/api/v1/community/follow": { "post": { "summary": "Follow or unfollow creator (MF-041)" } },
-    "/api/v1/community/comments": { "post": { "summary": "Post comment or Q&A answer (MF-045/046)" } },
-    "/api/v1/community/comments/accept": { "post": { "summary": "Author accepts Q&A answer (MF-047)" } },
-    "/api/v1/community/dm/request": { "post": { "summary": "Request consent-gated DM thread (MF-050)" } },
-    "/api/v1/community/dm/respond": { "post": { "summary": "Accept/decline DM request (MF-050)" } },
-    "/api/v1/community/dm/send": { "post": { "summary": "Send DM in accepted thread only (MF-051)" } },
-    "/api/v1/community/polls": { "post": { "summary": "Create non-financial creative poll (MF-053)" } },
-    "/api/v1/community/polls/vote": { "post": { "summary": "Vote in creative poll (MF-053)" } },
-    "/api/v1/community/newsletter": { "post": { "summary": "Update opt-in newsletter digest preference (MF-059)" } }
+    "/api/v1/community/openapi.json": {
+      "get": {
+        "summary": "Community OpenAPI 3.1 specification",
+        "operationId": "communityGetOpenApiSpec",
+        "responses": {
+          "200": {
+            "description": "Community OpenAPI 3.1 specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed": {
+      "get": {
+        "summary": "Non-manipulative chronological public feed (MF-060)",
+        "operationId": "getCommunityFeed",
+        "responses": {
+          "200": {
+            "description": "Non-manipulative chronological public feed (MF-060)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/posts": {
+      "post": {
+        "summary": "Create update, question, review, or news submission (MF-043/046/057/058)",
+        "operationId": "postCommunityPosts",
+        "responses": {
+          "200": {
+            "description": "Create update, question, review, or news submission (MF-043/046/057/058)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/follow": {
+      "post": {
+        "summary": "Follow or unfollow creator (MF-041)",
+        "operationId": "postCommunityFollow",
+        "responses": {
+          "200": {
+            "description": "Follow or unfollow creator (MF-041)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/comments": {
+      "post": {
+        "summary": "Post comment or Q&A answer (MF-045/046)",
+        "operationId": "postCommunityComments",
+        "responses": {
+          "200": {
+            "description": "Post comment or Q&A answer (MF-045/046)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/comments/accept": {
+      "post": {
+        "summary": "Author accepts Q&A answer (MF-047)",
+        "operationId": "postCommunityCommentsAccept",
+        "responses": {
+          "200": {
+            "description": "Author accepts Q&A answer (MF-047)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/dm/request": {
+      "post": {
+        "summary": "Request consent-gated DM thread (MF-050)",
+        "operationId": "postCommunityDmRequest",
+        "responses": {
+          "200": {
+            "description": "Request consent-gated DM thread (MF-050)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/dm/respond": {
+      "post": {
+        "summary": "Accept/decline DM request (MF-050)",
+        "operationId": "postCommunityDmRespond",
+        "responses": {
+          "200": {
+            "description": "Accept/decline DM request (MF-050)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/dm/send": {
+      "post": {
+        "summary": "Send DM in accepted thread only (MF-051)",
+        "operationId": "postCommunityDmSend",
+        "responses": {
+          "200": {
+            "description": "Send DM in accepted thread only (MF-051)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/polls": {
+      "post": {
+        "summary": "Create non-financial creative poll (MF-053)",
+        "operationId": "postCommunityPolls",
+        "responses": {
+          "200": {
+            "description": "Create non-financial creative poll (MF-053)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/polls/vote": {
+      "post": {
+        "summary": "Vote in creative poll (MF-053)",
+        "operationId": "postCommunityPollsVote",
+        "responses": {
+          "200": {
+            "description": "Vote in creative poll (MF-053)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/newsletter": {
+      "post": {
+        "summary": "Update opt-in newsletter digest preference (MF-059)",
+        "operationId": "postCommunityNewsletter",
+        "responses": {
+          "200": {
+            "description": "Update opt-in newsletter digest preference (MF-059)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Blocked or unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels": {
+      "get": {
+        "summary": "List accessible public, joined private/DM/group-DM, and discoverable private channels",
+        "responses": {
+          "200": {
+            "description": "Accessible channels with unread sequence metadata"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/create": {
+      "post": {
+        "summary": "Create a public or private workspace channel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "displayName",
+                  "channelType"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "channelType": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "private"
+                    ]
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "discoverable": {
+                    "type": "boolean"
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created channel"
+          },
+          "400": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/update": {
+      "post": {
+        "summary": "Update channel displayName, purpose, discoverable flag, or archive state (admin/owner)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "discoverable": {
+                    "type": "boolean"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated channel"
+          },
+          "403": {
+            "description": "Admin required"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/dm": {
+      "post": {
+        "summary": "Find or create a 1:1 DM or group DM (2-8 participants)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "peerAccountIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 7
+                  },
+                  "peerHandles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 7
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "DM or group DM channel"
+          },
+          "403": {
+            "description": "Blocked user"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/members": {
+      "get": {
+        "summary": "List members and presence for a channel",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Channel member list"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/members/invite": {
+      "post": {
+        "summary": "Invite account(s) by accountId or handle to public, private, or group DM channel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "handles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "admin",
+                      "member",
+                      "guest"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invited"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/members/kick": {
+      "post": {
+        "summary": "Remove a member or leave a channel (forbidden on 1:1 DM; last owner protected)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Member removed"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/members/role": {
+      "post": {
+        "summary": "Update a channel member role (owner/admin/member/guest)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId",
+                  "accountId",
+                  "role"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "admin",
+                      "member",
+                      "guest"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Role updated"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/read": {
+      "post": {
+        "summary": "Mark channel messages read up to lastReadSeq or latest channel seq",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "lastReadSeq": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read cursor updated"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/typing": {
+      "post": {
+        "summary": "Broadcast live typing indicator to channel members",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "rootPostId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "isTyping": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Typing event emitted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/categories": {
+      "get": {
+        "summary": "List caller sidebar categories ordered by sortOrder",
+        "responses": {
+          "200": {
+            "description": "Sidebar categories"
+          }
+        }
+      }
+    },
+    "/api/v1/community/categories/upsert": {
+      "post": {
+        "summary": "Create or update an owner-scoped sidebar category",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "displayName"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "sortOrder": {
+                    "type": "integer"
+                  },
+                  "channelIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated category"
+          },
+          "201": {
+            "description": "Created category"
+          }
+        }
+      }
+    },
+    "/api/v1/community/categories/order": {
+      "post": {
+        "summary": "Reorder caller sidebar categories",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "categoryIds"
+                ],
+                "properties": {
+                  "categoryIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reordered categories"
+          }
+        }
+      }
+    },
+    "/api/v1/community/categories/delete": {
+      "post": {
+        "summary": "Delete an owner-scoped sidebar category",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "categoryId"
+                ],
+                "properties": {
+                  "categoryId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Category deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/join-requests": {
+      "get": {
+        "summary": "List join requests visible to caller (admin for channel or own requests)",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Join requests"
+          }
+        }
+      }
+    },
+    "/api/v1/community/join-requests/create": {
+      "post": {
+        "summary": "Request access to a discoverable private channel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Join request created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/join-requests/decide": {
+      "post": {
+        "summary": "Approve or decline a channel join request (admin/owner only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "DECLINED"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "DECLINED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded"
+          },
+          "403": {
+            "description": "Admin required"
+          }
+        }
+      }
+    },
+    "/api/v1/community/join-requests/withdraw": {
+      "post": {
+        "summary": "Withdraw a pending join request owned by caller",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requestId"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request withdrawn"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bookmarks": {
+      "get": {
+        "summary": "List bookmarks for a channel ordered by sortOrder",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Channel bookmarks"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bookmarks/upsert": {
+      "post": {
+        "summary": "Create or update an HTTPS channel bookmark (non-guest members)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId",
+                  "displayName",
+                  "url"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https://"
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "sortOrder": {
+                    "type": "integer"
+                  },
+                  "bookmarkType": {
+                    "type": "string",
+                    "enum": [
+                      "link",
+                      "post"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bookmark updated"
+          },
+          "201": {
+            "description": "Bookmark created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bookmarks/reorder": {
+      "post": {
+        "summary": "Reorder channel bookmarks",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId",
+                  "bookmarkIds"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "bookmarkIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reordered bookmarks"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bookmarks/delete": {
+      "post": {
+        "summary": "Delete a channel bookmark (non-guest members)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "bookmarkId"
+                ],
+                "properties": {
+                  "bookmarkId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bookmark deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts": {
+      "get": {
+        "summary": "List channel or thread posts in chronological seq order (redacts unrevealed burn-on-read bodies and sweeps expired burns)",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rootPostId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "beforeSeq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Channel posts"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/create": {
+      "post": {
+        "summary": "Create a channel post, threaded reply, or burn-on-read secret",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId",
+                  "body"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16000
+                  },
+                  "rootPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "replyToPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "important",
+                      "urgent"
+                    ]
+                  },
+                  "burnOnRead": {
+                    "type": "boolean"
+                  },
+                  "burnTtlSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Post created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/edit": {
+      "post": {
+        "summary": "Edit a non-burn post and record previous revision",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "body"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post updated"
+          },
+          "400": {
+            "description": "Burn posts cannot be edited"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/revisions": {
+      "get": {
+        "summary": "List revision history for a non-burn channel post",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Post revisions"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/restore": {
+      "post": {
+        "summary": "Restore a non-burn post to a prior revision",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "revision"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post restored"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/pin": {
+      "post": {
+        "summary": "Pin or unpin a channel post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "pinned"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pin state updated"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/priority": {
+      "post": {
+        "summary": "Update priority of a channel post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "priority"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "important",
+                      "urgent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Priority updated"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/acknowledge": {
+      "post": {
+        "summary": "Record or toggle acknowledgement on a channel post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "acknowledged": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledgement updated"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/reveal": {
+      "post": {
+        "summary": "Reveal a burn-on-read post, start server wipe countdown, and emit REVEALED audit event",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Revealed post or burned indicator"
+          },
+          "400": {
+            "description": "Not a burn-on-read post"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/burn": {
+      "post": {
+        "summary": "Immediately burn an ephemeral or burn-on-read post with immutable audit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post burned"
+          }
+        }
+      }
+    },
+    "/api/v1/community/channels/posts/burn-audit": {
+      "get": {
+        "summary": "List immutable burn audit events for a post (never returns post body)",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Burn audit trail"
+          }
+        }
+      }
+    },
+    "/api/v1/community/emojis": {
+      "get": {
+        "summary": "List custom workspace emojis",
+        "responses": {
+          "200": {
+            "description": "Custom emojis"
+          }
+        }
+      }
+    },
+    "/api/v1/community/emojis/create": {
+      "post": {
+        "summary": "Create a custom emoji with glyph or verified PNG data URL",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_+-]{2,48}$"
+                  },
+                  "glyph": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "imageDataUrl": {
+                    "type": "string",
+                    "maxLength": 65536
+                  },
+                  "mediaSha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Custom emoji created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/emojis/delete": {
+      "post": {
+        "summary": "Delete a custom emoji created by the caller",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "emojiId"
+                ],
+                "properties": {
+                  "emojiId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Custom emoji deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/reactions/toggle": {
+      "post": {
+        "summary": "Add or remove an emoji reaction on a channel post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "emojiName"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "emojiName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reaction toggled"
+          }
+        }
+      }
+    },
+    "/api/v1/community/drafts": {
+      "get": {
+        "summary": "List caller server drafts",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "channel",
+                "dm",
+                "feed",
+                "article"
+              ]
+            }
+          },
+          {
+            "name": "targetId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server drafts"
+          }
+        }
+      }
+    },
+    "/api/v1/community/drafts/upsert": {
+      "post": {
+        "summary": "Upsert a server draft with optimistic concurrency and connectionId echo suppression",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope",
+                  "payload"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "channel",
+                      "dm",
+                      "feed",
+                      "article"
+                    ]
+                  },
+                  "targetId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "rootPostId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "payload": {
+                    "type": "object"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "connectionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved"
+          },
+          "409": {
+            "description": "Version conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/community/drafts/delete": {
+      "post": {
+        "summary": "Delete a caller server draft propagating connectionId for echo suppression",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scope"
+                ],
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "channel",
+                      "dm",
+                      "feed",
+                      "article"
+                    ]
+                  },
+                  "targetId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "rootPostId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "connectionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft deleted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/scheduled-posts": {
+      "get": {
+        "summary": "List caller scheduled posts",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "SENT",
+                "CANCELLED",
+                "FAILED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scheduled posts"
+          }
+        }
+      }
+    },
+    "/api/v1/community/scheduled-posts/create": {
+      "post": {
+        "summary": "Schedule a channel or DM post for future delivery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "channelId",
+                  "body",
+                  "scheduledAt"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16000
+                  },
+                  "scheduledAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "recurrenceRule": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "daily",
+                      "weekly",
+                      "monthly",
+                      null
+                    ]
+                  },
+                  "rootPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "important",
+                      "urgent"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Scheduled post created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/scheduled-posts/cancel": {
+      "post": {
+        "summary": "Cancel a pending scheduled post owned by caller",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scheduledPostId"
+                ],
+                "properties": {
+                  "scheduledPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Scheduled post cancelled"
+          }
+        }
+      }
+    },
+    "/api/v1/community/reminders": {
+      "get": {
+        "summary": "List caller post reminders",
+        "parameters": [
+          {
+            "name": "includeCompleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Post reminders"
+          }
+        }
+      }
+    },
+    "/api/v1/community/reminders/create": {
+      "post": {
+        "summary": "Create a reminder for a channel post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "remindAt"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "remindAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Reminder created"
+          }
+        }
+      }
+    },
+    "/api/v1/community/reminders/complete": {
+      "post": {
+        "summary": "Mark a post reminder completed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reminderId"
+                ],
+                "properties": {
+                  "reminderId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reminder completed"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/timeline": {
+      "get": {
+        "summary": "Non-manipulative chronological Social Feed v2 timeline with tab, tag, handle, and CustomFilter evaluation",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "following",
+                "tag",
+                "saved"
+              ]
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorHandle",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subcommunityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subcommunitySlug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hydrated feed posts and nextCursor"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/post": {
+      "get": {
+        "summary": "Fetch hydrated post thread with parent chain, replies, threadgate, poll summary, and canReply flag",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeParents",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hydrated thread"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/posts/create": {
+      "post": {
+        "summary": "Create a Social Feed v2 post or atomic multi-post thread with >4 gallery attachments, polls, quotes, and threadgates",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "posts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "postKind": {
+                    "type": "string",
+                    "enum": [
+                      "UPDATE",
+                      "QUESTION",
+                      "REVIEW",
+                      "NEWS_SUBMISSION",
+                      "THREAD"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 4000
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "PUBLIC",
+                      "UNLISTED",
+                      "FOLLOWERS",
+                      "PRIVATE",
+                      "DIRECT",
+                      "DRAFT"
+                    ]
+                  },
+                  "contentWarning": {
+                    "type": "string",
+                    "maxLength": 240
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "replyToPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quotedPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subcommunityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subcommunitySlug": {
+                    "type": "string"
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "threadgate": {
+                    "type": "object"
+                  },
+                  "poll": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created hydrated post(s)"
+          },
+          "400": {
+            "description": "Validation or SSRF attachment URL rejection"
+          },
+          "403": {
+            "description": "Threadgate, quote, block, or ADR-012 violation"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/posts/edit": {
+      "post": {
+        "summary": "Edit an authored feed post and append an immutable revision snapshot",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "body"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 4000
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "contentWarning": {
+                    "type": "string",
+                    "maxLength": 240
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "altTexts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated hydrated post"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/posts/revisions": {
+      "get": {
+        "summary": "List immutable revision history for a feed post ordered by revision DESC",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Post revision history"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/posts/delete": {
+      "post": {
+        "summary": "Soft-delete an authored feed post while preserving /bookmarks tombstones",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Post soft-deleted"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/threadgate": {
+      "post": {
+        "summary": "Create or update reply/quote threadgate policy on an authored feed post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId",
+                  "replyScope"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "replyScope": {
+                    "type": "string",
+                    "enum": [
+                      "EVERYONE",
+                      "FOLLOWERS",
+                      "MENTIONED",
+                      "NONE"
+                    ]
+                  },
+                  "allowQuotes": {
+                    "type": "boolean"
+                  },
+                  "quoteApprovalMode": {
+                    "type": "string",
+                    "enum": [
+                      "AUTO",
+                      "MANUAL",
+                      "NONE"
+                    ]
+                  },
+                  "hiddenReplyIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Threadgate policy saved"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/quotes": {
+      "get": {
+        "summary": "List quotes for a post or caller's pending received quote requests",
+        "parameters": [
+          {
+            "name": "postId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "received_pending"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quotes list"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/quotes/detach": {
+      "post": {
+        "summary": "FEP-044f quoted-post author detach (hides quoted embed live)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quoteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quotingPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quotedPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quote detached"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Quote not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/quotes/approve": {
+      "post": {
+        "summary": "Approve a pending quote post as the quoted post author",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "quoteId"
+                ],
+                "properties": {
+                  "quoteId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quote approved"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Quote not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/likes/toggle": {
+      "post": {
+        "summary": "Toggle like on a visible feed post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated like state"
+          },
+          "403": {
+            "description": "Blocked user"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/reposts/toggle": {
+      "post": {
+        "summary": "Toggle repost on a visible feed post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated repost state"
+          },
+          "403": {
+            "description": "Blocked user"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/bookmarks": {
+      "get": {
+        "summary": "List caller saved posts with soft-deleted post tombstones",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved bookmarks and tombstones"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/bookmarks/toggle": {
+      "post": {
+        "summary": "Save or remove a feed post bookmark",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "postId"
+                ],
+                "properties": {
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "saved": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bookmark state updated"
+          },
+          "404": {
+            "description": "Post not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/polls": {
+      "get": {
+        "summary": "Fetch multi-format poll summary via get_poll_summary",
+        "parameters": [
+          {
+            "name": "pollId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "postId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Poll summary"
+          },
+          "404": {
+            "description": "Poll not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/polls/create": {
+      "post": {
+        "summary": "Create a non-financial multi-format creative poll (single/multi/scale<=20/text; ADR-012 enforced)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "question",
+                  "pollType"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 240
+                  },
+                  "pollType": {
+                    "type": "string",
+                    "enum": [
+                      "single",
+                      "multi",
+                      "scale",
+                      "text"
+                    ]
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scaleMin": {
+                    "type": "integer"
+                  },
+                  "scaleMax": {
+                    "type": "integer"
+                  },
+                  "maxChoices": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "allowSkip": {
+                    "type": "boolean"
+                  },
+                  "closesAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "postId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "isFinancialOffering": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created poll summary"
+          },
+          "400": {
+            "description": "Invalid poll bounds or options"
+          },
+          "403": {
+            "description": "ADR-012 disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/polls/vote": {
+      "post": {
+        "summary": "Submit or update vote in a multi-format poll",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pollId"
+                ],
+                "properties": {
+                  "pollId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "optionIndex": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "optionIndices": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "scaleValue": {
+                    "type": "integer"
+                  },
+                  "textAnswer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated poll summary"
+          },
+          "400": {
+            "description": "Invalid selection"
+          },
+          "409": {
+            "description": "Poll closed or already skipped"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/polls/skip": {
+      "post": {
+        "summary": "Record deduplicated skip on a creative poll",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pollId"
+                ],
+                "properties": {
+                  "pollId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Skip recorded or deduplicated"
+          },
+          "409": {
+            "description": "Poll closed or already voted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/surveys": {
+      "get": {
+        "summary": "List non-financial multi-question survey templates",
+        "parameters": [
+          {
+            "name": "surveyId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Survey list"
+          },
+          "404": {
+            "description": "Survey not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/surveys/create": {
+      "post": {
+        "summary": "Create a non-financial multi-question survey template (ADR-012 enforced)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "questions"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 160
+                  },
+                  "questions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 25,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "closesAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "isFinancialOffering": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created survey"
+          },
+          "400": {
+            "description": "Invalid survey"
+          },
+          "403": {
+            "description": "ADR-012 disabled"
+          }
+        }
+      }
+    },
+    "/api/v1/community/feed/surveys/respond": {
+      "post": {
+        "summary": "Submit a one-per-respondent survey response",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "surveyId",
+                  "answers"
+                ],
+                "properties": {
+                  "surveyId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "answers": {
+                    "type": [
+                      "array",
+                      "object"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Survey response recorded"
+          },
+          "400": {
+            "description": "Invalid answers"
+          },
+          "409": {
+            "description": "Survey closed or already submitted"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces": {
+      "get": {
+        "summary": "List discoverable subcommunity spaces, caller private spaces, and global cache sentinel",
+        "parameters": [
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Spaces list and global sentinel"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces/detail": {
+      "get": {
+        "summary": "Get subcommunity space detail by id, slug, or domain (404 if non-discoverable and non-member)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Space detail, members, and sentinel"
+          },
+          "404": {
+            "description": "Space not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces/upsert": {
+      "post": {
+        "summary": "Create or update a subcommunity space (owner-only update; bumps cacheVersion and global sentinel)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "displayName"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "slug": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{1,48}$"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "domain": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isRoot": {
+                    "type": "boolean"
+                  },
+                  "defaultLocale": {
+                    "type": "string"
+                  },
+                  "rulesMarkdown": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "discoverable": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Space updated"
+          },
+          "201": {
+            "description": "Space created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Slug, domain, or root conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces/join": {
+      "post": {
+        "summary": "Join a discoverable subcommunity space (403 on private space without invite)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subcommunityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "slug": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Joined space"
+          },
+          "403": {
+            "description": "Invite required"
+          },
+          "404": {
+            "description": "Space not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces/leave": {
+      "post": {
+        "summary": "Leave a subcommunity space (owner cannot orphan)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subcommunityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "slug": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Left space"
+          },
+          "400": {
+            "description": "Owner cannot leave"
+          },
+          "404": {
+            "description": "Not a member"
+          }
+        }
+      }
+    },
+    "/api/v1/community/spaces/members/manage": {
+      "post": {
+        "summary": "Owner manages subcommunity space members by @handle or accountId",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subcommunityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "handle": {
+                    "type": "string"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "invite",
+                      "upsert",
+                      "update",
+                      "remove",
+                      "revoke"
+                    ]
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "MODERATOR",
+                      "MEMBER"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "PENDING",
+                      "ACTIVE",
+                      "REVOKED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Membership updated"
+          },
+          "403": {
+            "description": "Owner required"
+          },
+          "404": {
+            "description": "Space or account not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bots": {
+      "get": {
+        "summary": "List bot accounts owned by the authenticated caller",
+        "responses": {
+          "200": {
+            "description": "Owned bot accounts"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bots/create": {
+      "post": {
+        "summary": "Create a bot account (non-bot creators only; returns one-time botToken)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "botHandle",
+                  "displayName"
+                ],
+                "properties": {
+                  "botHandle": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9_-]{2,29}$"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bot created with one-time botToken"
+          },
+          "403": {
+            "description": "BOT_CANNOT_CREATE_BOT"
+          },
+          "409": {
+            "description": "BOT_HANDLE_TAKEN"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bots/toggle": {
+      "post": {
+        "summary": "Enable or disable an owned bot account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "botId"
+                ],
+                "properties": {
+                  "botId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "disabled": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated bot status"
+          },
+          "404": {
+            "description": "Bot not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bots/rotate-token": {
+      "post": {
+        "summary": "Rotate bot token for an owned bot account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "botId"
+                ],
+                "properties": {
+                  "botId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated botToken"
+          },
+          "404": {
+            "description": "Bot not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/bots/post": {
+      "post": {
+        "summary": "Create a channel or feed post authenticated strictly via Authorization: Bot <token> or X-Bot-Token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "rootPostId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "standard",
+                      "important",
+                      "urgent"
+                    ]
+                  },
+                  "subcommunityId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "subcommunitySlug": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16000
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "PUBLIC",
+                      "UNLISTED",
+                      "FOLLOWERS",
+                      "PRIVATE"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bot post created with authorIsBot=true"
+          },
+          "401": {
+            "description": "Invalid or disabled bot token"
+          },
+          "403": {
+            "description": "Missing scope or channel/subcommunity membership"
+          }
+        }
+      }
+    },
+    "/api/v1/community/commands": {
+      "get": {
+        "summary": "List owned and autocomplete-visible slash commands plus recent executions",
+        "parameters": [
+          {
+            "name": "channelId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subcommunityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Slash commands and execution log"
+          }
+        }
+      }
+    },
+    "/api/v1/community/commands/upsert": {
+      "post": {
+        "summary": "Create or update a slash command with SSRF-validated targetUrl and encrypted HMAC-SHA256 secret",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "triggerWord",
+                  "targetUrl"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "triggerWord": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_-]{2,32}$"
+                  },
+                  "targetUrl": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "channelId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "subcommunityId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "autoComplete": {
+                    "type": "boolean"
+                  },
+                  "autoCompleteHint": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "hmacSecret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 256
+                  },
+                  "rotateSecret": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command updated"
+          },
+          "201": {
+            "description": "Command created"
+          },
+          "400": {
+            "description": "Validation or SSRF URL rejection"
+          },
+          "403": {
+            "description": "Membership required"
+          }
+        }
+      }
+    },
+    "/api/v1/community/commands/delete": {
+      "post": {
+        "summary": "Delete an owned slash command",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "commandId"
+                ],
+                "properties": {
+                  "commandId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command deleted"
+          },
+          "404": {
+            "description": "Command not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/commands/execute": {
+      "post": {
+        "summary": "Execute an enabled slash command with HMAC-SHA256 signing and SSRF/DNS-rebinding protection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "commandId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "triggerWord": {
+                    "type": "string"
+                  },
+                  "channelId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "commandText": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Execution recorded"
+          },
+          "403": {
+            "description": "Command disabled, membership missing, or SSRF blocked"
+          },
+          "404": {
+            "description": "Command not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/apps": {
+      "get": {
+        "summary": "List caller-owned OAuth2 PKCE apps and active/revoked user consent grants",
+        "responses": {
+          "200": {
+            "description": "OAuth2 PKCE apps and consent grants"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/apps/upsert": {
+      "post": {
+        "summary": "Register or update a public OAuth2 PKCE (S256) client app (isTrusted=true strictly forbidden)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "displayName",
+                  "redirectUris"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "clientId": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 80
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "homepageUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "redirectUris": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "isTrusted": {
+                    "type": "boolean"
+                  },
+                  "requirePkce": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OAuth2 app updated"
+          },
+          "201": {
+            "description": "OAuth2 app created"
+          },
+          "400": {
+            "description": "Invalid redirect URI or trusted bypass attempt"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/consent/info": {
+      "get": {
+        "summary": "Get safe public OAuth2 app metadata and caller's existing consent grant",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Safe app metadata and existing grant"
+          },
+          "404": {
+            "description": "OAuth app not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/authorize": {
+      "post": {
+        "summary": "Record user consent grant and issue single-use S256 PKCE authorization code",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "clientId",
+                  "redirectUri",
+                  "codeChallenge"
+                ],
+                "properties": {
+                  "clientId": {
+                    "type": "string"
+                  },
+                  "redirectUri": {
+                    "type": "string"
+                  },
+                  "codeChallenge": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43,128}$"
+                  },
+                  "codeChallengeMethod": {
+                    "type": "string",
+                    "enum": [
+                      "S256"
+                    ]
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Authorization code issued"
+          },
+          "400": {
+            "description": "Invalid redirectUri, challenge, or scopes"
+          },
+          "404": {
+            "description": "App not found"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/token": {
+      "post": {
+        "summary": "Exchange single-use PKCE S256 authorization code for OAuth2 Bearer access token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "clientId",
+                  "code",
+                  "codeVerifier",
+                  "redirectUri"
+                ],
+                "properties": {
+                  "grantType": {
+                    "type": "string",
+                    "enum": [
+                      "authorization_code"
+                    ]
+                  },
+                  "clientId": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "codeVerifier": {
+                    "type": "string"
+                  },
+                  "redirectUri": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OAuth2 access token issued"
+          },
+          "401": {
+            "description": "INVALID_PKCE_GRANT"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/userinfo": {
+      "get": {
+        "summary": "Protected resource endpoint authenticated strictly via OAuth2 Bearer access token",
+        "responses": {
+          "200": {
+            "description": "Authorized profile identity and scopes"
+          },
+          "401": {
+            "description": "Invalid, expired, or revoked OAuth2 token"
+          }
+        }
+      }
+    },
+    "/api/v1/community/oauth/revoke": {
+      "post": {
+        "summary": "Revoke caller's OAuth2 consent grant and all active access tokens for a client app",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clientAppId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "clientId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Consent and tokens revoked"
+          },
+          "404": {
+            "description": "OAuth app not found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

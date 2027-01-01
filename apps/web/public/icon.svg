@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="MAN-FUND icon">
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="#0a6c52" />
+  <rect x="52" y="52" width="408" height="408" rx="84" fill="none" stroke="#34d399" stroke-opacity="0.35" stroke-width="8" />
+  <g fill="#f5f5f7">
+    <rect x="116" y="132" width="32" height="32" rx="8" opacity="0.85" />
+    <rect x="116" y="240" width="32" height="32" rx="8" opacity="0.85" />
+    <rect x="116" y="348" width="32" height="32" rx="8" opacity="0.85" />
+    <rect x="364" y="132" width="32" height="32" rx="8" opacity="0.85" />
+    <rect x="364" y="240" width="32" height="32" rx="8" opacity="0.85" />
+    <rect x="364" y="348" width="32" height="32" rx="8" opacity="0.85" />
+    <path d="M178 362V150h40l38 88 38-88h40v212h-36V224l-32 74h-20l-32-74v138h-36z" />
+  </g>
+  <circle cx="256" cy="116" r="14" fill="#fbbf24" />
+</svg>

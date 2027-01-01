@@ -17,9 +17,57 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Alert, Badge, Disclosure, Field, Tabs, TabsContent, TabsList, TabsTrigger, ToggleSwitch } from '../../components/ui';
-import { apiFetch, formatApiError } from '../../lib/api';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  AccountHandlePicker,
+  Alert,
+  Badge,
+  Disclosure,
+  EmptyState,
+  ErrorBoundary,
+  Field,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  ToggleSwitch,
+} from '../../components/ui';
+import { apiGet, apiPost, formatApiError } from '../../lib/api';
+import {
+  getLocalStorageSafe,
+  purgeDraftOnAuthFailure,
+  readInquiryDraft,
+  removeInquiryDraft,
+  resolveDraftStorageEvent,
+  saveInquiryDraft,
+  shouldClearDraftRecordAfterSend,
+  type DraftConflict,
+} from '../../lib/inquiry-drafts';
+import {
+  classifyApplicationRealtimeEvent,
+  mergeHistoryCursor,
+  mergeInquiryMessagePages,
+  type CursorState,
+  type HistoryFetchMode,
+} from '../../lib/inquiry-history';
+import {
+  acknowledgePendingMessage,
+  createPendingInquiryMessage,
+  editFailedMessageAsNewIntent,
+  enqueuePendingMessage,
+  markPendingMessageFailed,
+  mergeAcknowledgedMessages,
+  mergeServerMessage,
+  preparePendingRetry,
+  pruneReconciledPending,
+  reconcileInquiryMessages,
+  validateMessageAck,
+  type InquiryMessage,
+  type PendingInquiryMap,
+  type PendingInquiryMessage,
+} from '../../lib/inquiry-messages';
+import { useI18n } from '../../lib/i18n';
 import { canAccessInterviews, resolveApplicationStep } from '../../lib/workflow-machine';
 
 interface ApplicationRow {
@@ -70,20 +118,6 @@ interface PlanRevision {
   snapshot: { status?: string; scheduledAt?: string | null; durationMinutes?: number };
 }
 
-interface InquiryMessage {
-  id: string;
-  applicationId: string;
-  senderId: string;
-  body: string;
-  mine: boolean;
-  createdAt: number;
-  deliveredAt?: number | null;
-  readAt?: number | null;
-  pending?: boolean;
-  failed?: boolean;
-  requestId?: string;
-}
-
 interface DelegateRow {
   id: string;
   projectId: string;
@@ -117,6 +151,9 @@ function ApplicationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const { account, addRealtimeListener } = useAuth();
+  const { locale, t } = useI18n();
+  const delegatePickerLabel = locale === 'hi' ? 'प्रतिनिधि @हैंडल चुनें' : locale === 'te' ? 'ప్రతినిధి @హ్యాండిల్ ఎంచుకోండి' : locale === 'ta' ? 'பிரதிநிதி @பெயரைத் தேர்ந்தெடு' : 'Delegate creator @handle';
 
   const tab: 'candidate' | 'owner' = searchParams.get('tab') === 'owner' ? 'owner' : 'candidate';
   const appParam = searchParams.get('app') ?? '';
@@ -124,8 +161,11 @@ function ApplicationsContent() {
 
   const [applications, setApplications] = useState<ApplicationRow[]>([]);
   const [rounds, setRounds] = useState<InterviewRound[]>([]);
-  const [messages, setMessages] = useState<InquiryMessage[]>([]);
+  const [serverMessages, setServerMessages] = useState<InquiryMessage[]>([]);
+  const [pendingMap, setPendingMap] = useState<PendingInquiryMap>({});
   const [msgCursor, setMsgCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [historyGap, setHistoryGap] = useState(false);
   const [delegates, setDelegates] = useState<DelegateRow[]>([]);
   const [availability, setAvailability] = useState<AvailabilityRow[]>([]);
   const [delegateAccountId, setDelegateAccountId] = useState('');
@@ -133,12 +173,36 @@ function ApplicationsContent() {
   const [availDay, setAvailDay] = useState(1);
   const [availStart, setAvailStart] = useState('10:00');
   const [availEnd, setAvailEnd] = useState('18:00');
-  const [draftConflict, setDraftConflict] = useState(false);
+  const [draftConflict, setDraftConflict] = useState<DraftConflict | null>(null);
+  const [messagesAuthState, setMessagesAuthState] = useState<'loading' | 'authorized' | 'unauthenticated' | 'denied' | 'error'>('loading');
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
 
-  const sendId = useRef<string | null>(null);
+  const accountId = account?.accountId ?? '';
+  const pendingRef = useRef<PendingInquiryMap>({});
+  const draftRevisionRef = useRef(0);
+  const draftVersionRef = useRef(0);
+  const draftHydratedForRef = useRef('');
+  const sentDraftVersionByRequestRef = useRef<Map<string, number | null>>(new Map());
+  const msgTextRef = useRef('');
+  const messagesAuthStateRef = useRef<'loading' | 'authorized' | 'unauthenticated' | 'denied' | 'error'>('loading');
+  const lastSubmittedRef = useRef<{ applicationId: string; draftRevision: number; rawDraftValue: string } | null>(null);
+  const activeContextRef = useRef({ accountId: '', applicationId: '' });
+  const isMountedRef = useRef(true);
+  const ackSeqRef = useRef(0);
+  const ackedMessagesRef = useRef<Map<string, { ackSeq: number; message: InquiryMessage }>>(new Map());
+  const serverMessagesRef = useRef<InquiryMessage[]>([]);
+  const cursorStateRef = useRef<CursorState>({ cursor: null, reachedStart: false });
+  const messagesInitializedForRef = useRef('');
+  const messagesEpochRef = useRef(0);
+  const messagesRefreshInFlightRef = useRef(false);
+  const messagesRefreshQueuedRef = useRef(false);
+  const loadingOlderRef = useRef(false);
+  const attemptedReadIdsRef = useRef<Set<string>>(new Set());
+  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const scrollAnchorRef = useRef<{ id: string; top: number } | null>(null);
   const [roundTime, setRoundTime] = useState('');
   const [roundDuration, setRoundDuration] = useState(30);
   const [rescheduleTimes, setRescheduleTimes] = useState<Record<string, string>>({});
@@ -154,7 +218,7 @@ function ApplicationsContent() {
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{ applications: ApplicationRow[] }>('hiring/applications');
+    const res = await apiGet<'hiring/applications', { applications: ApplicationRow[] }>('hiring/applications');
     setLoading(false);
     if (res.ok) {
       setApplications(res.data.applications ?? []);
@@ -168,6 +232,218 @@ function ApplicationsContent() {
   const { step, redirectUrl } = resolveApplicationStep(rawStep, selected, tab);
   const canManageTeam = Boolean(selected?.isOwner);
   const canManageInterviews = Boolean(selected?.isOwner || selected?.canCoordinate);
+  const messages = useMemo(
+    () => reconcileInquiryMessages({
+      serverMessages,
+      pending: pendingMap,
+      accountId,
+      applicationId: selected?.id ?? '',
+    }),
+    [serverMessages, pendingMap, accountId, selected?.id],
+  );
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    activeContextRef.current = { accountId, applicationId: selected?.id ?? '' };
+  }, [accountId, selected?.id]);
+
+  useEffect(() => {
+    msgTextRef.current = msgText;
+  }, [msgText]);
+
+  useEffect(() => {
+    messagesAuthStateRef.current = messagesAuthState;
+  }, [messagesAuthState]);
+
+  const setComposerText = useCallback((next: string) => {
+    msgTextRef.current = next;
+    setMsgText(next);
+  }, []);
+
+  const clearComposerForAuth = useCallback(() => {
+    draftVersionRef.current = 0;
+    draftHydratedForRef.current = '';
+    setComposerText('');
+    setDraftConflict(null);
+  }, [setComposerText]);
+
+  const updatePending = useCallback((updater: (prev: PendingInquiryMap) => PendingInquiryMap) => {
+    const next = updater(pendingRef.current);
+    pendingRef.current = next;
+    setPendingMap(next);
+    return next;
+  }, []);
+
+  const captureScrollAnchor = useCallback(() => {
+    const listEl = messageListRef.current;
+    if (!listEl || typeof window === 'undefined') {
+      scrollAnchorRef.current = null;
+      return;
+    }
+    const nodes = listEl.querySelectorAll<HTMLElement>('[data-message-id]');
+    let chosen: { id: string; top: number } | null = null;
+    for (const node of nodes) {
+      const id = node.getAttribute('data-message-id');
+      if (!id) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom > 0) {
+        chosen = { id, top: rect.top };
+        break;
+      }
+    }
+    if (!chosen && nodes.length > 0) {
+      const last = nodes[nodes.length - 1];
+      const id = last.getAttribute('data-message-id');
+      if (id) chosen = { id, top: last.getBoundingClientRect().top };
+    }
+    scrollAnchorRef.current = chosen;
+  }, []);
+
+  const resetMessagesState = useCallback(() => {
+    serverMessagesRef.current = [];
+    cursorStateRef.current = { cursor: null, reachedStart: false };
+    messagesInitializedForRef.current = '';
+    attemptedReadIdsRef.current.clear();
+    scrollAnchorRef.current = null;
+    setServerMessages([]);
+    setMsgCursor(null);
+    setHistoryGap(false);
+  }, []);
+
+  const commitServerMessages = useCallback((next: InquiryMessage[], preserveScroll: boolean) => {
+    if (preserveScroll) {
+      captureScrollAnchor();
+    } else {
+      scrollAnchorRef.current = null;
+    }
+    serverMessagesRef.current = next;
+    setServerMessages(next);
+  }, [captureScrollAnchor]);
+
+  const applyServerMessagesPage = useCallback((opts: {
+    fetched: InquiryMessage[];
+    incomingCursor: string | null;
+    mode: HistoryFetchMode;
+    fetchStartAckSeq: number;
+    reqAccountId: string;
+    appId: string;
+  }) => {
+    const { fetched, incomingCursor, mode, fetchStartAckSeq, reqAccountId, appId } = opts;
+    const scopeKey = `${reqAccountId}::${appId}`;
+    // Resolve mode at commit time so a slow initial request never clobbers already-initialized history.
+    const effectiveMode: HistoryFetchMode =
+      mode === 'older'
+        ? 'older'
+        : messagesInitializedForRef.current === scopeKey
+          ? 'refresh'
+          : mode;
+    messagesInitializedForRef.current = scopeKey;
+    const fetchedIds = new Set(fetched.map((m) => m.id));
+    const newerAcks: InquiryMessage[] = [];
+    for (const [msgId, entry] of ackedMessagesRef.current.entries()) {
+      if (entry.ackSeq > fetchStartAckSeq) {
+        newerAcks.push(entry.message);
+      } else if (fetchedIds.has(msgId)) {
+        ackedMessagesRef.current.delete(msgId);
+      }
+    }
+    const incomingWithAcks = newerAcks.length > 0
+      ? mergeAcknowledgedMessages(fetched, newerAcks)
+      : fetched;
+    const merged = mergeInquiryMessagePages({
+      existing: effectiveMode === 'initial' ? [] : serverMessagesRef.current,
+      incoming: incomingWithAcks,
+      mode: effectiveMode,
+      incomingCursor,
+    });
+    if (effectiveMode === 'initial' || merged.changed) {
+      commitServerMessages(merged.messages, effectiveMode !== 'initial');
+    }
+    if (merged.gapDetected) {
+      setHistoryGap(true);
+    } else if (effectiveMode === 'initial') {
+      setHistoryGap(false);
+    }
+    const nextCursorState = mergeHistoryCursor({
+      mode: effectiveMode,
+      current: cursorStateRef.current,
+      incomingCursor,
+    });
+    cursorStateRef.current = nextCursorState;
+    setMsgCursor(nextCursorState.cursor);
+    updatePending((prev) => pruneReconciledPending(prev, reqAccountId, appId, merged.messages));
+  }, [commitServerMessages, updatePending]);
+
+  const handleMessageAuthFailure = useCallback((status: number, reqAccountId: string, appId: string) => {
+    if (status === 403 || status === 401) {
+      messagesEpochRef.current += 1;
+    }
+    resetMessagesState();
+    if (status === 403) {
+      setMessagesAuthState('denied');
+      messagesAuthStateRef.current = 'denied';
+      purgeDraftOnAuthFailure(getLocalStorageSafe(), {
+        accountId: reqAccountId,
+        applicationId: appId,
+        status: 403,
+      });
+      clearComposerForAuth();
+    } else if (status === 401) {
+      setMessagesAuthState('unauthenticated');
+      messagesAuthStateRef.current = 'unauthenticated';
+      clearComposerForAuth();
+    } else {
+      setMessagesAuthState('error');
+      messagesAuthStateRef.current = 'error';
+    }
+  }, [clearComposerForAuth, resetMessagesState]);
+
+  const hydrateDraftAfterAuth = useCallback((reqAccountId: string, appId: string) => {
+    const scopeKey = `${reqAccountId}::${appId}`;
+    if (draftHydratedForRef.current === scopeKey) return;
+    draftHydratedForRef.current = scopeKey;
+    const stored = readInquiryDraft(getLocalStorageSafe(), {
+      accountId: reqAccountId,
+      applicationId: appId,
+      authorized: true,
+    });
+    if (stored.status === 'unavailable') {
+      setStorageUnavailable(true);
+    } else {
+      setStorageUnavailable(false);
+      if (stored.status === 'ok' && !msgTextRef.current) {
+        draftVersionRef.current = stored.record.version;
+        setComposerText(stored.record.text);
+        setDraftConflict(null);
+      }
+    }
+  }, [setComposerText]);
+
+  useLayoutEffect(() => {
+    if (step !== 'messages') {
+      scrollAnchorRef.current = null;
+      return;
+    }
+    const anchor = scrollAnchorRef.current;
+    scrollAnchorRef.current = null;
+    if (!anchor || !messageListRef.current || typeof window === 'undefined') return;
+    const nodes = messageListRef.current.querySelectorAll<HTMLElement>('[data-message-id]');
+    for (const node of nodes) {
+      if (node.getAttribute('data-message-id') === anchor.id) {
+        const delta = node.getBoundingClientRect().top - anchor.top;
+        if (Math.abs(delta) >= 1) {
+          window.scrollBy({ top: delta, left: 0, behavior: 'instant' as ScrollBehavior });
+        }
+        break;
+      }
+    }
+  }, [serverMessages, step]);
 
   useEffect(() => {
     void loadApplications();
@@ -179,78 +455,261 @@ function ApplicationsContent() {
     }
   }, [loading, redirectUrl, router]);
 
-  const loadDetail = useCallback(async (appId: string, projectId?: string, ownerOnly?: boolean) => {
-    if (!appId) {
-      setRounds([]);
-      setMessages([]);
-      setMsgCursor(null);
+  const refreshInterviewsOnly = useCallback(async (appId: string) => {
+    const reqAccountId = accountId;
+    if (!appId || !reqAccountId) return;
+    const rRes = await apiGet<'hiring/interviews', { rounds: InterviewRound[] }>('hiring/interviews', { applicationId: appId });
+    if (
+      !isMountedRef.current ||
+      activeContextRef.current.accountId !== reqAccountId ||
+      activeContextRef.current.applicationId !== appId
+    ) {
       return;
     }
-    const [rRes, mRes] = await Promise.all([
-      apiFetch<{ rounds: InterviewRound[] }>(`hiring/interviews?applicationId=${encodeURIComponent(appId)}`),
-      apiFetch<{ messages: InquiryMessage[]; nextCursor: string | null }>(`hiring/messages?applicationId=${encodeURIComponent(appId)}&limit=30`),
-    ]);
     if (rRes.ok) {
       const nextRounds = rRes.data.rounds ?? [];
       setRounds(nextRounds);
       setRoundNumber(nextRounds.length + 1);
     }
-    if (mRes.ok) {
-      setMessages(mRes.data.messages ?? []);
-      setMsgCursor(mRes.data.nextCursor ?? null);
+  }, [accountId]);
+
+  const refreshMessagesOnly = useCallback(async (appId: string) => {
+    const reqAccountId = accountId;
+    if (!appId || !reqAccountId) return;
+    if (messagesRefreshInFlightRef.current) {
+      messagesRefreshQueuedRef.current = true;
+      return;
+    }
+    messagesRefreshInFlightRef.current = true;
+    try {
+      do {
+        messagesRefreshQueuedRef.current = false;
+        const scopeKey = `${reqAccountId}::${appId}`;
+        const startEpoch = messagesEpochRef.current;
+        const mode: HistoryFetchMode = messagesInitializedForRef.current === scopeKey ? 'refresh' : 'initial';
+        const fetchStartAckSeq = ackSeqRef.current;
+        const mRes = await apiGet<'hiring/messages', { messages: InquiryMessage[]; nextCursor: string | null }>('hiring/messages', {
+          applicationId: appId,
+          limit: 30,
+        });
+        if (
+          !isMountedRef.current ||
+          activeContextRef.current.accountId !== reqAccountId ||
+          activeContextRef.current.applicationId !== appId ||
+          messagesEpochRef.current !== startEpoch
+        ) {
+          return;
+        }
+        if (mRes.ok) {
+          applyServerMessagesPage({
+            fetched: mRes.data.messages ?? [],
+            incomingCursor: mRes.data.nextCursor ?? null,
+            mode,
+            fetchStartAckSeq,
+            reqAccountId,
+            appId,
+          });
+          setMessagesAuthState('authorized');
+          messagesAuthStateRef.current = 'authorized';
+          hydrateDraftAfterAuth(reqAccountId, appId);
+        } else if (mRes.status === 403 || mRes.status === 401) {
+          handleMessageAuthFailure(mRes.status, reqAccountId, appId);
+          setNotice({ tone: 'warning', text: formatApiError(mRes.error, mRes.status) });
+          return;
+        } else if (messagesInitializedForRef.current !== scopeKey || messagesAuthStateRef.current !== 'authorized') {
+          handleMessageAuthFailure(mRes.status, reqAccountId, appId);
+          setNotice({ tone: 'warning', text: formatApiError(mRes.error, mRes.status) });
+        } else {
+          // Transient error during realtime refresh: preserve loaded history, cursor, pending items, and composer.
+          setNotice({ tone: 'warning', text: formatApiError(mRes.error, mRes.status) });
+        }
+      } while (
+        messagesRefreshQueuedRef.current &&
+        isMountedRef.current &&
+        activeContextRef.current.accountId === reqAccountId &&
+        activeContextRef.current.applicationId === appId
+      );
+    } finally {
+      messagesRefreshInFlightRef.current = false;
+    }
+  }, [accountId, applyServerMessagesPage, handleMessageAuthFailure, hydrateDraftAfterAuth]);
+
+  const loadDetail = useCallback(async (
+    appId: string,
+    projectId?: string,
+    ownerOnly?: boolean,
+    opts?: { preserveHistory?: boolean },
+  ) => {
+    if (!appId) {
+      setRounds([]);
+      resetMessagesState();
+      setMessagesAuthState('loading');
+      messagesAuthStateRef.current = 'loading';
+      clearComposerForAuth();
+      return;
+    }
+    const reqAccountId = accountId;
+    if (!reqAccountId) {
+      setRounds([]);
+      resetMessagesState();
+      setMessagesAuthState('unauthenticated');
+      messagesAuthStateRef.current = 'unauthenticated';
+      clearComposerForAuth();
+      return;
+    }
+    const scopeKey = `${reqAccountId}::${appId}`;
+    const startEpoch = messagesEpochRef.current;
+    const mode: HistoryFetchMode = opts?.preserveHistory || messagesInitializedForRef.current === scopeKey
+      ? 'refresh'
+      : 'initial';
+    const fetchStartAckSeq = ackSeqRef.current;
+    const [rRes, mRes] = await Promise.all([
+      apiGet<'hiring/interviews', { rounds: InterviewRound[] }>('hiring/interviews', { applicationId: appId }),
+      apiGet<'hiring/messages', { messages: InquiryMessage[]; nextCursor: string | null }>('hiring/messages', { applicationId: appId, limit: 30 }),
+    ]);
+    if (
+      !isMountedRef.current ||
+      activeContextRef.current.accountId !== reqAccountId ||
+      activeContextRef.current.applicationId !== appId
+    ) {
+      return;
+    }
+    if (rRes.ok) {
+      const nextRounds = rRes.data.rounds ?? [];
+      setRounds(nextRounds);
+      setRoundNumber(nextRounds.length + 1);
+    }
+    if (messagesEpochRef.current === startEpoch) {
+      if (mRes.ok) {
+        applyServerMessagesPage({
+          fetched: mRes.data.messages ?? [],
+          incomingCursor: mRes.data.nextCursor ?? null,
+          mode,
+          fetchStartAckSeq,
+          reqAccountId,
+          appId,
+        });
+        setMessagesAuthState('authorized');
+        messagesAuthStateRef.current = 'authorized';
+        hydrateDraftAfterAuth(reqAccountId, appId);
+      } else if (
+        mRes.status === 403 ||
+        mRes.status === 401 ||
+        messagesInitializedForRef.current !== scopeKey ||
+        messagesAuthStateRef.current !== 'authorized'
+      ) {
+        handleMessageAuthFailure(mRes.status, reqAccountId, appId);
+      }
     }
     if (projectId && ownerOnly) {
-      const dRes = await apiFetch<{ delegates: DelegateRow[] }>(`hiring/delegates?projectId=${encodeURIComponent(projectId)}`);
+      const dRes = await apiGet<'hiring/delegates', { delegates: DelegateRow[] }>('hiring/delegates', { projectId });
+      if (
+        !isMountedRef.current ||
+        activeContextRef.current.accountId !== reqAccountId ||
+        activeContextRef.current.applicationId !== appId
+      ) {
+        return;
+      }
       if (dRes.ok) setDelegates(dRes.data.delegates ?? []);
     }
-    const aRes = await apiFetch<{ windows: AvailabilityRow[] }>(`hiring/availability${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`);
+    const aRes = await apiGet<'hiring/availability', { windows: AvailabilityRow[] }>(
+      'hiring/availability',
+      projectId ? { projectId } : undefined,
+    );
+    if (
+      !isMountedRef.current ||
+      activeContextRef.current.accountId !== reqAccountId ||
+      activeContextRef.current.applicationId !== appId
+    ) {
+      return;
+    }
     if (aRes.ok) setAvailability(aRes.data.windows ?? []);
     if (!rRes.ok || !mRes.ok) {
       if (!rRes.ok) setRounds([]);
-      if (!mRes.ok) setMessages([]);
       const failed = !rRes.ok ? rRes : mRes;
       setNotice({ tone: 'warning', text: formatApiError(failed.error, failed.status) });
     }
-  }, []);
+  }, [accountId, applyServerMessagesPage, clearComposerForAuth, handleMessageAuthFailure, hydrateDraftAfterAuth, resetMessagesState]);
 
   useEffect(() => {
     if (selected?.id) void loadDetail(selected.id, selected.projectId, selected.isOwner);
   }, [selected?.id, selected?.projectId, selected?.isOwner, loadDetail]);
 
-  // REC-14: Separate read-receipt call when opening the messages tab.
   useEffect(() => {
-    if (step !== 'messages' || !selected?.id) return;
-    if (messages.some((m) => !m.mine && !m.readAt && !m.pending)) {
-      void apiFetch('hiring/messages/read', { method: 'POST', body: { applicationId: selected.id } });
-    }
-  }, [step, selected?.id, messages]);
+    if (!selected?.id) return;
+    return addRealtimeListener((env) => {
+      const action = classifyApplicationRealtimeEvent(env, selected.id);
+      if (action === 'refresh_messages') {
+        void refreshMessagesOnly(selected.id);
+      } else if (action === 'refresh_interviews') {
+        void refreshInterviewsOnly(selected.id);
+      }
+    });
+  }, [selected?.id, addRealtimeListener, refreshMessagesOnly, refreshInterviewsOnly]);
 
-  // REC-14: Cross-tab draft conflict guard (Mastodon/Bluesky pattern).
+  // REC-14: Separate read-receipt call when opening the messages tab (deduped per unread message ID).
   useEffect(() => {
-    if (!selected?.id || typeof window === 'undefined') return;
-    const key = `mf_msg_draft_${selected.id}`;
-    const saved = window.localStorage.getItem(key);
-    if (saved && !msgText) setMsgText(saved);
+    if (step !== 'messages' || !selected?.id || messagesAuthState !== 'authorized') return;
+    const unreadIds = messages
+      .filter((m) => !m.mine && !m.readAt && !m.pending && !m.failed && !attemptedReadIdsRef.current.has(m.id))
+      .map((m) => m.id);
+    if (unreadIds.length === 0) return;
+    const reqAccountId = accountId;
+    const appId = selected.id;
+    for (const id of unreadIds) attemptedReadIdsRef.current.add(id);
+    void apiPost('hiring/messages/read', { applicationId: appId }).then((res) => {
+      if (
+        !isMountedRef.current ||
+        activeContextRef.current.accountId !== reqAccountId ||
+        activeContextRef.current.applicationId !== appId
+      ) {
+        return;
+      }
+      if (!res.ok) {
+        for (const id of unreadIds) attemptedReadIdsRef.current.delete(id);
+        if (res.status === 403 || res.status === 401) {
+          handleMessageAuthFailure(res.status, reqAccountId, appId);
+          setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+        }
+      }
+    });
+  }, [step, selected?.id, messages, messagesAuthState, accountId, handleMessageAuthFailure]);
+
+  // J02: Cross-tab draft conflict & removal listener using live refs (no stale closure).
+  useEffect(() => {
+    if (!accountId || !selected?.id || messagesAuthState !== 'authorized' || typeof window === 'undefined') return;
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === key && ev.newValue !== null && ev.newValue !== msgText) {
-        setDraftConflict(true);
+      const resolution = resolveDraftStorageEvent(
+        { key: ev.key, newValue: ev.newValue, oldValue: ev.oldValue },
+        {
+          accountId,
+          applicationId: selected.id,
+          authorized: messagesAuthStateRef.current === 'authorized',
+          currentText: msgTextRef.current,
+          currentVersion: draftVersionRef.current,
+        },
+      );
+      if (resolution.action === 'clear') {
+        draftVersionRef.current = 0;
+        setDraftConflict(null);
+      } else if (resolution.action === 'sync_version') {
+        draftVersionRef.current = resolution.nextVersion;
+        setDraftConflict(null);
+      } else if (resolution.action === 'conflict') {
+        setDraftConflict(resolution.conflict);
       }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [accountId, selected?.id, messagesAuthState]);
 
   async function toggleConsent(app: ApplicationRow, field: 'email' | 'phone', value: boolean) {
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch<ApplicationRow>('hiring/applications/consent', {
-      method: 'POST',
-      body: {
-        applicationId: app.id,
-        contactConsentEmail: field === 'email' ? value : app.contactConsentEmail,
-        contactConsentPhone: field === 'phone' ? value : app.contactConsentPhone,
-      },
+    const res = await apiPost<'hiring/applications/consent', ApplicationRow>('hiring/applications/consent', {
+      applicationId: app.id,
+      contactConsentEmail: field === 'email' ? value : app.contactConsentEmail,
+      contactConsentPhone: field === 'phone' ? value : app.contactConsentPhone,
     });
     setBusy(false);
     if (!res.ok) {
@@ -264,10 +723,7 @@ function ApplicationsContent() {
   async function handleWithdraw(app: ApplicationRow) {
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/applications/withdraw', {
-      method: 'POST',
-      body: { applicationId: app.id },
-    });
+    const res = await apiPost('hiring/applications/withdraw', { applicationId: app.id });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
@@ -283,15 +739,12 @@ function ApplicationsContent() {
     if (!selected) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch<ApplicationRow>('hiring/applications/decide', {
-      method: 'POST',
-      body: {
-        applicationId: selected.id,
-        nextStatus: decisionStatus,
-        expectedVersion: selected.version,
-        respectfulMessage,
-        internalNotes: internalNotes || undefined,
-      },
+    const res = await apiPost<'hiring/applications/decide', ApplicationRow>('hiring/applications/decide', {
+      applicationId: selected.id,
+      nextStatus: decisionStatus,
+      expectedVersion: selected.version,
+      respectfulMessage,
+      internalNotes: internalNotes || undefined,
     });
     setBusy(false);
     if (!res.ok) {
@@ -309,17 +762,14 @@ function ApplicationsContent() {
     if (!selected) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/interviews/schedule', {
-      method: 'POST',
-      body: {
-        applicationId: selected.id,
-        roundNumber: Number(roundNumber),
-        title: roundTitle,
-        meetingUrl: meetingUrl || undefined,
-        scheduledAt: new Date(roundTime).toISOString(),
-        durationMinutes: Number(roundDuration),
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      },
+    const res = await apiPost('hiring/interviews/schedule', {
+      applicationId: selected.id,
+      roundNumber: Number(roundNumber),
+      title: roundTitle,
+      meetingUrl: meetingUrl || undefined,
+      scheduledAt: new Date(roundTime).toISOString(),
+      durationMinutes: Number(roundDuration),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     setBusy(false);
     if (!res.ok) {
@@ -338,9 +788,11 @@ function ApplicationsContent() {
     if (!nextVal || !selected) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/interviews/reschedule', {
-      method: 'POST',
-      body: { roundId: r.id, planVersion: r.planVersion ?? 1, scheduledAt: new Date(nextVal).toISOString(), durationMinutes: r.durationMinutes ?? 30 },
+    const res = await apiPost('hiring/interviews/reschedule', {
+      roundId: r.id,
+      planVersion: r.planVersion ?? 1,
+      scheduledAt: new Date(nextVal).toISOString(),
+      durationMinutes: r.durationMinutes ?? 30,
     });
     setBusy(false);
     if (!res.ok) {
@@ -356,9 +808,9 @@ function ApplicationsContent() {
     if (!selected) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/interviews/cancel', {
-      method: 'POST',
-      body: { roundId: r.id, planVersion: r.planVersion ?? 1 },
+    const res = await apiPost('hiring/interviews/cancel', {
+      roundId: r.id,
+      planVersion: r.planVersion ?? 1,
     });
     setBusy(false);
     if (!res.ok) {
@@ -378,7 +830,7 @@ function ApplicationsContent() {
       });
       return;
     }
-    const res = await apiFetch<{ revisions: PlanRevision[] }>(`hiring/interviews/revisions?roundId=${encodeURIComponent(roundId)}`);
+    const res = await apiGet<'hiring/interviews/revisions', { revisions: PlanRevision[] }>('hiring/interviews/revisions', { roundId });
     if (res.ok) {
       setRevisionsByRound((prev) => ({ ...prev, [roundId]: res.data.revisions ?? [] }));
     } else {
@@ -387,55 +839,288 @@ function ApplicationsContent() {
   }
 
   async function loadOlderMessages() {
-    if (!selected || !msgCursor) return;
-    const res = await apiFetch<{ messages: InquiryMessage[]; nextCursor: string | null }>(
-      `hiring/messages?applicationId=${encodeURIComponent(selected.id)}&cursor=${encodeURIComponent(msgCursor)}&limit=30`,
-    );
-    if (!res.ok) {
-      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+    const cursor = cursorStateRef.current.cursor;
+    if (
+      !selected ||
+      !cursor ||
+      !accountId ||
+      messagesAuthStateRef.current !== 'authorized' ||
+      loadingOlderRef.current
+    ) {
       return;
     }
-    setMessages((prev) => {
-      const seen = new Set(prev.map((m) => m.id));
-      const older = (res.data.messages ?? []).filter((m) => !seen.has(m.id));
-      return [...older, ...prev];
-    });
-    setMsgCursor(res.data.nextCursor ?? null);
+    const reqAccountId = accountId;
+    const appId = selected.id;
+    const startEpoch = messagesEpochRef.current;
+    const fetchStartAckSeq = ackSeqRef.current;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const res = await apiGet<'hiring/messages', { messages: InquiryMessage[]; nextCursor: string | null }>('hiring/messages', {
+        applicationId: appId,
+        cursor,
+        limit: 30,
+      });
+      if (
+        !isMountedRef.current ||
+        activeContextRef.current.accountId !== reqAccountId ||
+        activeContextRef.current.applicationId !== appId ||
+        messagesEpochRef.current !== startEpoch ||
+        messagesAuthStateRef.current !== 'authorized'
+      ) {
+        return;
+      }
+      if (!res.ok) {
+        if (res.status === 403 || res.status === 401) {
+          handleMessageAuthFailure(res.status, reqAccountId, appId);
+        }
+        setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+        return;
+      }
+      applyServerMessagesPage({
+        fetched: res.data.messages ?? [],
+        incomingCursor: res.data.nextCursor ?? null,
+        mode: 'older',
+        fetchStartAckSeq,
+        reqAccountId,
+        appId,
+      });
+    } finally {
+      loadingOlderRef.current = false;
+      if (isMountedRef.current) setLoadingOlder(false);
+    }
   }
 
-  async function submitMessageText(text: string, requestId: string) {
-    if (!selected) return;
-    setMessages((prev) => {
-      const exists = prev.find((m) => m.id === requestId || m.requestId === requestId);
-      if (exists) {
-        return prev.map((m) => (m.id === requestId || m.requestId === requestId ? { ...m, pending: true, failed: false } : m));
-      }
-      return [...prev, { id: requestId, requestId, applicationId: selected.id, senderId: 'me', body: text, mine: true, createdAt: Date.now(), pending: true }];
+  function persistDraft(nextText: string, options?: { force?: boolean; baseVersion?: number }) {
+    if (!selected || !accountId || messagesAuthStateRef.current !== 'authorized') return;
+    const result = saveInquiryDraft(getLocalStorageSafe(), {
+      accountId,
+      applicationId: selected.id,
+      authorized: true,
+      text: nextText,
+      baseVersion: options?.baseVersion ?? draftVersionRef.current,
+      force: options?.force,
     });
-    const res = await apiFetch<InquiryMessage>('hiring/messages/send', {
-      method: 'POST',
-      body: { applicationId: selected.id, body: text, requestId },
+    if (result.ok) {
+      setStorageUnavailable(false);
+      draftVersionRef.current = result.record ? result.record.version : 0;
+      setDraftConflict(null);
+    } else if (result.reason === 'conflict' && result.conflict) {
+      setDraftConflict(result.conflict);
+    } else if (result.reason === 'storage_unavailable') {
+      setStorageUnavailable(true);
+    }
+  }
+
+  function handleReloadLatestDraft() {
+    if (!selected || !accountId || messagesAuthStateRef.current !== 'authorized') return;
+    const stored = readInquiryDraft(getLocalStorageSafe(), {
+      accountId,
+      applicationId: selected.id,
+      authorized: true,
     });
-    if (!res.ok) {
-      setMessages((prev) => prev.map((m) => (m.id === requestId ? { ...m, pending: false, failed: true } : m)));
-      setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
+    if (stored.status === 'ok') {
+      draftRevisionRef.current += 1;
+      draftVersionRef.current = stored.record.version;
+      lastSubmittedRef.current = null;
+      setComposerText(stored.record.text);
+      setDraftConflict(null);
+      setStorageUnavailable(false);
+    } else if (stored.status === 'missing' || stored.status === 'expired') {
+      draftRevisionRef.current += 1;
+      draftVersionRef.current = 0;
+      lastSubmittedRef.current = null;
+      setComposerText('');
+      setDraftConflict(null);
+    } else if (stored.status === 'unavailable') {
+      setStorageUnavailable(true);
+    }
+  }
+
+  function handleKeepMyDraft() {
+    if (!selected || !accountId || messagesAuthStateRef.current !== 'authorized') return;
+    if (!msgTextRef.current) {
+      draftVersionRef.current = 0;
+      setDraftConflict(null);
       return;
     }
-    setMessages((prev) => prev.map((m) => (m.id === requestId ? { ...res.data, pending: false, failed: false } : m)));
-    if (typeof window !== 'undefined') window.localStorage.removeItem(`mf_msg_draft_${selected.id}`);
-    setDraftConflict(false);
-    sendId.current = null;
+    const baseVersion = draftConflict?.kind === 'modified' && draftConflict.remoteVersion !== null
+      ? draftConflict.remoteVersion
+      : 0;
+    // Keep OCC enabled: if another tab wrote an even newer version or deleted it
+    // while the conflict banner was open, surface the fresh conflict instead of clobbering it.
+    persistDraft(msgTextRef.current, { baseVersion });
+  }
+
+  function handleDiscardLocalDraft() {
+    const hadConflict = draftConflict !== null;
+    const localVersion = draftVersionRef.current;
+    draftRevisionRef.current += 1;
+    draftVersionRef.current = 0;
+    lastSubmittedRef.current = null;
+    setComposerText('');
+    setDraftConflict(null);
+    if (selected && accountId && !hadConflict && localVersion > 0) {
+      const storage = getLocalStorageSafe();
+      const stored = readInquiryDraft(storage, {
+        accountId,
+        applicationId: selected.id,
+        authorized: messagesAuthStateRef.current === 'authorized',
+      });
+      if (stored.status === 'ok' && stored.record.version === localVersion) {
+        removeInquiryDraft(storage, { accountId, applicationId: selected.id });
+      }
+    }
+  }
+
+  async function dispatchPendingItem(item: PendingInquiryMessage) {
+    const startEpoch = messagesEpochRef.current;
+    const res = await apiPost<'hiring/messages/send', InquiryMessage>('hiring/messages/send', {
+      applicationId: item.applicationId,
+      body: item.body,
+      requestId: item.requestId,
+    });
+    const isCurrentContext =
+      isMountedRef.current &&
+      activeContextRef.current.accountId === item.accountId &&
+      activeContextRef.current.applicationId === item.applicationId;
+    if (!res.ok) {
+      const errorText = formatApiError(res.error, res.status);
+      updatePending((prev) => markPendingMessageFailed(prev, item.key, errorText));
+      if (res.status === 403 || res.status === 401) {
+        purgeDraftOnAuthFailure(getLocalStorageSafe(), {
+          accountId: item.accountId,
+          applicationId: item.applicationId,
+          status: res.status,
+        });
+        if (isCurrentContext) {
+          handleMessageAuthFailure(res.status, item.accountId, item.applicationId);
+        }
+      }
+      const alreadyConfirmed = serverMessagesRef.current.some(
+        (m) =>
+          m.id === item.requestId &&
+          m.applicationId === item.applicationId &&
+          m.body === item.body &&
+          (!m.senderId || m.senderId === item.accountId),
+      );
+      if (isCurrentContext && (res.status === 403 || res.status === 401 || !alreadyConfirmed)) {
+        setNotice({ tone: 'warning', text: errorText });
+      }
+      return;
+    }
+    try {
+      validateMessageAck(item, res.data);
+      updatePending((prev) => acknowledgePendingMessage(prev, item.key, res.data));
+    } catch (err) {
+      const errorText = formatApiError(err instanceof Error ? err.message : 'MESSAGE_ACK_ID_MISMATCH', 502);
+      updatePending((prev) => markPendingMessageFailed(prev, item.key, errorText));
+      if (isCurrentContext) {
+        setNotice({ tone: 'danger', text: errorText });
+      }
+      return;
+    }
+    const sentDraftVersion = sentDraftVersionByRequestRef.current.get(item.requestId) ?? null;
+    sentDraftVersionByRequestRef.current.delete(item.requestId);
+    if (
+      isCurrentContext &&
+      messagesEpochRef.current === startEpoch &&
+      messagesAuthStateRef.current === 'authorized'
+    ) {
+      ackSeqRef.current += 1;
+      ackedMessagesRef.current.set(res.data.id, { ackSeq: ackSeqRef.current, message: res.data });
+      commitServerMessages(mergeServerMessage(serverMessagesRef.current, res.data), true);
+      const storedResult = readInquiryDraft(getLocalStorageSafe(), {
+        accountId: item.accountId,
+        applicationId: item.applicationId,
+        authorized: messagesAuthStateRef.current === 'authorized',
+      });
+      if (
+        shouldClearDraftRecordAfterSend({
+          currentRevision: draftRevisionRef.current,
+          sentRevision: item.draftRevision,
+          sentDraftVersion,
+          storedResult,
+          sentRawValue: item.rawDraftValue,
+        })
+      ) {
+        removeInquiryDraft(getLocalStorageSafe(), {
+          accountId: item.accountId,
+          applicationId: item.applicationId,
+        });
+        draftVersionRef.current = 0;
+        setDraftConflict(null);
+      }
+    }
+  }
+
+  async function handleRetryMessage(pendingKey: string) {
+    const prepared = preparePendingRetry(pendingRef.current, pendingKey);
+    if (!prepared) return;
+    pendingRef.current = prepared.map;
+    setPendingMap(prepared.map);
+    setNotice(null);
+    await dispatchPendingItem(prepared.item);
+  }
+
+  function handleEditFailedAsNew(pendingKey: string) {
+    const existing = pendingRef.current[pendingKey];
+    if (!existing || existing.status !== 'failed' || !selected || messagesAuthStateRef.current !== 'authorized') return;
+    if (msgText.trim() && msgText.trim() !== existing.body) {
+      setNotice({
+        tone: 'warning',
+        text: 'Send or clear your current draft before editing a failed message.',
+      });
+      return;
+    }
+    const result = editFailedMessageAsNewIntent(pendingRef.current, pendingKey);
+    if (!result) return;
+    pendingRef.current = result.map;
+    setPendingMap(result.map);
+    lastSubmittedRef.current = null;
+    draftRevisionRef.current += 1;
+    setComposerText(result.body);
+    persistDraft(result.body);
   }
 
   async function handleSendMessage(e: FormEvent) {
     e.preventDefault();
-    if (busy || !selected || !msgText.trim()) return;
-    const reqId = sendId.current ?? crypto.randomUUID();
-    sendId.current = reqId;
-    const text = msgText.trim();
-    setMsgText('');
+    if (!selected || !msgText.trim()) return;
+    if (!accountId || messagesAuthStateRef.current !== 'authorized') {
+      setNotice({ tone: 'warning', text: 'Sign in again or confirm access before sending a message.' });
+      return;
+    }
+    const rawDraftValue = msgText;
+    const sentRevision = draftRevisionRef.current;
+    if (
+      lastSubmittedRef.current &&
+      lastSubmittedRef.current.applicationId === selected.id &&
+      lastSubmittedRef.current.draftRevision === sentRevision &&
+      lastSubmittedRef.current.rawDraftValue === rawDraftValue
+    ) {
+      return;
+    }
+    let item: PendingInquiryMessage;
+    try {
+      item = createPendingInquiryMessage({
+        accountId,
+        applicationId: selected.id,
+        rawDraftValue,
+        draftRevision: sentRevision,
+      });
+    } catch (err) {
+      setNotice({ tone: 'warning', text: formatApiError(err instanceof Error ? err.message : 'INVALID_MESSAGE', 400) });
+      return;
+    }
+    sentDraftVersionByRequestRef.current.set(
+      item.requestId,
+      draftVersionRef.current > 0 ? draftVersionRef.current : null,
+    );
+    lastSubmittedRef.current = { applicationId: selected.id, draftRevision: sentRevision, rawDraftValue };
+    updatePending((prev) => enqueuePendingMessage(prev, item));
+    setComposerText('');
     setNotice(null);
-    await submitMessageText(text, reqId);
+    await dispatchPendingItem(item);
   }
 
   async function handleGrantDelegate(e: FormEvent) {
@@ -443,9 +1128,11 @@ function ApplicationsContent() {
     if (!selected || !delegateAccountId.trim()) return;
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('hiring/delegates/grant', {
-      method: 'POST',
-      body: { projectId: selected.projectId, delegateId: delegateAccountId.trim(), scope: delegateScope, ttlMinutes: 480 },
+    const res = await apiPost('hiring/delegates/grant', {
+      projectId: selected.projectId,
+      delegateId: delegateAccountId.trim(),
+      scope: delegateScope,
+      ttlMinutes: 480,
     });
     setBusy(false);
     if (!res.ok) {
@@ -460,7 +1147,7 @@ function ApplicationsContent() {
   async function handleRevokeDelegate(delegateGrantId: string) {
     if (!selected) return;
     setBusy(true);
-    const res = await apiFetch('hiring/delegates/revoke', { method: 'POST', body: { delegateGrantId } });
+    const res = await apiPost('hiring/delegates/revoke', { delegateGrantId });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
@@ -476,9 +1163,11 @@ function ApplicationsContent() {
     const [sh, sm] = availStart.split(':').map(Number);
     const [eh, em] = availEnd.split(':').map(Number);
     setBusy(true);
-    const res = await apiFetch('hiring/availability', {
-      method: 'POST',
-      body: { dayOfWeek: availDay, startMinute: sh * 60 + sm, endMinute: eh * 60 + em, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+    const res = await apiPost('hiring/availability', {
+      dayOfWeek: availDay,
+      startMinute: sh * 60 + sm,
+      endMinute: eh * 60 + em,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     setBusy(false);
     if (!res.ok) {
@@ -490,20 +1179,44 @@ function ApplicationsContent() {
   }
 
   const interviewsUnlocked = canAccessInterviews(selected?.status);
+  const myAppsCount = applications.filter((a) => !a.isOwner && !a.isDelegate).length;
+  const ownerAppsCount = applications.filter((a) => a.isOwner || a.isDelegate).length;
+  const activeDelegatesCount = delegates.filter((d) => !d.revokedAt).length;
+
+  const isShortlistedOrBeyond = Boolean(
+    selected && ['SHORTLISTED', 'INTERVIEWING', 'OFFERED', 'ACCEPTED'].includes(selected.status),
+  );
+  const isOfferOrBeyond = Boolean(
+    selected && ['OFFERED', 'ACCEPTED'].includes(selected.status),
+  );
+  const pipelineState = {
+    review: selected ? (isShortlistedOrBeyond ? 'done' : 'active') : 'muted',
+    shortlist: selected ? (interviewsUnlocked ? 'done' : selected.status === 'UNDER_REVIEW' ? 'active' : 'muted') : 'muted',
+    interviews: selected ? (step === 'interviews' ? 'active' : rounds.length > 0 ? 'done' : interviewsUnlocked ? 'active' : 'muted') : 'muted',
+    offer: selected ? (isOfferOrBeyond ? 'active' : 'muted') : 'muted',
+  } as const;
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }} className="mf-stack">
-      <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
+    <div style={{ maxWidth: 1200, margin: '0 auto' }} className="mf-stack">
+      <header className="mf-atelier-header">
         <div>
-          <p className="mf-eyebrow">B06 · Progressive Hiring Workflow</p>
-          <h1 className="mf-h1">Applications &amp; Interviews</h1>
-          <p className="mf-lead">One focused screen per stage. Interviews unlock strictly after a human reviewer shortlists the candidate.</p>
+          <p className="mf-atelier-kicker">
+            <span className="mf-atelier-kicker-dot" aria-hidden="true" />
+            <span>06 · Hiring · Applications &amp; Reviews</span>
+          </p>
+          <h1 className="mf-atelier-title">
+            {t('applicationsTitle')}
+          </h1>
+          <p className="mf-lead" style={{ marginTop: '0.45rem' }}>
+            One focused screen per stage. Interviews unlock strictly after a human reviewer shortlists the candidate.
+          </p>
         </div>
-        <div className="mf-row">
+        <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+          <span className="mf-atelier-meta-pill">{myAppsCount} sent · {ownerAppsCount} incoming</span>
           <Link href="/settings/notifications" className="mf-btn mf-btn-secondary mf-btn-sm">Notification alerts</Link>
           <Link href="/search" className="mf-btn mf-btn-primary mf-btn-sm">Browse role calls</Link>
         </div>
-      </div>
+      </header>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
@@ -514,48 +1227,52 @@ function ApplicationsContent() {
         }}
       >
         <TabsList>
-          <TabsTrigger value="candidate">{`My applications (${applications.filter((a) => !a.isOwner && !a.isDelegate).length})`}</TabsTrigger>
-          <TabsTrigger value="owner">{`Incoming & team (${applications.filter((a) => a.isOwner || a.isDelegate).length})`}</TabsTrigger>
+          <TabsTrigger value="candidate">{`My applications (${myAppsCount})`}</TabsTrigger>
+          <TabsTrigger value="owner">{`Incoming & team (${ownerAppsCount})`}</TabsTrigger>
         </TabsList>
 
         <TabsContent value={tab}>
           {loading ? (
-            <div className="mf-card">Loading applications…</div>
+            <div className="mf-atelier-card">
+              <Skeleton count={4} label={t('loading')} />
+            </div>
           ) : !selected || step === 'list' ? (
             visibleApps.length === 0 ? (
-              <section className="mf-card mf-stack" style={{ textAlign: 'center', padding: '2rem' }}>
-                <h2 className="mf-h2" style={{ margin: 0 }}>
-                  {tab === 'candidate' ? 'No applications submitted yet' : 'No incoming candidate applications yet'}
-                </h2>
-                <p className="mf-muted">
-                  {tab === 'candidate'
+              <EmptyState
+                title={tab === 'candidate' ? 'No applications submitted yet' : 'No incoming candidate applications yet'}
+                body={
+                  tab === 'candidate'
                     ? 'Open any verified role call from Home or Search to apply step-by-step.'
-                    : 'Publish a verified role call to receive candidate applications here.'}
-                </p>
-                <div className="mf-row" style={{ justifyContent: 'center' }}>
+                    : 'Publish a verified role call to receive candidate applications here.'
+                }
+                action={
                   <Link href={tab === 'candidate' ? '/search' : '/opportunities'} className="mf-btn mf-btn-primary mf-btn-sm">
                     {tab === 'candidate' ? 'Find open roles' : 'Manage role calls'}
                   </Link>
-                </div>
-              </section>
+                }
+              />
             ) : (
               <div className="mf-stack-sm">
                 {visibleApps.map((app) => (
                   <Link
                     key={app.id}
                     href={`/applications?tab=${tab}&app=${encodeURIComponent(app.id)}&step=review`}
-                    className="mf-card mf-row-between"
-                    style={{ textDecoration: 'none', color: 'inherit', flexWrap: 'wrap', gap: '0.5rem' }}
+                    className="mf-atelier-listing-card"
+                    style={{ gap: '0.5rem' }}
                   >
-                    <div>
-                      <strong>{app.opportunityTitle || 'Role call'}</strong>
-                      <div className="mf-hint">
-                        {app.projectTitle || 'Project'} · {app.isOwner ? (app.applicantStageName || 'Candidate') : `Basis: ${app.qualifyingBasis}`}
+                    <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div>
+                        <strong className="mf-atelier-serif" style={{ fontSize: '1.35rem', color: 'var(--mf-ink)' }}>
+                          {app.opportunityTitle || 'Role call'}
+                        </strong>
+                        <div className="mf-hint">
+                          {app.projectTitle || 'Project'} · {app.isOwner ? (app.applicantStageName || 'Candidate') : `Basis: ${app.qualifyingBasis}`}
+                        </div>
                       </div>
-                    </div>
-                    <div className="mf-row">
-                      <Badge tone={STATUS_TONE[app.status] ?? 'info'}>{app.status}</Badge>
-                      <span className="mf-hint">Open →</span>
+                      <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                        <Badge tone={STATUS_TONE[app.status] ?? 'info'}>{app.status}</Badge>
+                        <span className="mf-row" style={{ color: 'var(--mf-primary)', fontSize: '0.84rem', fontWeight: 600 }}>Open →</span>
+                      </div>
                     </div>
                   </Link>
                 ))}
@@ -563,40 +1280,74 @@ function ApplicationsContent() {
             )
           ) : (
             <div className="mf-stack">
+              {/* 4-Stage Atelier Pipeline Bar */}
+              <section className="mf-atelier-pipeline" aria-label="Hiring stage pipeline">
+                <div className="mf-atelier-pipeline-step" data-state={pipelineState.review}>
+                  <span className="mf-atelier-step-num">01</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Review</div>
+                    <div className="mf-hint" style={{ fontSize: '0.72rem' }}>Cover note &amp; consent</div>
+                  </div>
+                </div>
+                <div className="mf-atelier-pipeline-step" data-state={pipelineState.shortlist}>
+                  <span className="mf-atelier-step-num">02</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Shortlist</div>
+                    <div className="mf-hint" style={{ fontSize: '0.72rem' }}>{interviewsUnlocked ? 'Unlocked' : 'Human decision'}</div>
+                  </div>
+                </div>
+                <div className="mf-atelier-pipeline-step" data-state={pipelineState.interviews}>
+                  <span className="mf-atelier-step-num">03</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Interviews</div>
+                    <div className="mf-hint" style={{ fontSize: '0.72rem' }}>{rounds.length} scheduled</div>
+                  </div>
+                </div>
+                <div className="mf-atelier-pipeline-step" data-state={pipelineState.offer}>
+                  <span className="mf-atelier-step-num">04</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>Deal &amp; Vault</div>
+                    <div className="mf-hint" style={{ fontSize: '0.72rem' }}>{isOfferOrBeyond ? selected.status : 'After shortlist'}</div>
+                  </div>
+                </div>
+              </section>
+
               <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 <Link href={`/applications?tab=${tab}`} className="mf-btn mf-btn-ghost mf-btn-sm">
                   <ArrowLeft size={14} /> All applications
                 </Link>
-                <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+                <div className="mf-atelier-tab-bar" role="group" aria-label="Application stages">
                   <Link
                     href={`/applications?tab=${tab}&app=${encodeURIComponent(selected.id)}&step=review`}
-                    className={`mf-btn mf-btn-sm ${step === 'review' ? 'mf-btn-primary' : 'mf-btn-secondary'}`}
+                    className={`mf-btn mf-btn-sm ${step === 'review' ? 'mf-btn-primary' : 'mf-btn-ghost'}`}
                   >
                     1. Review &amp; consent
                   </Link>
                   {interviewsUnlocked ? (
                     <Link
                       href={`/applications?tab=${tab}&app=${encodeURIComponent(selected.id)}&step=interviews`}
-                      className={`mf-btn mf-btn-sm ${step === 'interviews' ? 'mf-btn-primary' : 'mf-btn-secondary'}`}
+                      className={`mf-btn mf-btn-sm ${step === 'interviews' ? 'mf-btn-primary' : 'mf-btn-ghost'}`}
                     >
                       2. Interviews ({rounds.length})
                     </Link>
                   ) : (
-                    <span className="mf-btn mf-btn-secondary mf-btn-sm" aria-disabled="true" style={{ opacity: 0.55, cursor: 'not-allowed' }}>
+                    <span className="mf-btn mf-btn-ghost mf-btn-sm" aria-disabled="true" style={{ opacity: 0.55, cursor: 'not-allowed' }}>
                       <Lock size={13} /> 2. Interviews (shortlist first)
                     </span>
                   )}
                   <Link
                     href={`/applications?tab=${tab}&app=${encodeURIComponent(selected.id)}&step=messages`}
-                    className={`mf-btn mf-btn-sm ${step === 'messages' ? 'mf-btn-primary' : 'mf-btn-secondary'}`}
+                    className={`mf-btn mf-btn-sm ${step === 'messages' ? 'mf-btn-primary' : 'mf-btn-ghost'}`}
                   >
                     3. Messages ({messages.length})
                   </Link>
                 </div>
               </div>
 
+              <div className="mf-atelier-split-7-5">
+                <div className="mf-stack">
               {step === 'review' && (
-                <section className="mf-card mf-stack">
+                <section className="mf-atelier-card mf-stack">
                   <div className="mf-row-between">
                     <div>
                       <h2 className="mf-h2" style={{ margin: 0 }}>{selected.opportunityTitle || 'Role call'}</h2>
@@ -611,7 +1362,9 @@ function ApplicationsContent() {
                     <div className="mf-hint" style={{ marginTop: '0.5rem' }}>Qualifying basis: <strong>{selected.qualifyingBasis}</strong></div>
                   </div>
 
-                  <ApplicationAgreement key={selected.id} applicationId={selected.id} opportunityId={selected.opportunityId} owner={canManageTeam} onChoose={canManageInterviews ? (number,title) => { setRoundNumber(number); setRoundTitle(title); } : undefined} />
+                  <ErrorBoundary>
+                    <ApplicationAgreement key={selected.id} applicationId={selected.id} opportunityId={selected.opportunityId} owner={canManageTeam} onChoose={canManageInterviews ? (number,title) => { setRoundNumber(number); setRoundTitle(title); } : undefined} />
+                  </ErrorBoundary>
                   {selected.respectfulMessage && (
                     <Alert tone="info"><strong>Decision note:</strong> {selected.respectfulMessage}</Alert>
                   )}
@@ -659,18 +1412,26 @@ function ApplicationsContent() {
                               ))}
                             </div>
                           )}
-                          <div className="mf-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <input aria-label="Delegate account UUID" className="mf-input" style={{ flex: 1, minWidth: 200 }} value={delegateAccountId} onChange={(e) => setDelegateAccountId(e.target.value)} placeholder="Delegate account UUID" />
-                            <select aria-label="Delegate scope" className="mf-select" style={{ width: 'auto' }} value={delegateScope} onChange={(e) => setDelegateScope(e.target.value as 'COORDINATOR' | 'INBOX_RESPONDER')}>
-                              <option value="COORDINATOR">Coordinator (interviews)</option>
-                              <option value="INBOX_RESPONDER">Inbox responder (messages)</option>
-                            </select>
-                            <button type="submit" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !delegateAccountId.trim()}>Grant</button>
+                          <div className="mf-stack-sm">
+                            <AccountHandlePicker
+                              id={`delegate-picker-${selected.id}`}
+                              label={delegatePickerLabel}
+                              value={delegateAccountId || null}
+                              onSelect={(acc) => setDelegateAccountId(acc?.accountId ?? '')}
+                              excludeAccountIds={account ? [account.accountId] : undefined}
+                            />
+                            <div className="mf-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <select aria-label="Delegate scope" className="mf-select" style={{ width: 'auto' }} value={delegateScope} onChange={(e) => setDelegateScope(e.target.value as 'COORDINATOR' | 'INBOX_RESPONDER')}>
+                                <option value="COORDINATOR">Coordinator (interviews)</option>
+                                <option value="INBOX_RESPONDER">Inbox responder (messages)</option>
+                              </select>
+                              <button type="submit" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !delegateAccountId.trim()}>Grant</button>
+                            </div>
                           </div>
                         </form>
                       </Disclosure>
                       {['SHORTLISTED', 'INTERVIEWING'].includes(selected.status) && (
-                        <Disclosure summary="Draft / issue offer (B07 — outside Studio Vault)">
+                        <Disclosure summary="Draft / issue offer">
                           <div className="mf-stack-sm">
                             <p className="mf-hint" style={{ margin: 0 }}>
                               Requires verified identity + READY Studio Vault before issuing. Negotiate exact paid/unpaid terms here, then refine revisions and set the onboarding deadline on the offer screen.
@@ -721,9 +1482,7 @@ function ApplicationsContent() {
                                   const payBasis = (document.getElementById(`off-basis-${selected.id}`) as HTMLSelectElement)?.value || 'DAY';
                                   const dutiesSummary = (document.getElementById(`off-duties-${selected.id}`) as HTMLInputElement)?.value?.trim() || `Engagement for ${selected.opportunityTitle || 'role call'}`;
                                   setBusy(true);
-                                  const res = await apiFetch<{ offer: { id: string } }>('engagements/offers/draft', {
-                                    method: 'POST',
-                                    body: {
+                                  const res = await apiPost<'engagements/offers/draft', { offer: { id: string } }>('engagements/offers/draft', {
                                       applicationId: selected.id,
                                       engagementType,
                                       payStatus,
@@ -732,7 +1491,6 @@ function ApplicationsContent() {
                                       payBasis: payStatus === 'PAID' ? payBasis : undefined,
                                       dutiesSummary,
                                       termsText: 'Engagement agreement subject to 8-step Studio Vault onboarding, confidentiality rules, and explicit owner authorization.',
-                                    },
                                   });
                                   setBusy(false);
                                   if (res.ok && res.data.offer?.id) {
@@ -785,7 +1543,7 @@ function ApplicationsContent() {
               )}
 
               {step === 'interviews' && (
-                <section className="mf-card mf-stack-sm">
+                <section className="mf-atelier-card mf-stack-sm">
                   <h2 className="mf-h2" style={{ margin: 0 }}><CalendarClock size={17} style={{ verticalAlign: '-3px' }} /> Interview rounds</h2>
                   {rounds.length === 0 ? (
                     <p className="mf-muted" style={{ margin: 0 }}>No interview rounds scheduled yet.</p>
@@ -892,21 +1650,36 @@ function ApplicationsContent() {
               )}
 
               {step === 'messages' && (
-                <section className="mf-card mf-stack-sm">
+                <section className="mf-atelier-card mf-stack-sm">
                   <h2 className="mf-h2" style={{ margin: 0 }}><MessageSquare size={17} style={{ verticalAlign: '-3px' }} /> Two-party inquiry inbox</h2>
                   {msgCursor && (
                     <div>
-                      <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={() => void loadOlderMessages()}>
-                        Load older messages
+                      <button
+                        type="button"
+                        className="mf-btn mf-btn-ghost mf-btn-sm"
+                        disabled={loadingOlder}
+                        onClick={() => void loadOlderMessages()}
+                      >
+                        {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
                       </button>
                     </div>
+                  )}
+                  {historyGap && (
+                    <Alert tone="warning">
+                      More than 30 new messages arrived since your last refresh. Older loaded messages are preserved below; reload the page if you need the intervening messages.
+                    </Alert>
                   )}
                   {messages.length === 0 ? (
                     <p className="mf-muted" style={{ margin: 0 }}>No inquiry messages yet. Only authorized parties can view this thread.</p>
                   ) : (
-                    <div className="mf-stack-sm">
+                    <div ref={messageListRef} className="mf-stack-sm">
                       {messages.map((m) => (
-                        <div key={m.id} className="mf-card-subtle" style={{ borderLeft: m.mine ? '3px solid var(--mf-accent)' : '3px solid var(--mf-border)', opacity: m.pending ? 0.72 : 1 }}>
+                        <div
+                          key={m.id}
+                          data-message-id={m.id}
+                          className="mf-card-subtle"
+                          style={{ borderLeft: m.mine ? '3px solid var(--mf-accent)' : '3px solid var(--mf-border)', opacity: m.pending ? 0.72 : 1 }}
+                        >
                           <div className="mf-row-between">
                             <span className="mf-hint">{m.mine ? 'You' : selected.isOwner || selected.isDelegate ? 'Applicant' : 'Hiring team'}</span>
                             <span className="mf-hint">
@@ -914,18 +1687,66 @@ function ApplicationsContent() {
                             </span>
                           </div>
                           <div>{m.body}</div>
-                          {m.failed && m.requestId && (
-                            <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" style={{ marginTop: '0.3rem' }} onClick={() => void submitMessageText(m.body, m.requestId!)}>
-                              Retry send
-                            </button>
+                          {m.failed && m.pendingKey && (
+                            <div className="mf-stack-sm" style={{ marginTop: '0.3rem', gap: '0.35rem' }}>
+                              {m.errorText && (
+                                <div className="mf-hint" role="alert" style={{ color: 'var(--mf-danger)' }}>
+                                  {m.errorText}
+                                </div>
+                              )}
+                              <div className="mf-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" onClick={() => void handleRetryMessage(m.pendingKey!)}>
+                                  Retry send
+                                </button>
+                                <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={() => handleEditFailedAsNew(m.pendingKey!)}>
+                                  Edit as new
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </div>
                       ))}
                     </div>
                   )}
+                  {messagesAuthState === 'denied' && (
+                    <Alert tone="danger">
+                      You no longer have permission to view or draft messages for this application. Any cached draft for your account on this thread has been cleared.
+                    </Alert>
+                  )}
+                  {messagesAuthState === 'unauthenticated' && (
+                    <Alert tone="warning">
+                      Your session expired. Sign in again to confirm access before recovering or sending drafts.
+                    </Alert>
+                  )}
+                  {storageUnavailable && (
+                    <p className="mf-hint" role="status" style={{ margin: 0 }}>
+                      Browser storage is unavailable (private browsing or restricted mode). Drafts remain in memory for this tab only.
+                    </p>
+                  )}
                   {draftConflict && (
                     <Alert tone="warning">
-                      Your message draft was changed in another tab. Reload the saved draft or continue editing carefully before sending.
+                      <div className="mf-stack-sm" style={{ gap: '0.4rem' }}>
+                        <span>
+                          {draftConflict.kind === 'removed'
+                            ? 'Your message draft was removed or sent in another tab.'
+                            : 'Your message draft was changed in another tab.'}
+                        </span>
+                        <div className="mf-row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                          {draftConflict.kind === 'modified' && (
+                            <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" onClick={handleReloadLatestDraft}>
+                              Reload saved draft
+                            </button>
+                          )}
+                          {msgText.length > 0 && (
+                            <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={handleKeepMyDraft}>
+                              Keep my edit
+                            </button>
+                          )}
+                          <button type="button" className="mf-btn mf-btn-ghost mf-btn-sm" onClick={handleDiscardLocalDraft}>
+                            Clear composer
+                          </button>
+                        </div>
+                      </div>
                     </Alert>
                   )}
                   <form onSubmit={handleSendMessage} className="mf-row" style={{ gap: '0.5rem' }}>
@@ -934,23 +1755,69 @@ function ApplicationsContent() {
                       className="mf-input"
                       style={{ flex: 1 }}
                       value={msgText}
-                      disabled={busy}
                       maxLength={2000}
+                      disabled={messagesAuthState !== 'authorized'}
                       onChange={(e) => {
                         const next = e.target.value;
-                        sendId.current = null;
-                        setMsgText(next);
-                        setDraftConflict(false);
-                        if (typeof window !== 'undefined' && selected) window.localStorage.setItem(`mf_msg_draft_${selected.id}`, next);
+                        lastSubmittedRef.current = null;
+                        draftRevisionRef.current += 1;
+                        setComposerText(next);
+                        persistDraft(next);
                       }}
-                      placeholder="Ask or clarify role details…"
+                      placeholder={messagesAuthState === 'authorized' ? 'Ask or clarify role details…' : 'Confirm access to compose a message…'}
                     />
-                    <button type="submit" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || !msgText.trim()}>
+                    <button type="submit" className="mf-btn mf-btn-primary mf-btn-sm" disabled={messagesAuthState !== 'authorized' || !msgText.trim()}>
                       <Send size={14} /> Send
                     </button>
                   </form>
                 </section>
               )}
+                </div>
+
+                {/* Right: Obsidian Hiring Activity & Audit Aside (live state only) */}
+                <aside className="mf-atelier-sticky mf-obsidian-card mf-stack" aria-label="Application audit summary">
+                  <div className="mf-row-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span className="mf-atelier-mono" style={{ fontSize: '0.68rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#e58d6b' }}>
+                      Audit Trail
+                    </span>
+                    <span className="mf-atelier-pill-tag">v{selected.version}</span>
+                  </div>
+                  <h3 className="mf-atelier-serif" style={{ margin: 0, fontSize: '1.55rem', color: '#f4efe8' }}>
+                    Hiring Activity
+                  </h3>
+                  <div className="mf-atelier-timeline">
+                    <div className="mf-atelier-timeline-item">
+                      <span style={{ color: '#f4efe8', fontSize: '0.86rem', fontWeight: 500 }}>
+                        Status: {selected.status}
+                      </span>
+                      <span className="mf-atelier-mono" style={{ color: 'rgba(244,239,232,0.58)', fontSize: '0.7rem' }}>
+                        Basis: {selected.qualifyingBasis}
+                      </span>
+                    </div>
+                    <div className="mf-atelier-timeline-item">
+                      <span style={{ color: '#f4efe8', fontSize: '0.86rem', fontWeight: 500 }}>
+                        Interview rounds: {rounds.length}
+                      </span>
+                      <span className="mf-atelier-mono" style={{ color: 'rgba(244,239,232,0.58)', fontSize: '0.7rem' }}>
+                        {interviewsUnlocked ? 'Unlocked after shortlist' : 'Locked until shortlist'}
+                      </span>
+                    </div>
+                    <div className="mf-atelier-timeline-item">
+                      <span style={{ color: '#f4efe8', fontSize: '0.86rem', fontWeight: 500 }}>
+                        Messages: {messages.length}
+                      </span>
+                      <span className="mf-atelier-mono" style={{ color: 'rgba(244,239,232,0.58)', fontSize: '0.7rem' }}>
+                        Active delegates: {activeDelegatesCount}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mf-atelier-obs-panel">
+                    <p className="mf-obsidian-muted" style={{ margin: 0, fontSize: '0.8rem', lineHeight: 1.5 }}>
+                      Private owner notes, candidate emails, and final hiring decisions are strictly isolated behind scoped consent and PostgreSQL RLS.
+                    </p>
+                  </div>
+                </aside>
+              </div>
             </div>
           )}
         </TabsContent>

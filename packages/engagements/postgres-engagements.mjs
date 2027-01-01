@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { requestDigest } from '../platform/idempotency.mjs';
-import { compareCompensation, validateOfferDraft } from './offers.mjs';
+import { compareCompensation, parseOnboardingDeadline, validateOfferDraft } from './offers.mjs';
 import {
   CAPABILITY_MATRIX,
   evaluateBrowserCapability,
@@ -8,12 +8,79 @@ import {
   verifyLockdownAttestation,
 } from './onboarding.mjs';
 import {
+  buildViewerWatermarkAlias,
   createPreviewToken,
   renderWatermarkedPreviewPage,
   sha256Bytes,
   sha256Hex,
 } from './vault-docs.mjs';
+import {
+  buildSebConfig,
+  buildSebLaunchUri,
+  createSebHandoffToken,
+  detectLockdownDeviceSupport,
+  signSebConfigLaunchToken,
+  verifySebConfigLaunchToken,
+} from './seb-lockdown.mjs';
+import {
+  buildWatermarkedPdf,
+  parseByteRangeHeader,
+} from './media-watermark.mjs';
+import { handleVaultCompleteRoute } from './vault-complete-routes.mjs';
 import { validateTaskInput } from './board.mjs';
+
+const LOCAL_SEB_LAUNCH_SECRET = randomBytes(32).toString('hex');
+
+function resolveSebLaunchSecret(mode, env = process.env) {
+  const dedicated = String(env?.MANFUND_SEB_LAUNCH_SECRET || '').trim();
+  if (dedicated.length >= 16) return dedicated;
+  const bridge = String(env?.OIDC_BRIDGE_SECRET || '').trim();
+  if (bridge.length >= 16) {
+    // Derive a domain-separated key instead of reusing the identity bridge secret directly.
+    return createHmac('sha256', bridge).update('manfund-seb-config-launch-v1', 'utf8').digest('hex');
+  }
+  if (mode === 'live' || mode === 'staging') return '';
+  return LOCAL_SEB_LAUNCH_SECRET;
+}
+
+function resolveSebOrigin(mode, requestUrl = '', env = process.env) {
+  const configured = String(env?.MANFUND_PUBLIC_ORIGIN || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  if (mode === 'live' || mode === 'staging') return '';
+  if (requestUrl) {
+    try {
+      const parsed = new URL(requestUrl);
+      const host = parsed.hostname.toLowerCase();
+      // Only adopt the loopback origin from a validated Next.js proxy request URL (never an internal API port).
+      if (
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        (host === '127.0.0.1' || host === 'localhost') &&
+        parsed.pathname.startsWith('/api/proxy/')
+      ) {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to default local loopback origin
+    }
+  }
+  return 'http://127.0.0.1:3000';
+}
+
+function resolveSebAllowedOrigins(origin, env = process.env) {
+  const origins = [origin];
+  const oidcIssuer = String(env?.OIDC_ISSUER ?? '').trim();
+  if (oidcIssuer) {
+    try {
+      const parsed = new URL(oidcIssuer);
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && !origins.includes(parsed.origin)) {
+        origins.push(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed optional OIDC_ISSUER
+    }
+  }
+  return origins;
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest = value => createHash('sha256').update(value).digest();
@@ -22,6 +89,9 @@ function mapPgError(err) {
   const msg = String(err?.message || '');
   const code = err?.code || '';
   if (msg.startsWith('PREVIEW_DENIED:')) return [403, { error: msg.slice('PREVIEW_DENIED:'.length), code: 'PREVIEW_DENIED' }];
+  if (msg.includes('TEST_LOCKDOWN_KEY_FORBIDDEN_IN_LIVE_MODE')) {
+    return [403, { error: 'TEST_LOCKDOWN_KEY_FORBIDDEN_IN_LIVE_MODE' }];
+  }
   if (msg.includes('UNAUTHORIZED')) return [401, { error: 'UNAUTHORIZED' }];
   if (msg.includes('MFA_STEP_UP_REQUIRED')) return [403, { error: 'MFA_STEP_UP_REQUIRED' }];
   if (msg.includes('FORBIDDEN') || msg.includes('OWNER_AUTHORIZATION_REQUIRED') || msg.includes('CANDIDATE_ACTION_REQUIRED') || msg.includes('OWNER_APPROVAL_REQUIRED_FOR_READY')) {
@@ -33,18 +103,28 @@ function mapPgError(err) {
     msg.includes('OFFER_STATE_CONFLICT') ||
     msg.includes('OFFER_ALREADY_EXISTS') ||
     msg.includes('APPLICATION_NOT_SELECTED') ||
+    msg.includes('APPLICATION_OFFER_ACCEPTED') ||
     msg.includes('VACANCY_FILLED') ||
     msg.includes('PROVISIONAL_CANDIDATE_UNRESOLVED') ||
+    msg.includes('CANDIDATE_ELIGIBILITY_REVOKED') ||
     msg.includes('CANDIDATE_ID_NOT_VERIFIED') ||
     msg.includes('CANDIDATE_ID_REVOKED_OR_EXPIRED') ||
+    msg.includes('PROJECT_VERIFICATION_REVOKED') ||
+    msg.includes('OFFER_DEADLINE_EXPIRED') ||
     msg.includes('VAULT_NOT_READY') ||
     msg.includes('TERMS_HASH_MISMATCH') ||
     msg.includes('ENGAGEMENT_STATE_CONFLICT') ||
     msg.includes('DEADLINE_EXPIRED_OWNER_REVIEW') ||
+    msg.includes('LOCKDOWN_PROOF_REQUIRED') ||
+    msg.includes('PROJECT_SHELL_MISMATCH') ||
     msg.includes('OUT_OF_ORDER_STEP') ||
     msg.includes('STEP5_REQUIRED_BEFORE_ROLE_GRANT') ||
+    msg.includes('MEMBER_ROLE_GRANT_REQUIRED') ||
+    msg.includes('FIRST_TASK_REQUIRED') ||
     msg.includes('HEADCOUNT_BELOW_FILLED') ||
-    msg.includes('TASK_DEPENDENCY_CYCLE')
+    msg.includes('TASK_DEPENDENCY_CYCLE') ||
+    msg.includes('HANDOFF_REPLAYED') ||
+    msg.includes('APPEAL_ALREADY_DECIDED')
   ) {
     return [409, { error: msg.split('\n')[0].trim() }];
   }
@@ -52,7 +132,7 @@ function mapPgError(err) {
     return [422, { error: msg.split('\n')[0].trim() }];
   }
   if (msg.includes('NOT_FOUND')) return [404, { error: msg.split('\n')[0].trim() }];
-  if (code === '22023' || msg.startsWith('INVALID_') || msg.includes('REQUIRED')) {
+  if (code === '22023' || msg.startsWith('INVALID_') || msg.includes('REQUIRED') || msg.includes('DST_NONEXISTENT_LOCAL_TIME')) {
     return [400, { error: msg.split('\n')[0].trim() }];
   }
   if (code === '42501') return [403, { error: 'FORBIDDEN' }];
@@ -61,13 +141,27 @@ function mapPgError(err) {
   return [500, { error: 'ENGAGEMENTS_ERROR' }];
 }
 
+const PG_INT4_MAX = 2_147_483_647;
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
+
 function parseIfMatch(headerValue, bodyVersion) {
-  if (headerValue && typeof headerValue === 'string') {
-    const cleaned = headerValue.replace(/^W\//, '').replace(/"/g, '').trim();
-    if (/^\d+$/.test(cleaned)) return Number(cleaned);
+  if (typeof headerValue === 'string') {
+    const trimmed = headerValue.trim();
+    if (!trimmed) return null;
+    const match = /^(?:W\/)?"(\d+)"$|^(\d+)$/.exec(trimmed);
+    if (!match) return null;
+    const parsed = Number(match[1] ?? match[2]);
+    return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= PG_INT4_MAX ? parsed : null;
   }
-  if (bodyVersion != null && Number.isInteger(Number(bodyVersion)) && Number(bodyVersion) >= 1) {
-    return Number(bodyVersion);
+  if (headerValue !== undefined && headerValue !== null) {
+    return null;
+  }
+  if (bodyVersion != null && typeof bodyVersion !== 'boolean') {
+    if (typeof bodyVersion === 'string' && !/^\d+$/.test(bodyVersion.trim())) return null;
+    const parsed = Number(bodyVersion);
+    if (Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= PG_INT4_MAX) {
+      return parsed;
+    }
   }
   return null;
 }
@@ -94,22 +188,91 @@ export async function postgresEngagements(pool, {
     return [200, { steps: ONBOARDING_STEPS, matrix: CAPABILITY_MATRIX }];
   }
 
+  // Cookie-free Safe Exam Browser native launcher `.seb` config fetch via short-lived HMAC token.
+  // Contains zero secrets, session cookies, or PII (only startURL + URLFilterRules + lockdown flags).
+  if (route === 'seb/config' && method === 'GET' && !token && params.get('launchToken')) {
+    const projectId = params.get('projectId') || '';
+    if (!UUID_RE.test(projectId)) return [400, { error: 'INVALID_PROJECT_ID' }];
+    const mode = process.env.MANFUND_ENV || process.env.MANFUND_MODE || 'local-synthetic';
+    const launchSecret = resolveSebLaunchSecret(mode);
+    const verified = verifySebConfigLaunchToken(params.get('launchToken'), { projectId, secret: launchSecret });
+    if (!verified.valid) return [403, { error: 'INVALID_SEB_LAUNCH_TOKEN', reason: verified.reason }];
+    const origin = resolveSebOrigin(mode, requestUrl);
+    if (!origin) return [503, { error: 'PUBLIC_ORIGIN_REQUIRED' }];
+    const startUrl = `${origin.replace(/\/+$/, '')}/vault?project=${projectId}&seb=1`;
+    const seb = buildSebConfig({
+      startUrl,
+      allowedOrigins: resolveSebAllowedOrigins(origin),
+      browserExamKeySeed: process.env.MANFUND_LOCKDOWN_BROWSER_EXAM_KEY || '',
+    });
+    return [200, seb.xml, {
+      'content-type': 'application/xml; charset=utf-8',
+      'content-disposition': `attachment; filename="manfund-vault-${projectId.slice(0, 8)}.seb"`,
+      'x-mf-seb-config-key': seb.configKey,
+    }];
+  }
+
   if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) {
     return [401, { error: 'UNAUTHORIZED' }];
   }
   const bearerHash = digest(token);
-  const lockdownHeader = headers['x-safeexambrowser-requesthash'] ?? headers['x-mf-lockdown-hash'] ?? '';
+  const rawUserAgent = String(headers['user-agent'] ?? '');
+  const lockdownProofPresent = Boolean(
+    headers['x-safeexambrowser-configkeyhash'] ||
+    headers['x-safeexambrowser-browserexamkey'] ||
+    headers['x-safeexambrowser-requesthash'] ||
+    headers['x-mf-lockdown-hash'],
+  );
   let lockdownVerified = false;
-  let lockdownResult = { verified: false, capability: 'ROUTINE_ONLY', reason: 'NO_LOCKDOWN_PROOF' };
-  if (lockdownHeader) {
-    lockdownResult = verifyLockdownAttestation({ requestUrl, requestHashHeader: String(lockdownHeader) });
-    lockdownVerified = lockdownResult.verified;
-  }
+  let lockdownResult = {
+    verified: false,
+    capability: 'ROUTINE_ONLY',
+    reason: 'NO_LOCKDOWN_PROOF',
+    device: detectLockdownDeviceSupport(rawUserAgent),
+  };
 
-  let client;
+  let rawClient;
+  let txOpen = false;
   let discard = false;
+  const settleTx = async (verb) => {
+    if (!rawClient || !txOpen) return;
+    txOpen = false;
+    await rawClient.query(verb);
+  };
+  let client;
   try {
-    client = await pool.connect();
+    if (lockdownProofPresent) {
+      lockdownResult = verifyLockdownAttestation({
+        requestUrl,
+        headers,
+        userAgent: rawUserAgent,
+      });
+      lockdownVerified = lockdownResult.verified;
+    }
+    rawClient = await pool.connect();
+    // P1-10: Track transaction lifecycle so COMMIT/ROLLBACK never fire twice and early returns always roll back once.
+    client = {
+      async query(sql, queryParams) {
+        const verb = String(sql).trimStart().slice(0, 12).toUpperCase();
+        if (verb === 'BEGIN' || verb.startsWith('BEGIN;')) {
+          const res = await rawClient.query(sql, queryParams);
+          txOpen = true;
+          return res;
+        }
+        if (verb === 'COMMIT' || verb.startsWith('COMMIT;')) {
+          const res = await rawClient.query(sql, queryParams);
+          txOpen = false;
+          return res;
+        }
+        if (verb === 'ROLLBACK' || verb.startsWith('ROLLBACK;')) {
+          if (!txOpen) return { rows: [], rowCount: 0 };
+          const res = await rawClient.query(sql, queryParams);
+          txOpen = false;
+          return res;
+        }
+        return rawClient.query(sql, queryParams);
+      },
+    };
     await client.query('BEGIN');
     await client.query('SET LOCAL search_path = pg_catalog, mf_engagements, mf_vault, mf_hiring, mf_opportunities, mf_profile, mf_identity');
     await client.query("SET LOCAL statement_timeout = '3s'");
@@ -186,12 +349,11 @@ export async function postgresEngagements(pool, {
       const offerId = params.get('id') || '';
       if (!UUID_RE.test(offerId)) return [400, { error: 'INVALID_OFFER_ID' }];
       const { rows } = await client.query(`
-        SELECT o.*, p.title AS project_title,
+        SELECT o.*, mf_engagements.get_project_title_for_party(o.project_id) AS project_title,
                (SELECT status FROM mf_vault.studio_vault sv WHERE sv.project_id = o.project_id) AS vault_status,
                (SELECT count(*)::int FROM mf_engagements.vacancy_capacity vc WHERE vc.opportunity_id = o.opportunity_id AND vc.filled_count >= vc.total_headcount) AS vacancy_full,
                e.id AS engagement_id, e.state AS engagement_state, e.current_step
         FROM mf_engagements.offer o
-        JOIN mf_opportunities.project p ON p.id = o.project_id
         LEFT JOIN mf_engagements.engagement e ON e.offer_id = o.id
         WHERE o.id = $1::uuid
       `, [offerId]);
@@ -269,12 +431,22 @@ export async function postgresEngagements(pool, {
     if (route === 'offers/issue' && method === 'POST') {
       if (!UUID_RE.test(body.offerId || '')) return [400, { error: 'INVALID_OFFER_ID' }];
       const expectedVersion = parseIfMatch(headers['if-match'], body.expectedVersion);
-      if (!body.deadlineUtc || !body.localDeadline || !body.deadlineTimezone) {
+      let deadline;
+      try {
+        deadline = parseOnboardingDeadline({
+          localDeadline: body.localDeadline,
+          deadlineTimezone: body.deadlineTimezone,
+          deadlineUtc: body.deadlineUtc,
+        });
+      } catch (err) {
+        return [400, { error: String(err?.message || 'ONBOARDING_DEADLINE_REQUIRED') }];
+      }
+      if (!deadline.deadlineUtc || !deadline.localDeadline || !deadline.deadlineTimezone) {
         return [400, { error: 'ONBOARDING_DEADLINE_REQUIRED' }];
       }
       const { rows } = await client.query(
         'SELECT mf_engagements.issue_offer($1, $2::uuid, $3::int, $4, $5, $6::timestamptz) AS data',
-        [bearerHash, body.offerId, expectedVersion, body.localDeadline, body.deadlineTimezone, body.deadlineUtc]
+        [bearerHash, body.offerId, expectedVersion, deadline.localDeadline, deadline.deadlineTimezone, deadline.deadlineUtc]
       );
       await client.query('COMMIT');
       return [200, rows[0].data];
@@ -283,14 +455,25 @@ export async function postgresEngagements(pool, {
     // 6. Accept offer with If-Match + Idempotency-Key + termsHash (MF-093 / MF-015 / MASTER.md:94)
     if (route === 'offers/accept' && method === 'POST') {
       if (!UUID_RE.test(body.offerId || '')) return [400, { error: 'INVALID_OFFER_ID' }];
+      const normalizedOfferId = String(body.offerId).toLowerCase();
       const expectedVersion = parseIfMatch(headers['if-match'], body.expectedVersion);
-      const idemKey = String(headers['idempotency-key'] || body.idempotencyKey || '').trim();
+      const headerIdemKey = String(headers['idempotency-key'] ?? '').trim();
+      const bodyIdemKey = String(body.idempotencyKey ?? '').trim();
+      if (headerIdemKey && bodyIdemKey && headerIdemKey !== bodyIdemKey) {
+        return [400, { error: 'INVALID_IDEMPOTENCY_KEY' }];
+      }
+      const idemKey = headerIdemKey || bodyIdemKey;
+      if (!idemKey) return [400, { error: 'IDEMPOTENCY_KEY_REQUIRED' }];
+      if (idemKey.length > 128 || CONTROL_CHAR_RE.test(idemKey)) {
+        return [400, { error: 'INVALID_IDEMPOTENCY_KEY' }];
+      }
       const termsHash = String(body.termsHash || '').trim().toLowerCase();
       if (!/^[a-f0-9]{64}$/.test(termsHash)) return [400, { error: 'INVALID_TERMS_HASH' }];
-      const reqDig = requestDigest({ offerId: body.offerId, termsHash, expectedVersion });
+      const reqDig = requestDigest({ offerId: normalizedOfferId, termsHash, expectedVersion });
+      // Do not trust client-supplied body.authMethod; record server-verified session auth method.
       const { rows } = await client.query(
         'SELECT mf_engagements.accept_offer($1, $2::uuid, $3::int, $4, $5, $6, $7) AS data',
-        [bearerHash, body.offerId, expectedVersion, termsHash, idemKey, reqDig, String(body.authMethod || 'SESSION')]
+        [bearerHash, normalizedOfferId, expectedVersion, termsHash, idemKey, reqDig, 'SESSION']
       );
       await client.query('COMMIT');
       return [rows[0].data?.replayed ? 200 : 201, rows[0].data];
@@ -299,11 +482,10 @@ export async function postgresEngagements(pool, {
     // 7. List my engagements (owner + candidate)
     if (route === 'engagements' && method === 'GET') {
       const { rows } = await client.query(`
-        SELECT e.*, p.title AS project_title,
+        SELECT e.*, mf_engagements.get_project_title_for_party(e.project_id) AS project_title,
                (SELECT status FROM mf_engagements.project_member_role m WHERE m.engagement_id = e.id) AS role_status,
                (SELECT id FROM mf_engagements.project_member_role m WHERE m.engagement_id = e.id) AS member_role_id
         FROM mf_engagements.engagement e
-        JOIN mf_opportunities.project p ON p.id = e.project_id
         ORDER BY e.updated_at DESC
       `);
       await client.query('COMMIT');
@@ -322,9 +504,8 @@ export async function postgresEngagements(pool, {
       const engId = params.get('id') || '';
       if (!UUID_RE.test(engId)) return [400, { error: 'INVALID_ENGAGEMENT_ID' }];
       const { rows } = await client.query(`
-        SELECT e.*, p.title AS project_title
+        SELECT e.*, mf_engagements.get_project_title_for_party(e.project_id) AS project_title
         FROM mf_engagements.engagement e
-        JOIN mf_opportunities.project p ON p.id = e.project_id
         WHERE e.id = $1::uuid
       `, [engId]);
       if (rows.length === 0) {
@@ -341,6 +522,9 @@ export async function postgresEngagements(pool, {
           ...rows[0],
           isOwner: rows[0].owner_id === actorId,
           nextStep: rows[0].state === 'PENDING_ONBOARDING' && rows[0].current_step < 8 ? rows[0].current_step + 1 : null,
+          allowedDecisions: rows[0].state === 'DEADLINE_REVIEW' || rows[0].state === 'PENDING_ONBOARDING'
+            ? ['EXTEND_DEADLINE', 'CLOSE_ONBOARDING', 'ESCALATE']
+            : [],
         },
         steps: ONBOARDING_STEPS,
         receipts: receipts.rows,
@@ -360,12 +544,19 @@ export async function postgresEngagements(pool, {
       if (step === 5) {
         const cap = evaluateBrowserCapability({
           isMobile: Boolean(body.isMobile),
+          userAgent: rawUserAgent,
           lockdownProof: lockdownResult,
         });
         detail = { ...detail, ...cap };
       }
-      const outcome = body.outcome === 'DECLINED_PENDING' ? 'DECLINED_PENDING'
-        : body.outcome === 'GAP_RECORDED' ? 'GAP_RECORDED' : 'COMPLETED';
+      let outcome = 'COMPLETED';
+      if (body.outcome !== undefined && body.outcome !== null && String(body.outcome).trim() !== '') {
+        const normalizedOutcome = String(body.outcome).trim().toUpperCase();
+        if (normalizedOutcome !== 'COMPLETED' && normalizedOutcome !== 'DECLINED_PENDING' && normalizedOutcome !== 'GAP_RECORDED') {
+          return [400, { error: 'INVALID_OUTCOME' }];
+        }
+        outcome = normalizedOutcome;
+      }
       const evDigest = detail.digest && /^[a-f0-9]{64}$/.test(detail.digest) ? detail.digest : sha256Hex(JSON.stringify({ eng: body.engagementId, step, outcome, detail }));
       const { rows } = await client.query(
         'SELECT mf_engagements.advance_onboarding_step($1, $2::uuid, $3::int, $4, $5::int, $6::jsonb, $7) AS data',
@@ -379,15 +570,36 @@ export async function postgresEngagements(pool, {
     if (route === 'engagements/deadline' && method === 'POST') {
       if (!UUID_RE.test(body.engagementId || '')) return [400, { error: 'INVALID_ENGAGEMENT_ID' }];
       const expectedVersion = parseIfMatch(headers['if-match'], body.expectedVersion);
+      const decision = String(body.decision || '').trim().toUpperCase();
+      let newDeadlineLocal = null;
+      let newDeadlineTimezone = null;
+      let newDeadlineUtc = null;
+      if (decision === 'EXTEND_DEADLINE') {
+        try {
+          const parsed = parseOnboardingDeadline({
+            localDeadline: body.newDeadlineLocal,
+            deadlineTimezone: body.newDeadlineTimezone,
+            deadlineUtc: body.newDeadlineUtc,
+          });
+          if (!parsed.localDeadline || !parsed.deadlineTimezone || !parsed.deadlineUtc) {
+            return [400, { error: 'ONBOARDING_DEADLINE_REQUIRED' }];
+          }
+          newDeadlineLocal = parsed.localDeadline;
+          newDeadlineTimezone = parsed.deadlineTimezone;
+          newDeadlineUtc = parsed.deadlineUtc;
+        } catch (err) {
+          return [400, { error: String(err?.message || 'INVALID_DEADLINE') }];
+        }
+      }
       const { rows } = await client.query(
         'SELECT mf_engagements.decide_deadline($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7, $8::int) AS data',
         [
           bearerHash,
           body.engagementId,
-          String(body.decision || '').toUpperCase(),
-          body.newDeadlineLocal || null,
-          body.newDeadlineTimezone || null,
-          body.newDeadlineUtc || null,
+          decision,
+          newDeadlineLocal,
+          newDeadlineTimezone,
+          newDeadlineUtc,
           String(body.reason || ''),
           expectedVersion,
         ]
@@ -399,8 +611,21 @@ export async function postgresEngagements(pool, {
     // 11. Authorize or revoke project member role (MF-100 / MF-129)
     if (route === 'members/authorize' && method === 'POST') {
       if (!UUID_RE.test(body.engagementId || '')) return [400, { error: 'INVALID_ENGAGEMENT_ID' }];
-      const scopes = Array.isArray(body.scopes) && body.scopes.length ? body.scopes.map(String) : ['READ_METADATA'];
-      const tier = body.accessTier === 'CONFIDENTIAL' ? 'CONFIDENTIAL' : 'ROUTINE';
+      if (body.scopes !== undefined && (!Array.isArray(body.scopes) || body.scopes.length === 0)) {
+        return [400, { error: 'INVALID_ROLE_SCOPE' }];
+      }
+      const scopes = body.scopes === undefined ? ['READ_METADATA'] : body.scopes.map(String);
+      if (scopes.some((s) => !s.trim())) {
+        return [400, { error: 'INVALID_ROLE_SCOPE' }];
+      }
+      let tier = 'ROUTINE';
+      if (body.accessTier !== undefined && body.accessTier !== null) {
+        const normalizedTier = String(body.accessTier).trim();
+        if (normalizedTier !== 'ROUTINE' && normalizedTier !== 'CONFIDENTIAL') {
+          return [400, { error: 'INVALID_ROLE_SCOPE' }];
+        }
+        tier = normalizedTier;
+      }
       const { rows } = await client.query(
         'SELECT mf_engagements.authorize_member_role($1, $2::uuid, $3, $4::text[]) AS data',
         [bearerHash, body.engagementId, tier, scopes]
@@ -534,6 +759,11 @@ export async function postgresEngagements(pool, {
         [bearerHash, sha256Bytes(rawTok), page, lockdownVerified]
       );
       const meta = rows[0].data;
+      const handleRow = await client.query(
+        'SELECT mf_engagements.get_safe_viewer_handle($1::uuid) AS handle',
+        [actorId],
+      );
+      const viewerHandle = String(handleRow.rows[0]?.handle || '');
       await client.query('COMMIT');
       if (meta?.denied) {
         return [403, { error: meta.reason || 'PREVIEW_DENIED', code: 'PREVIEW_DENIED' }];
@@ -545,8 +775,33 @@ export async function postgresEngagements(pool, {
         pageCount: meta.pageCount,
         pageText: meta.pageText,
         viewerId: actorId,
+        viewerHandle,
         documentVersionId: meta.documentVersionId,
       });
+      await client.query('BEGIN');
+      await client.query("SELECT set_config('manfund.bearer_hash', $1, true)", [bearerHash.toString('hex')]);
+      await client.query("SELECT set_config('manfund.account_id', $1, true)", [actorId]);
+      const verMeta = await client.query(
+        'SELECT project_id, sha256_digest FROM mf_engagements.document_version WHERE id = $1::uuid',
+        [meta.documentVersionId],
+      );
+      if (verMeta.rows[0]?.project_id) {
+        await client.query(
+          'SELECT mf_engagements.record_watermark_trace($1, $2, $3::uuid, $4::uuid, $5, $6, $7, $8::int, $9::bool)',
+          [
+            bearerHash,
+            rendered.alias,
+            verMeta.rows[0].project_id,
+            meta.documentVersionId,
+            rendered.contentType,
+            rendered.sha256,
+            verMeta.rows[0].sha256_digest ?? null,
+            meta.page,
+            lockdownVerified,
+          ],
+        );
+      }
+      await client.query('COMMIT');
       return [200, {
         title: meta.title,
         revisionLabel: meta.revisionLabel,
@@ -555,8 +810,206 @@ export async function postgresEngagements(pool, {
         viewerAlias: rendered.alias,
         sha256: rendered.sha256,
         contentType: rendered.contentType,
+        lockdownVerified,
         imageDataUrl: `data:image/png;base64,${rendered.bytes.toString('base64')}`,
       }];
+    }
+
+    // 13b. H6: Live-rechecked watermarked PDF stream w/ HTTP Range support (MF-125..MF-133)
+    if (route === 'docs/watermark-pdf' && method === 'POST') {
+      const rawTok = String(body.previewToken || '');
+      if (!rawTok) return [400, { error: 'PREVIEW_TOKEN_REQUIRED' }];
+      const { rows } = await client.query(
+        'SELECT mf_engagements.verify_preview_page($1, $2, 1, $3::bool) AS data',
+        [bearerHash, sha256Bytes(rawTok), lockdownVerified],
+      );
+      const meta = rows[0].data;
+      if (meta?.denied) {
+        await client.query('COMMIT');
+        return [403, { error: meta.reason || 'PREVIEW_DENIED', code: 'PREVIEW_DENIED' }];
+      }
+      const verRow = await client.query(
+        'SELECT synthetic_pages, project_id, sha256_digest FROM mf_engagements.document_version WHERE id = $1::uuid',
+        [meta.documentVersionId],
+      );
+      const traceProjectId = verRow.rows[0]?.project_id ?? meta.projectId ?? null;
+      if (!traceProjectId) {
+        await client.query('ROLLBACK');
+        return [500, { error: 'DOCUMENT_PROJECT_MISSING' }];
+      }
+      const pages = Array.isArray(verRow.rows[0]?.synthetic_pages) && verRow.rows[0].synthetic_pages.length
+        ? verRow.rows[0].synthetic_pages.map(String)
+        : [String(meta.pageText || '')];
+      const handleRow = await client.query(
+        'SELECT mf_engagements.get_safe_viewer_handle($1::uuid) AS handle',
+        [actorId],
+      );
+      const viewerHandle = String(handleRow.rows[0]?.handle || '');
+      const alias = buildViewerWatermarkAlias(actorId, meta.documentVersionId);
+      const pdf = buildWatermarkedPdf({
+        title: meta.title,
+        revisionLabel: meta.revisionLabel,
+        pages,
+        viewerAlias: alias,
+        viewerHandle,
+      });
+      await client.query(
+        'SELECT mf_engagements.record_watermark_trace($1, $2, $3::uuid, $4::uuid, $5, $6, $7, 1, $8::bool)',
+        [
+          bearerHash,
+          alias,
+          traceProjectId,
+          meta.documentVersionId,
+          'application/pdf',
+          pdf.sha256,
+          verRow.rows[0]?.sha256_digest ?? null,
+          lockdownVerified,
+        ],
+      );
+      await client.query('COMMIT');
+
+      const rangeInfo = parseByteRangeHeader(String(headers.range || ''), pdf.bytes.byteLength);
+      if (rangeInfo.hasRange && !rangeInfo.satisfiable) {
+        return [416, Buffer.alloc(0), {
+          'content-type': 'application/pdf',
+          'content-range': `bytes */${pdf.bytes.byteLength}`,
+          'accept-ranges': 'bytes',
+        }];
+      }
+      if (rangeInfo.hasRange && rangeInfo.satisfiable) {
+        const slice = pdf.bytes.subarray(rangeInfo.start, rangeInfo.end + 1);
+        return [206, slice, {
+          'content-type': 'application/pdf',
+          'content-range': `bytes ${rangeInfo.start}-${rangeInfo.end}/${pdf.bytes.byteLength}`,
+          'content-length': String(slice.byteLength),
+          'accept-ranges': 'bytes',
+          'x-mf-watermark-alias': alias,
+          'x-mf-derivative-sha256': pdf.sha256,
+        }];
+      }
+      return [200, pdf.bytes, {
+        'content-type': 'application/pdf',
+        'content-length': String(pdf.bytes.byteLength),
+        'accept-ranges': 'bytes',
+        'x-mf-watermark-alias': alias,
+        'x-mf-derivative-sha256': pdf.sha256,
+      }];
+    }
+
+    // 13c. H6: Leak-response drill — owner-only fresh-MFA trace attribution reveal
+    if (route === 'docs/reveal-trace' && method === 'POST') {
+      if (!UUID_RE.test(body.projectId || '')) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const traceAlias = String(body.traceAlias || '').trim();
+      if (traceAlias.length < 6 || traceAlias.length > 64) return [400, { error: 'INVALID_TRACE_ALIAS' }];
+      const { rows } = await client.query(
+        'SELECT mf_engagements.reveal_watermark_trace($1, $2::uuid, $3) AS data',
+        [bearerHash, body.projectId, traceAlias],
+      );
+      await client.query('COMMIT');
+      return [200, rows[0].data];
+    }
+
+    // 13d. H6: Safe Exam Browser .seb plist config & single-use handoff (R33)
+    if (route === 'seb/config' && method === 'GET') {
+      const projectId = params.get('projectId') || '';
+      if (!UUID_RE.test(projectId)) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const mode = process.env.MANFUND_ENV || process.env.MANFUND_MODE || 'local-synthetic';
+      const origin = resolveSebOrigin(mode, requestUrl);
+      if (!origin) {
+        await client.query('ROLLBACK');
+        return [503, { error: 'PUBLIC_ORIGIN_REQUIRED' }];
+      }
+      const allowedRes = await client.query(
+        `SELECT (
+           EXISTS (SELECT 1 FROM mf_opportunities.project p WHERE p.id = $1::uuid AND p.owner_id = $2::uuid)
+           OR EXISTS (SELECT 1 FROM mf_engagements.project_member_role r WHERE r.project_id = $1::uuid AND r.member_id = $2::uuid AND r.status = 'ACTIVE')
+           OR EXISTS (
+             SELECT 1 FROM mf_assessments.room_invite ri
+             JOIN mf_assessments.assessment_task t ON t.id = ri.task_id
+             JOIN mf_opportunities.opportunity o ON o.id = t.opportunity_id
+             WHERE o.project_id = $1::uuid AND (ri.applicant_id = $2::uuid OR ri.owner_id = $2::uuid)
+               AND ri.expires_at > pg_catalog.clock_timestamp()
+           )
+         ) AS allowed`,
+        [projectId, actorId],
+      );
+      if (!allowedRes.rows[0]?.allowed) {
+        await client.query('ROLLBACK');
+        return [403, { error: 'FORBIDDEN' }];
+      }
+      const startUrl = `${origin.replace(/\/+$/, '')}/vault?project=${projectId}&seb=1`;
+      const seb = buildSebConfig({
+        startUrl,
+        allowedOrigins: resolveSebAllowedOrigins(origin),
+        browserExamKeySeed: process.env.MANFUND_LOCKDOWN_BROWSER_EXAM_KEY || '',
+      });
+      await client.query('COMMIT');
+      return [200, seb.xml, {
+        'content-type': 'application/xml; charset=utf-8',
+        'content-disposition': `attachment; filename="manfund-vault-${projectId.slice(0, 8)}.seb"`,
+        'x-mf-seb-config-key': seb.configKey,
+      }];
+    }
+
+    if (route === 'seb/handoff' && method === 'POST') {
+      if (!UUID_RE.test(body.projectId || '')) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const purpose = String(body.purpose || 'VAULT_PREVIEW').toUpperCase();
+      const mode = process.env.MANFUND_ENV || process.env.MANFUND_MODE || 'local-synthetic';
+      const origin = resolveSebOrigin(mode, requestUrl);
+      if (!origin) {
+        await client.query('ROLLBACK');
+        return [503, { error: 'PUBLIC_ORIGIN_REQUIRED' }];
+      }
+      const startUrl = `${origin.replace(/\/+$/, '')}/vault?project=${body.projectId}&seb=1`;
+      const seb = buildSebConfig({
+        startUrl,
+        allowedOrigins: resolveSebAllowedOrigins(origin),
+        browserExamKeySeed: process.env.MANFUND_LOCKDOWN_BROWSER_EXAM_KEY || '',
+      });
+      const handoff = createSebHandoffToken({ ttlSeconds: Number(body.ttlSeconds || 180) });
+      const { rows } = await client.query(
+        'SELECT mf_engagements.issue_seb_handoff_token($1, $2::uuid, $3, $4, $5, $6, $7::int) AS data',
+        [bearerHash, body.projectId, handoff.tokenHash, seb.configKey, handoff.nonce, purpose, handoff.ttlSeconds],
+      );
+      await client.query('COMMIT');
+      const launchSecret = resolveSebLaunchSecret(mode);
+      const signedLaunch = launchSecret
+        ? signSebConfigLaunchToken({ projectId: body.projectId, actorId, ttlSeconds: handoff.ttlSeconds, secret: launchSecret })
+        : null;
+      const configDownloadPath = signedLaunch
+        ? `/api/proxy/engagements/seb/config?projectId=${body.projectId}&launchToken=${encodeURIComponent(signedLaunch.token)}`
+        : `/api/proxy/engagements/seb/config?projectId=${body.projectId}`;
+      let launchUri = null;
+      try {
+        launchUri = buildSebLaunchUri(`${origin.replace(/\/+$/, '')}${configDownloadPath}`);
+      } catch {
+        launchUri = null;
+      }
+      return [201, {
+        ...rows[0].data,
+        handoffToken: handoff.rawToken,
+        nonce: handoff.nonce,
+        configKey: seb.configKey,
+        configDownloadPath,
+        launchUri,
+        device: detectLockdownDeviceSupport(rawUserAgent),
+      }];
+    }
+
+    if (route === 'seb/handoff/consume' && method === 'POST') {
+      if (!UUID_RE.test(body.projectId || '')) return [400, { error: 'INVALID_PROJECT_ID' }];
+      const rawTok = String(body.handoffToken || '').trim();
+      const configKeyHash = String(body.configKeyHash || '').trim().toLowerCase();
+      if (!rawTok || !/^[a-f0-9]{64}$/.test(configKeyHash)) {
+        return [400, { error: 'INVALID_HANDOFF_PAYLOAD' }];
+      }
+      const { rows } = await client.query(
+        'SELECT mf_engagements.consume_seb_handoff_token($1, $2, $3::uuid, $4) AS data',
+        [bearerHash, sha256Bytes(rawTok), body.projectId, configKeyHash],
+      );
+      await client.query('COMMIT');
+      const result = rows[0].data;
+      return [result?.valid ? 200 : 403, result];
     }
 
     // 14. Project tasks & DAG dependencies (MF-136)
@@ -623,14 +1076,33 @@ export async function postgresEngagements(pool, {
       return [200, { events: rows[0].data }];
     }
 
+    // 16. Complete Studio Vault routes (policy/consent, sessions, encrypted assets, NSFW gate, board, workflows, search, analytics, digest, MF-098)
+    if (route.startsWith('vault/')) {
+      const handled = await handleVaultCompleteRoute({
+        client,
+        route,
+        method,
+        body,
+        params,
+        bearerHash,
+        actorId,
+        lockdownVerified,
+        lockdownResult,
+        rawUserAgent,
+      });
+      if (handled) return handled;
+    }
+
     await client.query('ROLLBACK');
     return [404, { error: 'ROUTE_NOT_FOUND' }];
   } catch (err) {
-    try { await client?.query('ROLLBACK'); } catch { discard = true; }
+    try { await settleTx('ROLLBACK'); } catch { discard = true; }
     return mapPgError(err);
   } finally {
-    // Validation returns also pass here; never return an open transaction to pg.
-    try { await client?.query('ROLLBACK'); } catch { discard = true; }
-    client?.release(discard);
+    // Only roll back if a transaction is still open (zero wasted round trips after COMMIT/ROLLBACK).
+    if (txOpen) {
+      try { await settleTx('ROLLBACK'); } catch { discard = true; }
+    }
+    rawClient?.release(discard);
   }
 }

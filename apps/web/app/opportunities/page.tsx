@@ -1,18 +1,19 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Megaphone, Pause, Play, Send, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Field, Stepper, ToggleSwitch } from '../../components/ui';
-import { apiFetch, formatApiError } from '../../lib/api';
+import { Suspense, useEffect, useState } from 'react';
+import { Alert, Badge, Field, Skeleton, Stepper, ToggleSwitch } from '../../components/ui';
+import { apiGet, apiPost, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
+import { useI18n, type Locale } from '../../lib/i18n';
 import { resolveOpportunitiesStep } from '../../lib/workflow-machine';
 
 interface ProjectOpt { id: string; title: string; format: string; region: string; primaryLanguage: string }
 interface CraftOpt { id: string; department: string; label: string }
-interface DeptOpt { id: string; label: { en: string } }
+interface DeptOpt { id: string; label: Partial<Record<Locale, string>> & { en: string } }
 interface OppRow {
   id: string; projectId: string; projectTitle: string; projectFormat: string;
   craftId: string; title: string; language: string; region: string;
@@ -22,17 +23,85 @@ interface OppRow {
   status: string; version: number; publisherVerified: boolean; projectEvidenceStatus: string;
 }
 
+const OPP_COPY: Record<
+  Locale,
+  {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    newDraft: string;
+    manage: string;
+    steps: [string, string];
+    draftHeading: string;
+    projectLabel: string;
+    craftLabel: string;
+    callTitleLabel: string;
+    saveDraftBtn: string;
+  }
+> = {
+  en: {
+    eyebrow: 'B05 · Opportunity Publishing',
+    title: 'Role calls',
+    subtitle: 'One focused step at a time: draft compensation details first, then review, publish, pause, or close.',
+    newDraft: '+ New draft',
+    manage: 'Manage',
+    steps: ['1. Draft role call', '2. Review & publish'],
+    draftHeading: 'Draft a role call',
+    projectLabel: 'Project',
+    craftLabel: 'Film craft (55 roles)',
+    callTitleLabel: 'Call title',
+    saveDraftBtn: 'Save draft role call',
+  },
+  hi: {
+    eyebrow: 'B05 · अवसर प्रकाशन',
+    title: 'रोल कॉल्स',
+    subtitle: 'एक समय में एक चरण: पहले पारिश्रमिक विवरण ड्राफ़्ट करें, फिर समीक्षा व प्रकाशित करें।',
+    newDraft: '+ नया ड्राफ़्ट',
+    manage: 'प्रबंधित करें',
+    steps: ['1. रोल कॉल ड्राफ़्ट करें', '2. समीक्षा व प्रकाशन'],
+    draftHeading: 'रोल कॉल ड्राफ़्ट करें',
+    projectLabel: 'प्रोजेक्ट',
+    craftLabel: 'फ़िल्म कौशल (55 भूमिकाएँ)',
+    callTitleLabel: 'कॉल शीर्षक',
+    saveDraftBtn: 'ड्राफ़्ट रोल कॉल सहेजें',
+  },
+  te: {
+    eyebrow: 'B05 · అవకాశాల ప్రచురణ',
+    title: 'రోల్ కాల్స్',
+    subtitle: 'ఒక్కో దశపై దృష్టి పెట్టండి: ముందుగా వేతన వివరాలు డ్రాఫ్ట్ చేసి, తర్వాత సమీక్షించి ప్రచురించండి.',
+    newDraft: '+ కొత్త డ్రాఫ్ట్',
+    manage: 'నిర్వహించండి',
+    steps: ['1. రోల్ కాల్ డ్రాఫ్ట్', '2. సమీక్ష & ప్రచురణ'],
+    draftHeading: 'రోల్ కాల్ డ్రాఫ్ట్ చేయండి',
+    projectLabel: 'ప్రాజెక్ట్',
+    craftLabel: 'ఫిల్మ్ క్రాఫ్ట్ (55 పాత్రలు)',
+    callTitleLabel: 'కాల్ శీర్షిక',
+    saveDraftBtn: 'డ్రాఫ్ట్ రోల్ కాల్ సేవ్ చేయండి',
+  },
+  ta: {
+    eyebrow: 'B05 · வாய்ப்பு வெளியீடு',
+    title: 'பணி அழைப்புகள்',
+    subtitle: 'ஒரு நேரத்தில் ஒரு படி: முதலில் ஊதிய விவரங்களை வரைவு செய்து, பின்னர் மதிப்பாய்வு செய்து வெளியிடுங்கள்.',
+    newDraft: '+ புதிய வரைவு',
+    manage: 'நிர்வகி',
+    steps: ['1. பணி அழைப்பு வரைவு', '2. மதிப்பாய்வு & வெளியீடு'],
+    draftHeading: 'பணி அழைப்பை வரைவு செய்',
+    projectLabel: 'திட்டம்',
+    craftLabel: 'திரைக்கலை (55 பணிகள்)',
+    callTitleLabel: 'அழைப்புத் தலைப்பு',
+    saveDraftBtn: 'வரைவு பணி அழைப்பைச் சேமி',
+  },
+};
+
 function OpportunitiesContent() {
   const { account, loading } = useAuth();
+  const { locale, t } = useI18n();
+  const copy = OPP_COPY[locale] ?? OPP_COPY.en;
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-
-  const [dataLoaded, setDataLoaded] = useState(false);
-  const [projects, setProjects] = useState<ProjectOpt[]>([]);
-  const [departments, setDepartments] = useState<DeptOpt[]>([]);
-  const [crafts, setCrafts] = useState<CraftOpt[]>([]);
-  const [rows, setRows] = useState<OppRow[]>([]);
+  const ready = Boolean(account?.status === 'CONTACTS_VERIFIED' && account?.ageEligible);
+  const accountId = account?.accountId ?? 'anon';
 
   const [projectId, setProjectId] = useState('');
   const [craftId, setCraftId] = useState('cinematographer');
@@ -50,32 +119,36 @@ function OpportunitiesContent() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
 
-  const loadAll = useCallback(async () => {
-    const [pRes, tRes, lRes] = await Promise.all([
-      apiFetch<{ projects: ProjectOpt[] }>('opportunities/projects'),
-      apiFetch<{ departments: DeptOpt[]; crafts: CraftOpt[] }>('profile/taxonomy'),
-      apiFetch<{ opportunities: OppRow[] }>('opportunities/list'),
-    ]);
-    if (pRes.ok) {
-      const list = pRes.data.projects ?? [];
-      setProjects(list);
-      const qp = searchParams.get('projectId');
-      if (!projectId && qp && list.some((p) => p.id === qp)) setProjectId(qp);
-      else if (!projectId && list[0]?.id) setProjectId(list[0].id);
-    }
-    if (tRes.ok) {
-      setDepartments(tRes.data.departments ?? []);
-      setCrafts(tRes.data.crafts ?? []);
-    }
-    if (lRes.ok) setRows(lRes.data.opportunities ?? []);
-    setDataLoaded(true);
-  }, [projectId, searchParams]);
+  const oppQuery = useQuery({
+    queryKey: ['opportunities-workspace', accountId],
+    enabled: ready,
+    queryFn: async () => {
+      const [pRes, tRes, lRes] = await Promise.all([
+        apiGet<'opportunities/projects', { projects: ProjectOpt[] }>('opportunities/projects'),
+        apiGet<'profile/taxonomy', { departments: DeptOpt[]; crafts: CraftOpt[] }>('profile/taxonomy'),
+        apiGet<'opportunities/list', { opportunities: OppRow[] }>('opportunities/list'),
+      ]);
+      return {
+        projects: pRes.ok ? (pRes.data.projects ?? []) : [],
+        departments: tRes.ok ? (tRes.data.departments ?? []) : [],
+        crafts: tRes.ok ? (tRes.data.crafts ?? []) : [],
+        rows: lRes.ok ? (lRes.data.opportunities ?? []) : [],
+      };
+    },
+  });
+
+  const dataLoaded = oppQuery.isFetched;
+  const projects = oppQuery.data?.projects ?? [];
+  const departments = oppQuery.data?.departments ?? [];
+  const crafts = oppQuery.data?.crafts ?? [];
+  const rows = oppQuery.data?.rows ?? [];
 
   useEffect(() => {
-    if (account?.status === 'CONTACTS_VERIFIED' && account.ageEligible) {
-      void loadAll();
-    }
-  }, [account, loadAll]);
+    if (projects.length === 0) return;
+    const qp = searchParams.get('projectId');
+    if (!projectId && qp && projects.some((p) => p.id === qp)) setProjectId(qp);
+    else if (!projectId && projects[0]?.id) setProjectId(projects[0].id);
+  }, [projects, projectId, searchParams]);
 
   const rawStep = searchParams.get('step');
   const resolved = dataLoaded
@@ -96,15 +169,15 @@ function OpportunitiesContent() {
     }
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('opportunities/create', {
-      method: 'POST',
-      body: {
-        projectId, craftId, title: title.trim(), duties: duties.trim(),
-        engagementType,
-        payStatus: isPaid ? 'PAID' : 'UNPAID',
-        ...(isPaid ? { currency, amountMin: Number(amountMin), amountMax: Number(amountMax), payBasis, compensationPeriod } : {}),
-        expensesNote: expensesNote.trim(),
-      },
+    const res = await apiPost('opportunities/create', {
+      projectId,
+      craftId,
+      title: title.trim(),
+      duties: duties.trim(),
+      engagementType,
+      payStatus: isPaid ? 'PAID' : 'UNPAID',
+      ...(isPaid ? { currency, amountMin: Number(amountMin), amountMax: Number(amountMax), payBasis, compensationPeriod } : {}),
+      expensesNote: expensesNote.trim(),
     });
     setBusy(false);
     if (!res.ok) {
@@ -113,8 +186,8 @@ function OpportunitiesContent() {
     }
     setTitle('');
     setDuties('');
-    await loadAll();
-    await queryClient.invalidateQueries({ queryKey: ['dashboard-progress'] });
+    await queryClient.invalidateQueries({ queryKey: ['opportunities-workspace', accountId] });
+    await queryClient.invalidateQueries({ queryKey: ['dashboard-progress', accountId] });
     setNotice({ tone: 'success', text: 'Draft role call saved. Submit it for review and publish from Manage.' });
     router.replace('/opportunities?step=manage');
   }
@@ -122,24 +195,29 @@ function OpportunitiesContent() {
   async function transition(row: OppRow, nextStatus: string) {
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch('opportunities/transition', {
-      method: 'POST',
-      body: { opportunityId: row.id, nextStatus, expectedVersion: row.version },
+    const res = await apiPost('opportunities/transition', {
+      opportunityId: row.id,
+      nextStatus,
+      expectedVersion: row.version,
     });
     setBusy(false);
     if (!res.ok) {
       setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
       return;
     }
-    await loadAll();
+    await queryClient.invalidateQueries({ queryKey: ['opportunities-workspace', accountId] });
     await queryClient.invalidateQueries({ queryKey: ['community-feed'] });
     setNotice({ tone: 'success', text: `Moved "${row.title}" to ${nextStatus}.` });
   }
 
   if (loading || (!dataLoaded && account?.status === 'CONTACTS_VERIFIED')) {
-    return <div className="mf-card">Loading role calls…</div>;
+    return (
+      <div className="mf-card" style={{ maxWidth: 860, margin: '0 auto' }}>
+        <Skeleton count={4} label={t('loading')} />
+      </div>
+    );
   }
-  if (!account || account.status !== 'CONTACTS_VERIFIED' || !account.ageEligible) {
+  if (!ready) {
     return (
       <div className="mf-card mf-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
         <h1 className="mf-h1">Verify your account to draft role calls</h1>
@@ -163,44 +241,44 @@ function OpportunitiesContent() {
     <div style={{ maxWidth: 860, margin: '0 auto' }} className="mf-stack">
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B05 · Opportunity Publishing</p>
-          <h1 className="mf-h1">Role calls</h1>
-          <p className="mf-lead">One focused step at a time: draft compensation details first, then review, publish, pause, or close.</p>
+          <p className="mf-eyebrow">{copy.eyebrow}</p>
+          <h1 className="mf-h1">{copy.title}</h1>
+          <p className="mf-lead">{copy.subtitle}</p>
         </div>
         <div className="mf-row">
           <Link href="/opportunities?step=draft" className={`mf-btn mf-btn-sm ${resolved.step === 'draft' ? 'mf-btn-primary' : 'mf-btn-secondary'}`}>
-            + New draft
+            {copy.newDraft}
           </Link>
           {rows.length > 0 && (
             <Link href="/opportunities?step=manage" className={`mf-btn mf-btn-sm ${resolved.step === 'manage' ? 'mf-btn-primary' : 'mf-btn-secondary'}`}>
-              Manage ({rows.length})
+              {copy.manage} ({rows.length})
             </Link>
           )}
         </div>
       </div>
 
-      <Stepper steps={['1. Draft role call', '2. Review & publish']} currentIndex={resolved.step === 'draft' ? 0 : 1} />
+      <Stepper steps={copy.steps} currentIndex={resolved.step === 'draft' ? 0 : 1} />
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       {resolved.step === 'draft' ? (
         <form className="mf-card mf-stack" onSubmit={handleCreate}>
-          <h2 className="mf-h2" style={{ margin: 0 }}>Draft a role call</h2>
-          <Field htmlFor="op-proj" label="Project">
+          <h2 className="mf-h2" style={{ margin: 0 }}>{copy.draftHeading}</h2>
+          <Field htmlFor="op-proj" label={copy.projectLabel}>
             <select id="op-proj" className="mf-select" value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.title} ({p.format})</option>)}
             </select>
           </Field>
-          <Field htmlFor="op-craft" label="Film craft (55 roles)">
+          <Field htmlFor="op-craft" label={copy.craftLabel}>
             <select id="op-craft" className="mf-select" value={craftId} onChange={(e) => setCraftId(e.target.value)}>
               {departments.map((d) => (
-                <optgroup key={d.id} label={d.label.en}>
+                <optgroup key={d.id} label={d.label[locale] ?? d.label.en}>
                   {crafts.filter((c) => c.department === d.id).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </optgroup>
               ))}
             </select>
           </Field>
-          <Field htmlFor="op-title" label="Call title">
+          <Field htmlFor="op-title" label={copy.callTitleLabel}>
             <input id="op-title" className="mf-input" placeholder="Director of Photography (Night Shoot)" value={title} onChange={(e) => setTitle(e.target.value)} required />
           </Field>
           <Field htmlFor="op-duties" label="Duties">
@@ -246,7 +324,7 @@ function OpportunitiesContent() {
           </Field>
           <div className="mf-row">
             <button type="submit" className="mf-btn mf-btn-primary" disabled={busy || !projectId}>
-              <Megaphone size={16} /> Save draft role call
+              <Megaphone size={16} /> {copy.saveDraftBtn}
             </button>
           </div>
         </form>
@@ -306,7 +384,7 @@ function OpportunitiesContent() {
 
 export default function OpportunitiesPage() {
   return (
-    <Suspense fallback={<div className="mf-card">Loading role calls…</div>}>
+    <Suspense fallback={<div className="mf-card"><Skeleton count={3} /></div>}>
       <OpportunitiesContent />
     </Suspense>
   );

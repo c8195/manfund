@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": { "title": "MAN-FUND Introductions-Only Marketplace (Phase L2)", "version": "1.0.0" },
   "paths": {
+    "/api/v1/marketplace/openapi.json": { "get": { "summary": "Marketplace OpenAPI 3.1 specification" } },
     "/api/v1/marketplace/search": { "get": { "summary": "Privacy-safe public resource search (MF-104/113)" } },
     "/api/v1/marketplace/listings": { "get": { "summary": "List own or published listings" }, "post": { "summary": "Create resource listing draft (MF-101..105)" } },
     "/api/v1/marketplace/listings/transition": { "post": { "summary": "Transition listing status / inventory state (MF-103/117)" } },

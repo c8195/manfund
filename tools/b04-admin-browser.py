@@ -65,7 +65,7 @@ with sync_playwright() as p:
         expect(visitor.get_by_role('link',name=title,exact=True)).to_have_count(0)
         assert staff.evaluate('document.documentElement.scrollWidth <= innerWidth')
         axe=(Path(__file__).resolve().parent.parent/'node_modules/axe-core/axe.min.js').read_text(encoding='utf-8')
-        staff.add_script_tag(content=axe)
+        staff.evaluate(axe)
         violations=staff.evaluate("async()=> (await axe.run(document)).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>({id:v.id,help:v.help}))")
         assert not violations, violations
         shots=Path('C:/manfund-artifacts/B04-screens')

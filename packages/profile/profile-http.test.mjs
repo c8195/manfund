@@ -32,6 +32,35 @@ test('local /api/v1/profile/* endpoints serve OpenAPI, enforce handle uniqueness
   });
   assert.equal(esc.status, 403);
 
+  const undecidedCredits = await fetch(`${base}/api/v1/profile/onboarding/step`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ accountId: 'u1', step: 'credits', skip: false, data: {} }),
+  });
+  assert.equal(undecidedCredits.status, 400);
+
+  const skipLangs = await fetch(`${base}/api/v1/profile/onboarding/step`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ accountId: 'u1', step: 'languages', skip: true }),
+  });
+  assert.equal(skipLangs.status, 200);
+  const skipLangsBody = await skipLangs.json();
+  assert.deepEqual(skipLangsBody.skippedSteps, ['languages']);
+  assert.ok(!skipLangsBody.completedSteps.includes('languages'));
+
+  const skipCredits = await fetch(`${base}/api/v1/profile/onboarding/step`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ accountId: 'u1', step: 'credits', skip: true, data: { decision: 'ADD_LATER' } }),
+  });
+  assert.equal(skipCredits.status, 200);
+  const skipCreditsBody = await skipCredits.json();
+  assert.equal(skipCreditsBody.creditsDecision, 'ADD_LATER');
+  assert.ok(skipCreditsBody.skippedSteps.includes('credits'));
+  assert.ok(!skipCreditsBody.completedSteps.includes('credits'));
+
+  const resumed = await (await fetch(`${base}/api/v1/profile/onboarding/resume?accountId=u1`)).json();
+  assert.equal(resumed.creditsDecision, 'ADD_LATER');
+  assert.deepEqual(resumed.skippedSteps, ['languages', 'credits']);
+
   await fetch(`${base}/api/v1/profile/create`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ accountId: 'u1', stageName: 'Asha', legalName: 'HIDDEN LEGAL', phone: '+910000000001' }),

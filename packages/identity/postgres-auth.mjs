@@ -1,4 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { isReleaseServiceMode, resolveServiceUrl } from '../platform/service-discovery.mjs';
+import { databaseIdentityGuardSql } from '../platform/runtime-config.mjs';
 import { normalizeEmail } from './email-verification.mjs';
 import { createConsentGate } from './age-consent.mjs';
 import { providerMfa } from './provider-mfa.mjs';
@@ -13,9 +15,21 @@ class Denied extends Error {
   }
 }
 
-function email(value) {
-  if (typeof value !== 'string' || !/@example[.]invalid$/i.test(value)) throw new Denied('SYNTHETIC_ONLY');
+function email(value, { allowReal = false } = {}) {
+  if (typeof value !== 'string') throw new Denied('INVALID_EMAIL');
+  if (!allowReal && !/@example[.]invalid$/i.test(value)) throw new Denied('SYNTHETIC_ONLY');
   try { return normalizeEmail(value); } catch { throw new Denied('INVALID_EMAIL'); }
+}
+
+function phoneForMode(value, { allowReal = false } = {}) {
+  if (typeof value !== 'string') throw new Denied('INVALID_PHONE');
+  const trimmed = value.trim();
+  if (allowReal) {
+    if (!/^\+[1-9][0-9]{7,14}$/.test(trimmed)) throw new Denied('INVALID_PHONE');
+    return trimmed;
+  }
+  if (!/^[+]91000000[0-9]{4}$/.test(trimmed)) throw new Denied('SYNTHETIC_ONLY');
+  return trimmed;
 }
 
 function status(a) {
@@ -59,7 +73,11 @@ async function accountProgress(client, account, binding) {
 }
 
 // Never send a successful HTTP response until the transaction has committed.
-export async function postgresAuth(pool, request) {
+// `options.deliveryAdapter` defines the provider-neutral contact verification interface:
+//   - sendEmailChallenge({ accountId, email, token, challengeId, expiresAt, purpose }) -> { accepted: boolean, providerRef?: string }
+//   - sendPhoneOtp({ accountId, phone, code, challengeId, expiresAt, purpose }) -> { accepted: boolean, providerRef?: string }
+// In release profiles without a configured adapter, email/change and otp/issue fail closed with 503 VERIFICATION_UNAVAILABLE.
+export async function postgresAuth(pool, request, options = {}) {
   if (!pool) return unavailable;
   let client;
   let discard = false;
@@ -68,12 +86,12 @@ export async function postgresAuth(pool, request) {
     await client.query('BEGIN');
     await client.query("SET LOCAL search_path = pg_catalog, mf_identity");
     await client.query("SET LOCAL statement_timeout = '3s'");
-    const guard = await client.query(`SELECT current_database()='manfund_synthetic'
+    const guard = await client.query(`SELECT ${databaseIdentityGuardSql()}
       AND current_user='mf_auth' AND bool_and(row_security_active(name::regclass)) AS ok
       FROM unnest(ARRAY['account','external_identity','session','email_challenge','phone_challenge',
         'mfa_assertion','security_event','consent_event','officer_grant','review_case']) AS name`);
     if (!guard.rows[0]?.ok) throw new Denied('AUTH_UNAVAILABLE', 503);
-    const result = await dispatch(client, request);
+    const result = await dispatch(client, request, options);
     await client.query('COMMIT');
     return result;
   } catch (error) {
@@ -90,7 +108,8 @@ export async function postgresAuth(pool, request) {
   }
 }
 
-async function dispatch(client, { route, token, body, target, bridgeSecretHeader }) {
+async function dispatch(client, { route, token, body, target, bridgeSecretHeader }, options = {}) {
+  const deliveryAdapter = options?.deliveryAdapter ?? null;
   const query = (sql, ...args) => client.query(sql, args);
   const one = async (sql, ...args) => (await query(sql, ...args)).rows[0];
   const register = route === 'register';
@@ -99,10 +118,19 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
   let binding;
   let account;
   if (oidcLogin) {
+    const releaseMode = isReleaseServiceMode();
     const expectedSecret = process.env.OIDC_BRIDGE_SECRET?.trim() ?? '';
     const allowedIssuer = (process.env.OIDC_ISSUER?.trim() ?? '').replace(/\/+$/, '');
     const allowedAudience = process.env.OIDC_CLIENT_ID?.trim() || 'manfund-web';
     if (!expectedSecret || !allowedIssuer) throw new Denied('FORBIDDEN', 403);
+    if (releaseMode && expectedSecret.length < 32) throw new Denied('FORBIDDEN', 403);
+    if (releaseMode) {
+      try {
+        resolveServiceUrl('oidc', { env: { ...process.env, OIDC_ISSUER: allowedIssuer } });
+      } catch {
+        throw new Denied('FORBIDDEN', 403);
+      }
+    }
     const a = Buffer.from(String(bridgeSecretHeader ?? ''), 'utf8');
     const b = Buffer.from(expectedSecret, 'utf8');
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new Denied('FORBIDDEN', 403);
@@ -117,7 +145,13 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
     catch { throw new Denied('INVALID_EMAIL', 400); }
     const subjectExpiresAt=body.subjectExpiresAt ?? Date.now()+3600000;
     if(!Number.isSafeInteger(subjectExpiresAt) || subjectExpiresAt<=Date.now()) throw new Denied('INVALID_OIDC_IDENTITY',400);
-    const assertionExpiry=new Date(Math.min(subjectExpiresAt,Date.now()+3600000));
+    // Decouple authenticated app session lifetime from short (often 300s) OIDC ID token exp,
+    // while still strictly validating the ID token is unexpired at login time and keeping MFA assertions capped at 5 minutes.
+    const rawTtlSec = Number(process.env.MANFUND_SESSION_TTL_SECONDS || 0);
+    const sessionTtlMs = Number.isFinite(rawTtlSec) && rawTtlSec >= 300
+      ? Math.min(Math.floor(rawTtlSec), 86400) * 1000
+      : 8 * 3600000;
+    const assertionExpiry=new Date(Math.max(subjectExpiresAt,Date.now()+sessionTtlMs));
 
     await query("SELECT set_config('manfund.oidc_issuer',$1,true)", issuer);
     await query("SELECT set_config('manfund.oidc_subject',$1,true)", subject);
@@ -154,16 +188,42 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
     }
     const sessToken = secret();
     const sessionId = randomUUID();
-    const expiresAt = Math.min(Date.now() + 3600000, binding.subject_expires_at.getTime());
+    const expiresAt = Date.now() + sessionTtlMs;
     const deviceId = typeof body.deviceId === 'string' && body.deviceId.trim() ? body.deviceId.trim().slice(0, 64) : 'keycloak-oidc';
-    await query(
-      `INSERT INTO session(id,account_id,issuer,subject,audience,expires_at,token_sha256,device_id,epoch)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      sessionId, id, binding.issuer, binding.subject, binding.audience,
-      new Date(expiresAt), digest(sessToken), deviceId, account.revocation_epoch,
+    const ipMasked = typeof body.ipMasked === 'string'
+      ? body.ipMasked.replace(/[\u0000-\u001f\u007f]+/g, '').trim().slice(0, 64) || null
+      : null;
+    const userAgentSummary = typeof body.userAgentSummary === 'string'
+      ? body.userAgentSummary.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 128) || null
+      : null;
+    const hasSessionMetaCols = Boolean(
+      (await one(
+        `SELECT 1 AS ok FROM pg_catalog.pg_attribute
+         WHERE attrelid = 'mf_identity.session'::regclass
+           AND attname IN ('ip_masked', 'user_agent_summary')
+           AND NOT attisdropped
+         HAVING count(*) = 2`,
+      ))?.ok,
     );
+    if (hasSessionMetaCols) {
+      await query(
+        `INSERT INTO session(id,account_id,issuer,subject,audience,expires_at,token_sha256,device_id,epoch,ip_masked,user_agent_summary)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        sessionId, id, binding.issuer, binding.subject, binding.audience,
+        new Date(expiresAt), digest(sessToken), deviceId, account.revocation_epoch, ipMasked, userAgentSummary,
+      );
+    } else {
+      await query(
+        `INSERT INTO session(id,account_id,issuer,subject,audience,expires_at,token_sha256,device_id,epoch)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        sessionId, id, binding.issuer, binding.subject, binding.audience,
+        new Date(expiresAt), digest(sessToken), deviceId, account.revocation_epoch,
+      );
+    }
     await query('INSERT INTO security_event(account_id,event_type,summary) VALUES ($1,$2,$2)', id, 'login.succeeded');
-    await query('SELECT mf_identity.apply_local_reviewer($1)',digest(sessToken));
+    if (!releaseMode) {
+      await query('SELECT mf_identity.apply_local_reviewer($1)',digest(sessToken));
+    }
     const mfa=providerMfa({amr:body.mfa?.amr,auth_time:body.mfa?.verifiedAt/1000});
     if(mfa) {
       await query(`INSERT INTO mfa_assertion(id,account_id,session_id,issuer,subject,audience,amr,verified_at,expires_at)
@@ -207,6 +267,7 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
   };
 
   if (register) {
+    if (isReleaseServiceMode()) throw new Denied('FORBIDDEN', 403);
     const { issuer, subject, audience } = body;
     if (issuer !== 'https://idp.synthetic.invalid/realms/manfund' || audience !== 'manfund-web-synthetic' ||
         typeof subject !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(subject)) throw new Denied('SYNTHETIC_ONLY');
@@ -228,9 +289,25 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
 
   switch (route) {
     case 'me': {
-      const sessions = await query(`SELECT id, device_id, created_at, expires_at
-        FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
-        ORDER BY created_at DESC LIMIT 20`, id);
+      const hasSessionMetaCols = Boolean(
+        (await one(
+          `SELECT 1 AS ok FROM pg_catalog.pg_attribute
+           WHERE attrelid = 'mf_identity.session'::regclass
+             AND attname IN ('ip_masked', 'user_agent_summary')
+             AND NOT attisdropped
+           HAVING count(*) = 2`,
+        ))?.ok,
+      );
+      const sessions = await query(
+        hasSessionMetaCols
+          ? `SELECT id, device_id, created_at, expires_at, ip_masked, user_agent_summary
+             FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+             ORDER BY created_at DESC LIMIT 20`
+          : `SELECT id, device_id, created_at, expires_at
+             FROM session WHERE account_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+             ORDER BY created_at DESC LIMIT 20`,
+        id,
+      );
       return [200, {
         ...await accountProgress(client, account, binding),
         reviewAccess: await one(`SELECT
@@ -243,13 +320,52 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
           createdAt: s.created_at.getTime(),
           expiresAt: s.expires_at.getTime(),
           isCurrent: s.id === binding.id,
+          ipMasked: s.ip_masked ?? null,
+          userAgentSummary: s.user_agent_summary ?? null,
         })),
       }];
     }
     case 'email/change': {
-      await query('UPDATE email_challenge SET revoked_at=now() WHERE account_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL',id);
-      account = await one('UPDATE account SET email_normalized=$2,email_verified_at=NULL WHERE id=$1 RETURNING *',id,email(body.newEmail));
-      return [200, { ...snapshot(account,binding), challenge: await challenge() }];
+      const releaseMode = isReleaseServiceMode();
+      const sendEmailFn = typeof deliveryAdapter?.sendEmailChallenge === 'function'
+        ? deliveryAdapter.sendEmailChallenge
+        : null;
+      if (releaseMode && !sendEmailFn) {
+        throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+      }
+      const allowReal = releaseMode || Boolean(sendEmailFn);
+      const nextEmail = email(body.newEmail, { allowReal });
+      await query('UPDATE email_challenge SET revoked_at=now() WHERE account_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL', id);
+      account = await one('UPDATE account SET email_normalized=$2,email_verified_at=NULL WHERE id=$1 RETURNING *', id, nextEmail);
+      const issued = await challenge();
+      if (sendEmailFn) {
+        let delivery;
+        try {
+          delivery = await sendEmailFn({
+            accountId: id,
+            email: nextEmail,
+            token: issued.token,
+            challengeId: issued.challengeId,
+            expiresAt: issued.expiresAt,
+            purpose: 'EMAIL_CHANGE',
+          });
+        } catch {
+          throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+        }
+        if (!delivery?.accepted) {
+          throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+        }
+        return [200, {
+          ...snapshot(account, binding),
+          challenge: {
+            challengeId: issued.challengeId,
+            expiresAt: issued.expiresAt,
+            delivery: 'SENT',
+            ...(delivery.providerRef ? { providerRef: String(delivery.providerRef) } : {}),
+          },
+        }];
+      }
+      return [200, { ...snapshot(account, binding), challenge: issued }];
     }
     case 'email/verify': {
       if (typeof body.token !== 'string' || !await one(`UPDATE email_challenge SET consumed_at=clock_timestamp()
@@ -265,7 +381,15 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       const { purpose, phone } = body;
       if (!['REGISTRATION','STEP_UP'].includes(purpose)) throw new Denied('INVALID_PURPOSE',403);
       if (route === 'otp/issue') {
-        if (typeof phone !== 'string' || !/^[+]91000000[0-9]{4}$/.test(phone)) throw new Denied('SYNTHETIC_ONLY');
+        const releaseMode = isReleaseServiceMode();
+        const sendOtpFn = typeof deliveryAdapter?.sendPhoneOtp === 'function'
+          ? deliveryAdapter.sendPhoneOtp
+          : null;
+        if (releaseMode && !sendOtpFn) {
+          throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+        }
+        const allowReal = releaseMode || Boolean(sendOtpFn);
+        const normalizedPhone = phoneForMode(phone, { allowReal });
         // MF-016: Real rolling-window rate limit wired directly into OTP challenge issuance (fails closed at 429).
         const rl = (await one(`SELECT mf_governance.check_rate_limit('otp_issue', $1, 8, 60) AS data`, `acct:${id}`))?.data;
         if (rl && !rl.allowed) throw new Denied('RATE_LIMITED', 429);
@@ -275,7 +399,32 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
         const code = String(randomInt(1000000)).padStart(6,'0');
         const expiresAt = Date.now() + 300000;
         await query(`INSERT INTO phone_challenge(id,account_id,phone_sha256,purpose,code_sha256,expires_at)
-          VALUES ($1,$2,$3,$4,$5,$6)`,challengeId,id,digest(phone).toString('hex'),purpose,digest(challengeId + code),new Date(expiresAt));
+          VALUES ($1,$2,$3,$4,$5,$6)`,challengeId,id,digest(normalizedPhone).toString('hex'),purpose,digest(challengeId + code),new Date(expiresAt));
+        if (sendOtpFn) {
+          let delivery;
+          try {
+            delivery = await sendOtpFn({
+              accountId: id,
+              phone: normalizedPhone,
+              code,
+              challengeId,
+              expiresAt,
+              purpose,
+            });
+          } catch {
+            throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+          }
+          if (!delivery?.accepted) {
+            throw new Denied('VERIFICATION_UNAVAILABLE', 503);
+          }
+          return [201, {
+            challengeId,
+            purpose,
+            expiresAt,
+            delivery: 'SENT',
+            ...(delivery.providerRef ? { providerRef: String(delivery.providerRef) } : {}),
+          }];
+        }
         return [201,{ challengeId, purpose, code, expiresAt }];
       }
       const active = await one(`SELECT id,attempts FROM phone_challenge WHERE account_id=$1 AND purpose=$2
@@ -310,15 +459,21 @@ async function dispatch(client, { route, token, body, target, bridgeSecretHeader
       await query('SELECT mf_identity.revoke_all_sessions()');
       return [200,{revoked:true}];
     }
-    case 'session/signin':
     case 'session/revoke': {
+      if (body.current === true) {
+        await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND id=$2 AND revoked_at IS NULL', id, binding.id);
+        await event('session.revoked');
+        return [200, { revoked: true }];
+      }
       const { deviceId } = body;
       if (typeof deviceId !== 'string' || !deviceId.trim() || deviceId.includes('\0')) throw new Denied('INVALID_SESSION_BINDING');
-      if (route === 'session/revoke') {
-        await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND device_id=$2 AND revoked_at IS NULL',id,deviceId);
-        await event('session.revoked');
-        return [200,{ revoked: true }];
-      }
+      await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND device_id=$2 AND revoked_at IS NULL', id, deviceId);
+      await event('session.revoked');
+      return [200, { revoked: true }];
+    }
+    case 'session/signin': {
+      const { deviceId } = body;
+      if (typeof deviceId !== 'string' || !deviceId.trim() || deviceId.includes('\0')) throw new Denied('INVALID_SESSION_BINDING');
       if (!account.age_eligible || status(account) !== 'CONTACTS_VERIFIED') throw new Denied('FORBIDDEN',403);
       await query('UPDATE session SET revoked_at=now() WHERE account_id=$1 AND (id=$2 OR device_id=$3) AND revoked_at IS NULL',id,binding.id,deviceId);
       return [201,await issueSession(deviceId)];

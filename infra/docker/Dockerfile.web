@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1.7
+# Digest-pinning policy (#112): node:26.15.1-alpine pins the exact Node v26.15.1
+# runtime tag; immutable @sha256: multi-arch digest pinning is applied during
+# connected registry release builds (offline build environments cannot resolve
+# remote registry manifest digests).
+FROM node:26.15.1-alpine AS builder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+ENV COREPACK_ENABLE_NETWORK=0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/realtime/package.json apps/realtime/package.json
+COPY apps/worker/package.json apps/worker/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages ./packages
+COPY clients ./clients
+COPY tools/postgres-readiness.mjs tools/postgres-readiness.mjs
+COPY tools/postgres-readiness.d.mts tools/postgres-readiness.d.mts
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/web ./apps/web
+COPY openapi ./openapi
+RUN pnpm --filter @manfund/web run build
+
+FROM node:26.15.1-alpine AS runner
+WORKDIR /app/apps/web
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
+RUN addgroup -S manfund && adduser -S -G manfund manfund
+COPY --from=builder --chown=manfund:manfund /app/node_modules /app/node_modules
+COPY --from=builder --chown=manfund:manfund /app/apps/web/node_modules /app/apps/web/node_modules
+COPY --from=builder --chown=manfund:manfund /app/package.json /app/package.json
+COPY --from=builder --chown=manfund:manfund /app/apps/web/.next /app/apps/web/.next
+COPY --from=builder --chown=manfund:manfund /app/apps/web/public /app/apps/web/public
+COPY --from=builder --chown=manfund:manfund /app/apps/web/package.json /app/apps/web/package.json
+COPY --from=builder --chown=manfund:manfund /app/apps/web/next.config.mjs /app/apps/web/next.config.mjs
+COPY --from=builder --chown=manfund:manfund /app/packages /app/packages
+COPY --from=builder --chown=manfund:manfund /app/tools/postgres-readiness.mjs /app/tools/postgres-readiness.mjs
+USER manfund
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/login || exit 1
+CMD ["./node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

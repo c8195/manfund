@@ -3,8 +3,17 @@
 import { Lock, Scale, ShieldAlert, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Field } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { M1GovernancePanels } from '../../../components/m1-governance-panels';
+import {
+  AccountHandlePicker,
+  Alert,
+  Badge,
+  ErrorBoundary,
+  Field,
+  ResourcePicker,
+} from '../../../components/ui';
+import { apiGet, apiPost, formatApiError, type ProxyApiPostEndpoint } from '../../../lib/api';
+import { useI18n, type Locale } from '../../../lib/i18n';
 
 interface BudgetState {
   current_invitations: number;
@@ -29,7 +38,34 @@ interface ModAction { id: string; target_type: string; target_id: string; target
 interface ModAppeal { id: string; moderation_action_id: string; reason: string; status: string; created_at: string }
 interface IncidentRow { id: string; severity: string; data_category: string; suspected_watermark_alias: string | null; summary: string; status: string; attribution_status: string; revoked_token_count: number }
 
+const GOV_COPY: Record<
+  Locale,
+  {
+    reviewerPicker: string;
+    oppPicker: string;
+  }
+> = {
+  en: {
+    reviewerPicker: 'Reviewer @handle to revoke',
+    oppPicker: 'Role call to hide',
+  },
+  hi: {
+    reviewerPicker: 'निरस्त करने हेतु समीक्षक @हैंडल',
+    oppPicker: 'छिपाने हेतु रोल कॉल',
+  },
+  te: {
+    reviewerPicker: 'రద్దు చేయడానికి సమీక్షకుడు @హ్యాండిల్',
+    oppPicker: 'దాచడానికి రోల్ కాల్',
+  },
+  ta: {
+    reviewerPicker: 'நீக்க வேண்டிய மதிப்பாய்வாளர் @பெயர்',
+    oppPicker: 'மறைக்க வேண்டிய பணி அழைப்பு',
+  },
+};
+
 export default function GovernanceConsolePage() {
+  const { locale, t } = useI18n();
+  const copy = GOV_COPY[locale] ?? GOV_COPY.en;
   const [notice, setNotice] = useState<{ tone: 'info' | 'success' | 'warning' | 'danger'; text: string } | null>(null);
   const [caps, setCaps] = useState<CapInfo | null>(null);
   const [budget, setBudget] = useState<BudgetState | null>(null);
@@ -54,9 +90,9 @@ export default function GovernanceConsolePage() {
 
   const loadBase = useCallback(async () => {
     const [cRes, bRes, gRes] = await Promise.all([
-      apiFetch<CapInfo>('governance/capabilities'),
-      apiFetch<{ budget: BudgetState; pausedOperations: string[] }>('governance/budget'),
-      apiFetch<{ enrollmentOpen: boolean; approvals: number; requiredApprovals: number; reason: string }>(`governance/release/check?buildSha=${encodeURIComponent(buildSha)}`),
+      apiGet<'governance/capabilities', CapInfo>('governance/capabilities'),
+      apiGet<'governance/budget', { budget: BudgetState; pausedOperations: string[] }>('governance/budget'),
+      apiGet<'governance/release/check', { enrollmentOpen: boolean; approvals: number; requiredApprovals: number; reason: string }>('governance/release/check', { buildSha }),
     ]);
     setCaps(cRes.ok ? cRes.data : null);
     if (bRes.ok) {
@@ -70,9 +106,9 @@ export default function GovernanceConsolePage() {
 
   const loadPrivileged = useCallback(async () => {
     const [qRes, mRes, iRes] = await Promise.all([
-      apiFetch<{ reports: Array<{ id: string; category: string; status: string; summary: string }> }>('governance/whistleblower/queue'),
-      apiFetch<{ actions: ModAction[]; appeals: ModAppeal[] }>('governance/moderation/cases'),
-      apiFetch<{ incidents: IncidentRow[] }>('governance/incidents'),
+      apiGet<'governance/whistleblower/queue', { reports: Array<{ id: string; category: string; status: string; summary: string }> }>('governance/whistleblower/queue'),
+      apiGet<'governance/moderation/cases', { actions: ModAction[]; appeals: ModAppeal[] }>('governance/moderation/cases'),
+      apiGet<'governance/incidents', { incidents: IncidentRow[] }>('governance/incidents'),
     ]);
     if (qRes.ok) setQueue(qRes.data.reports ?? []);
     if (mRes.ok) {
@@ -91,11 +127,11 @@ export default function GovernanceConsolePage() {
     if (hasPriv) void loadPrivileged();
   }, [hasPriv, loadPrivileged]);
 
-  async function callPriv(path: string, body: unknown, okText: string) {
+  async function callPriv(path: ProxyApiPostEndpoint, body: unknown, okText: string) {
     if (!hasPriv) return setNotice({ tone: 'warning', text: 'Active governance permission and fresh MFA are required.' });
     setBusy(true);
     setNotice(null);
-    const res = await apiFetch(path, { method: 'POST', body });
+    const res = await apiPost(path, body as Record<string, unknown>);
     setBusy(false);
     if (!res.ok) return setNotice({ tone: 'warning', text: formatApiError(res.error, res.status) });
     setNotice({ tone: 'success', text: okText });
@@ -108,8 +144,8 @@ export default function GovernanceConsolePage() {
       <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <div>
           <p className="mf-eyebrow">B08 · DB-capability privileged surface (MF-123)</p>
-          <h1 className="mf-h1">Governance &amp; Release Gate</h1>
-          <p className="mf-lead">Enforced strictly by PostgreSQL <code>admin_capability(&apos;governance&apos;)</code> + fresh MFA. Client headers never bypass authorization.</p>
+          <h1 className="mf-h1">{t('adminGovernanceTitle')}</h1>
+          <p className="mf-lead">{t('adminGovernanceSubtitle')}</p>
         </div>
         <div className="mf-row">
           <Link href="/admin/pilot" className="mf-btn mf-btn-secondary mf-btn-sm">Pilot console</Link>
@@ -137,9 +173,18 @@ export default function GovernanceConsolePage() {
           <button type="button" className="mf-btn mf-btn-primary mf-btn-sm" disabled={busy || !hasPriv} onClick={() => void callPriv('governance/release/gate', { buildSha, enrollmentEnabled: true }, 'Release gate configured for build SHA.')}>Enable gate</button>
           <button type="button" className="mf-btn mf-btn-secondary mf-btn-sm" disabled={busy || !hasPriv} onClick={() => void callPriv('governance/release/approve', { buildSha, roleLabel: 'Security Reviewer' }, 'Named release approval recorded.')}>Approve SHA</button>
         </div>
-        <div className="mf-row" style={{ flexWrap: 'wrap' }}>
-          <input aria-label="Reviewer UUID to revoke" className="mf-input" style={{ maxWidth: 300 }} placeholder="Reviewer UUID to revoke" value={revokeReviewerId} onChange={(e) => setRevokeReviewerId(e.target.value)} />
-          <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !hasPriv || !revokeReviewerId.trim()} onClick={() => void callPriv('governance/release/revoke', { buildSha, reviewerId: revokeReviewerId.trim() }, 'Approval revoked; gate closed if below threshold.')}>Revoke approval</button>
+        <div className="mf-stack-sm">
+          <AccountHandlePicker
+            id="gov-revoke-reviewer"
+            label={copy.reviewerPicker}
+            value={revokeReviewerId || null}
+            onSelect={(acc) => setRevokeReviewerId(acc?.accountId ?? '')}
+          />
+          <div>
+            <button type="button" className="mf-btn mf-btn-danger mf-btn-sm" disabled={busy || !hasPriv || !revokeReviewerId.trim()} onClick={() => void callPriv('governance/release/revoke', { buildSha, reviewerId: revokeReviewerId.trim() }, 'Approval revoked; gate closed if below threshold.')}>
+              Revoke approval
+            </button>
+          </div>
         </div>
       </section>
 
@@ -167,9 +212,13 @@ export default function GovernanceConsolePage() {
       <section className="mf-card mf-stack-sm">
         <h2 className="mf-h2" style={{ margin: 0 }}><Scale size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />Moderation hide &amp; independent appeals (MF-056)</h2>
         <div className="mf-grid-2">
-          <Field htmlFor="mod-tid" label="Opportunity UUID to hide">
-            <input id="mod-tid" className="mf-input" placeholder="00000000-0000-4000-8000-000000000000" value={hideTargetId} onChange={(e) => setHideTargetId(e.target.value)} />
-          </Field>
+          <ResourcePicker
+            id="mod-tid"
+            label={copy.oppPicker}
+            resourceType="opportunity"
+            value={hideTargetId || null}
+            onSelect={(res) => setHideTargetId(res?.id ?? '')}
+          />
           <Field htmlFor="mod-rsn" label="Reason">
             <input id="mod-rsn" className="mf-input" placeholder="Reason shown to affected creator" value={hideReason} onChange={(e) => setHideReason(e.target.value)} />
           </Field>
@@ -231,6 +280,9 @@ export default function GovernanceConsolePage() {
           </div>
         ))}
       </section>
+      <ErrorBoundary>
+        <M1GovernancePanels hasPriv={hasPriv} />
+      </ErrorBoundary>
     </div>
   );
 }

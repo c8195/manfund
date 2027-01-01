@@ -6,6 +6,7 @@ export const ENGAGEMENT_TYPES = ['EMPLOYEE', 'CONTRACT', 'FREELANCE', 'INTERNSHI
 export const PAY_STATUSES = ['PAID', 'UNPAID'];
 export const PAY_BASES = ['HOUR', 'DAY', 'WEEK', 'MONTH', 'PROJECT'];
 export const OPPORTUNITY_STATUSES = ['DRAFT', 'REVIEW', 'PUBLISHED', 'PAUSED', 'CLOSED'];
+export const EVIDENCE_STATUSES = ['PENDING', 'SUBMITTED', 'CORRECTION', 'APPROVED', 'WITHDRAWN', 'REJECTED', 'APPEAL'];
 
 const ALLOWED_TRANSITIONS = {
   DRAFT: new Set(['REVIEW']),
@@ -130,6 +131,7 @@ export function createProjectManager() {
         publisherVerified: false,
         photoIdLiveMatch: false,
         evidenceStatus: 'PENDING',
+        evidenceNote: '',
         evidenceRef: null,
         requiresVault: false,
         version: 1,
@@ -138,16 +140,49 @@ export function createProjectManager() {
       return { ...project };
     },
 
-    setProjectVerification({ projectId, publisherVerified, photoIdLiveMatch, evidenceStatus, evidenceRef, reviewerRole }) {
+    setProjectVerification({ projectId, publisherVerified, photoIdLiveMatch, evidenceStatus, evidenceRef, evidenceNote = '', reviewerRole }) {
       if (reviewerRole !== 'TRUST_OFFICER' && reviewerRole !== 'ADMIN') {
         throw new Error('REVIEWER_AUTHORITY_REQUIRED');
+      }
+      const nextEv = String(evidenceStatus);
+      if (!EVIDENCE_STATUSES.includes(nextEv)) {
+        throw new Error('INVALID_EVIDENCE_STATUS');
       }
       const p = projects.get(projectId);
       if (!p) throw new Error('PROJECT_NOT_FOUND');
       p.publisherVerified = Boolean(publisherVerified);
       p.photoIdLiveMatch = Boolean(photoIdLiveMatch);
-      p.evidenceStatus = String(evidenceStatus);
+      p.evidenceStatus = nextEv;
+      p.evidenceNote = String(evidenceNote ?? '').trim();
       p.evidenceRef = evidenceRef ?? p.evidenceRef;
+      p.version += 1;
+      return { ...p };
+    },
+
+    submitProjectVerification({ ownerId, projectId, expectedVersion, action = 'SUBMIT', note = '' }) {
+      const p = projects.get(projectId);
+      if (!p) throw new Error('PROJECT_NOT_FOUND');
+      if (p.ownerId !== ownerId) throw new Error('FORBIDDEN');
+      if (expectedVersion !== undefined && Number(expectedVersion) !== p.version) {
+        throw new Error('VERSION_CONFLICT');
+      }
+      const act = String(action).toUpperCase();
+      const cleanNote = String(note ?? '').trim();
+      if (act === 'SUBMIT') {
+        if (p.evidenceStatus !== 'PENDING' && p.evidenceStatus !== 'CORRECTION') {
+          throw new Error('INVALID_VERIFICATION_TRANSITION');
+        }
+        p.evidenceStatus = 'SUBMITTED';
+      } else if (act === 'APPEAL') {
+        if (p.evidenceStatus !== 'REJECTED') {
+          throw new Error('INVALID_VERIFICATION_TRANSITION');
+        }
+        if (cleanNote.length < 5) throw new Error('APPEAL_REASON_REQUIRED');
+        p.evidenceStatus = 'APPEAL';
+      } else {
+        throw new Error('INVALID_VERIFICATION_ACTION');
+      }
+      p.evidenceNote = cleanNote;
       p.version += 1;
       return { ...p };
     },

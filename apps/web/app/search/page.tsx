@@ -2,9 +2,22 @@
 
 import { ArrowRight, Filter, Search, ShieldCheck, UserCircle2 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Field, Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui';
-import { apiFetch, formatApiError } from '../../lib/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Badge, EmptyState, Field, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui';
+import { apiGet, formatApiError, type TypedRequestOptions } from '../../lib/api';
+import { useI18n, type Locale } from '../../lib/i18n';
+import {
+  applySearchFailure,
+  applySearchResponse,
+  beginSearchRequest,
+  buildSearchFingerprint,
+  canUseSearchCursor,
+  createInitialSearchState,
+  invalidateSearchForFilters,
+  readSearchFiltersFromParams,
+  serializeSearchFiltersToParams,
+  type SearchFilters,
+} from '../../lib/search-state';
 
 interface SearchItem {
   id: string; projectTitle: string; projectFormat: string; craftId: string; craftLabel: string;
@@ -19,6 +32,81 @@ interface SearchProfile {
   region: string | null; workMode: string | null; languages: string[]; clearedPortfolioCount: number;
 }
 
+const SEARCH_COPY: Record<
+  Locale,
+  {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    securityBadge: string;
+    searchBtn: string;
+    searchingBtn: string;
+    tabRoleCalls: string;
+    tabCreators: string;
+    noCallsTitle: string;
+    noCallsBody: string;
+    noCreatorsTitle: string;
+    noCreatorsBody: string;
+  }
+> = {
+  en: {
+    eyebrow: 'Discovery · Multilingual Search',
+    title: 'Search role calls & crew',
+    subtitle: 'Search published role calls and opted-in public creator profiles across 11 film departments in English, Telugu, Hindi & Tamil.',
+    securityBadge: 'Verified public listings',
+    searchBtn: 'Search',
+    searchingBtn: 'Searching…',
+    tabRoleCalls: 'Published Role Calls',
+    tabCreators: 'Creators',
+    noCallsTitle: 'No published role calls match yet',
+    noCallsBody: 'Only role calls on reviewer-verified projects with approved evidence appear publicly. Check the Creators tab or draft a project in Projects.',
+    noCreatorsTitle: 'No opted-in public creators match',
+    noCreatorsBody: 'Only verified profiles with handles appear here (legal names & contacts never exposed).',
+  },
+  hi: {
+    eyebrow: 'खोज · बहुभाषी खोज',
+    title: 'रोल कॉल व क्रू खोजें',
+    subtitle: '11 फ़िल्म विभागों में प्रकाशित रोल कॉल और सार्वजनिक क्रिएटर प्रोफ़ाइल खोजें।',
+    securityBadge: 'सत्यापित सार्वजनिक सूची',
+    searchBtn: 'खोजें',
+    searchingBtn: 'खोजा जा रहा है…',
+    tabRoleCalls: 'प्रकाशित रोल कॉल्स',
+    tabCreators: 'क्रिएटर्स',
+    noCallsTitle: 'अभी कोई प्रकाशित रोल कॉल मेल नहीं खाती',
+    noCallsBody: 'केवल समीक्षक-सत्यापित प्रोजेक्ट्स की रोल कॉल्स सार्वजनिक रूप से दिखती हैं।',
+    noCreatorsTitle: 'कोई सार्वजनिक क्रिएटर मेल नहीं खाता',
+    noCreatorsBody: 'केवल हैंडल वाली सत्यापित प्रोफ़ाइल यहाँ दिखती हैं।',
+  },
+  te: {
+    eyebrow: 'అన్వేషణ · బహుభాషా శోధన',
+    title: 'రోల్ కాల్స్ & క్రూ వెతకండి',
+    subtitle: '11 ఫిల్మ్ విభాగాలలో ప్రచురించబడిన రోల్ కాల్స్ మరియు ప్రజా క్రియేటర్ ప్రొఫైల్‌లను శోధించండి.',
+    securityBadge: 'ధృవీకరించబడిన ప్రజా జాబితాలు',
+    searchBtn: 'వెతకండి',
+    searchingBtn: 'వెతుకుతోంది…',
+    tabRoleCalls: 'ప్రచురించబడిన రోల్ కాల్స్',
+    tabCreators: 'క్రియేటర్లు',
+    noCallsTitle: 'సరిపోయే రోల్ కాల్స్ ఇంకా లేవు',
+    noCallsBody: 'సమీక్షకుడు ఆమోదించిన ప్రాజెక్ట్స్‌లోని రోల్ కాల్స్ మాత్రమే ఇక్కడ కనిపిస్తాయి.',
+    noCreatorsTitle: 'సరిపోయే ప్రజా క్రియేటర్లు లేరు',
+    noCreatorsBody: 'హ్యాండిల్ ఉన్న ధృవీకరించబడిన ప్రొఫైల్‌లు మాత్రమే ఇక్కడ కనిపిస్తాయి.',
+  },
+  ta: {
+    eyebrow: 'கண்டுபிடிப்பு · பன்மொழித் தேடல்',
+    title: 'பணி அழைப்புகள் & குழுவைத் தேடு',
+    subtitle: '11 திரைப்படத் துறைகளில் வெளியிடப்பட்ட பணி அழைப்புகள் மற்றும் பொதுப் படைப்பாளர் சுயவிவரங்களைத் தேடுங்கள்.',
+    securityBadge: 'சரிபார்க்கப்பட்ட பொதுப் பட்டியல்கள்',
+    searchBtn: 'தேடு',
+    searchingBtn: 'தேடுகிறது…',
+    tabRoleCalls: 'வெளியிடப்பட்ட பணி அழைப்புகள்',
+    tabCreators: 'படைப்பாளர்கள்',
+    noCallsTitle: 'பொருந்தும் பணி அழைப்புகள் இல்லை',
+    noCallsBody: 'மதிப்பாய்வாளர் அங்கீகரித்த திட்டங்களின் பணி அழைப்புகள் மட்டுமே பொதுவில் தோன்றும்.',
+    noCreatorsTitle: 'பொருந்தும் பொதுப் படைப்பாளர்கள் இல்லை',
+    noCreatorsBody: '@பெயர் கொண்ட சரிபார்க்கப்பட்ட சுயவிவரங்கள் மட்டுமே இங்கே தோன்றும்.',
+  },
+};
+
 const CURRENCY_SYM: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£' };
 const BASIS_TEXT: Record<string, string> = { HOUR: 'per hour', DAY: 'per day', WEEK: 'per week', MONTH: 'per month', PROJECT: 'per project' };
 function formatPay(i: SearchItem) {
@@ -28,103 +116,268 @@ function formatPay(i: SearchItem) {
   return `${sym}${fmt(i.amountMin)}–${fmt(i.amountMax)} ${BASIS_TEXT[i.payBasis ?? 'DAY'] ?? ''}`;
 }
 
+function extractInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'MF';
+  const Segmenter = (Intl as { Segmenter?: new (locales?: string | string[], options?: { granularity: 'grapheme' }) => { segment: (input: string) => Iterable<{ segment: string }> } }).Segmenter;
+  const firstGrapheme = (word: string): string => {
+    if (typeof Segmenter === 'function') {
+      const seg = new Segmenter(undefined, { granularity: 'grapheme' }).segment(word);
+      for (const item of seg) return item.segment;
+    }
+    return Array.from(word)[0] ?? '';
+  };
+  return words.slice(0, 2).map(firstGrapheme).join('').toUpperCase() || 'MF';
+}
+
 export default function SearchPage() {
+  const { locale, t } = useI18n();
+  const copy = SEARCH_COPY[locale] ?? SEARCH_COPY.en;
   const [q, setQ] = useState('');
   const [language, setLanguage] = useState('');
   const [region, setRegion] = useState('');
   const [payStatus, setPayStatus] = useState('');
   const [format, setFormat] = useState('');
 
-  const [items, setItems] = useState<SearchItem[]>([]);
-  const [profiles, setProfiles] = useState<SearchProfile[]>([]);
-  const [total, setTotal] = useState(0);
-  const [expanded, setExpanded] = useState<string[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [searchState, setSearchState] = useState(() => createInitialSearchState<SearchItem, SearchProfile>());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const runSearch = useCallback(async (overrideQ?: string, cursor?: string | null) => {
-    const queryText = (overrideQ ?? q).trim();
-    const params = new URLSearchParams();
-    if (queryText) params.set('q', queryText);
-    if (language.trim()) params.set('language', language.trim());
-    if (region.trim()) params.set('region', region.trim());
-    if (payStatus) params.set('payStatus', payStatus);
-    if (format) params.set('format', format);
-    if (cursor) params.set('cursor', cursor);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
+  const hasMountedRef = useRef(false);
+  const skipInitialSyncRef = useRef(false);
+  const searchStateRef = useRef(searchState);
+  searchStateRef.current = searchState;
 
+  const currentFilters: SearchFilters = { q, language, region, payStatus, format };
+  const canShowMore = canUseSearchCursor(searchState, currentFilters);
+
+  const syncUrlAndScrollKey = useCallback((filters: SearchFilters) => {
+    if (typeof window === 'undefined') return;
+    const qs = serializeSearchFiltersToParams(filters);
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, []);
+
+  const runSearch = useCallback(async (overrideFilters?: SearchFilters, cursor?: string | null) => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const filters = overrideFilters ?? { q, language, region, payStatus, format };
+    const { state: nextPending, fingerprint, safeCursor } = beginSearchRequest(
+      searchStateRef.current,
+      filters,
+      cursor ?? null,
+    );
+    searchStateRef.current = nextPending;
+    setSearchState(nextPending);
     setBusy(true);
-    setError(null);
-    const res = await apiFetch<{
+    syncUrlAndScrollKey(filters);
+
+    const reqOptions: Omit<TypedRequestOptions, 'method' | 'body'> & { signal?: AbortSignal } = {
+      signal: controller.signal,
+    };
+    const res = await apiGet<'opportunities/search', {
       total: number; expandedTerms: string[];
       items: SearchItem[]; profiles: SearchProfile[]; nextCursor: string | null;
-    }>(`opportunities/search?${params.toString()}`);
-    setBusy(false);
-    if (!res.ok) {
-      setError(formatApiError(res.error, res.status));
+    }>('opportunities/search', {
+      q: filters.q.trim() || undefined,
+      language: filters.language.trim() || undefined,
+      region: filters.region.trim() || undefined,
+      payStatus: filters.payStatus || undefined,
+      format: filters.format || undefined,
+      cursor: safeCursor || undefined,
+    }, reqOptions);
+    if (controller.signal.aborted || abortControllerRef.current !== controller) {
       return;
     }
-    setTotal(res.data.total ?? 0);
-    setExpanded(res.data.expandedTerms ?? []);
-    setNextCursor(res.data.nextCursor ?? null);
-    setProfiles(res.data.profiles ?? []);
-    setItems(prev => (cursor ? [...prev, ...(res.data.items ?? [])] : (res.data.items ?? [])));
+    setBusy(false);
+    if (!res.ok) {
+      const errorMessage =
+        res.errorKind === 'network' || (res.status === 0 && res.error !== 'REQUEST_TIMEOUT' && res.error !== 'REQUEST_ABORTED')
+          ? 'You appear to be offline or the network dropped. Reconnect and try searching again.'
+          : res.status === 503 || res.status === 502 || res.status === 504 || res.error === 'SERVICE_UNAVAILABLE'
+            ? 'Search is temporarily unavailable right now. Wait a moment and try again.'
+            : formatApiError(res.error, res.status);
+      setSearchState((prev) => {
+        const failed = applySearchFailure(prev, {
+          fingerprint,
+          cursor: safeCursor,
+          error: errorMessage,
+        });
+        searchStateRef.current = failed;
+        return failed;
+      });
+      return;
+    }
+    setSearchState((prev) => {
+      const updated = applySearchResponse(prev, {
+        fingerprint,
+        cursor: safeCursor,
+        items: res.data.items ?? [],
+        profiles: res.data.profiles ?? [],
+        total: res.data.total ?? 0,
+        expanded: res.data.expandedTerms ?? [],
+        nextCursor: res.data.nextCursor ?? null,
+      });
+      searchStateRef.current = updated;
+      return updated;
+    });
+    if (!safeCursor && typeof window !== 'undefined') {
+      try {
+        const saved = window.sessionStorage.getItem(`mf_search_scroll:${fingerprint}`);
+        if (saved) {
+          const y = Number(saved);
+          if (Number.isFinite(y) && y > 0) {
+            requestAnimationFrame(() => window.scrollTo(0, y));
+          }
+        }
+      } catch {
+        // Ignore storage errors in private browsing
+      }
+    }
+  }, [q, language, region, payStatus, format, syncUrlAndScrollKey]);
+
+  const invalidatePending = useCallback((nextFilters: SearchFilters) => {
+    abortControllerRef.current?.abort();
+    setSearchState((prev) => {
+      const invalidated = invalidateSearchForFilters(prev, nextFilters);
+      searchStateRef.current = invalidated;
+      return invalidated;
+    });
+  }, []);
+
+  useEffect(() => {
+    const initial = typeof window !== 'undefined'
+      ? readSearchFiltersFromParams(window.location.search)
+      : { q: '', language: '', region: '', payStatus: '', format: '' };
+    if (initial.q || initial.language || initial.region || initial.payStatus || initial.format) {
+      skipInitialSyncRef.current = true;
+      setQ(initial.q);
+      setLanguage(initial.language);
+      setRegion(initial.region);
+      setPayStatus(initial.payStatus);
+      setFormat(initial.format);
+    }
+    void runSearch(initial, null);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      abortControllerRef.current?.abort();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saveScroll = () => {
+      try {
+        const fp = buildSearchFingerprint({ q, language, region, payStatus, format });
+        window.sessionStorage.setItem(`mf_search_scroll:${fp}`, String(window.scrollY));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    window.addEventListener('pagehide', saveScroll);
+    return () => {
+      saveScroll();
+      window.removeEventListener('pagehide', saveScroll);
+    };
   }, [q, language, region, payStatus, format]);
 
   useEffect(() => {
-    const initialQ = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('q') ?? '') : '';
-    if (initialQ) setQ(initialQ);
-    void runSearch(initialQ, null);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (skipInitialSyncRef.current) {
+      skipInitialSyncRef.current = false;
+      return;
+    }
+    const nextFilters = { q, language, region, payStatus, format };
+    invalidatePending(nextFilters);
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void runSearch(nextFilters, null);
+    }, 300);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [q, language, region, payStatus, format, invalidatePending, runSearch]);
+
+  const { items, profiles, total, expanded, nextCursor, hasResolvedCurrent, error } = searchState;
 
   return (
-    <div className="mf-stack">
-      <div className="mf-page-head">
+    <div className="mf-stack" style={{ gap: '1.35rem' }}>
+      <header className="mf-atelier-header">
         <div>
-          <p className="mf-eyebrow">B05 · Universal Multilingual Search (MF-156 / MF-157 / MF-158)</p>
-          <h1 className="mf-h1">Search role calls &amp; crew</h1>
-          <p className="mf-lead">Search published role calls and opted-in public creator profiles across 11 film departments with curated English, Telugu, and Hindi aliases.</p>
+          <p className="mf-atelier-kicker">
+            <span className="mf-atelier-kicker-dot" aria-hidden="true" />
+            <span>03 · {copy.eyebrow}</span>
+          </p>
+          <h1 className="mf-atelier-title">
+            {copy.title}{' '}
+            <span className="mf-atelier-title-accent">Atelier</span>
+          </h1>
+          <p className="mf-lead" style={{ marginTop: '0.45rem' }}>{copy.subtitle}</p>
         </div>
-        <Badge tone="success"><ShieldCheck size={12} /> Security-barrier view</Badge>
-      </div>
+        <div className="mf-row" style={{ flexWrap: 'wrap' }}>
+          <span className="mf-atelier-meta-pill">{total} calls · {profiles.length} crew</span>
+          <Badge tone="success"><ShieldCheck size={12} /> {copy.securityBadge}</Badge>
+        </div>
+      </header>
 
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <form className="mf-card mf-stack" onSubmit={e => { e.preventDefault(); void runSearch(undefined, null); }}>
-        <div className="mf-row">
+      <form className="mf-atelier-toolbar" onSubmit={(e) => { e.preventDefault(); void runSearch(undefined, null); }}>
+        <div className="mf-row" style={{ flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: 220 }}>
-            <Search size={16} style={{ position: 'absolute', left: 10, top: 12, color: '#5a6d69' }} />
+            <Search size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--mf-ink-muted)' }} />
             <input
               aria-label="Search role calls and creators"
               className="mf-input"
-              style={{ paddingLeft: 34 }}
+              style={{ paddingLeft: 36 }}
               placeholder="Try: DP, editor, sound, gaffer, foley, Hyderabad…"
               value={q}
-              onChange={e => setQ(e.target.value)}
+              onChange={(e) => setQ(e.target.value)}
             />
           </div>
           <button type="submit" className="mf-btn mf-btn-primary" disabled={busy}>
-            <Filter size={15} /> {busy ? 'Searching…' : 'Search'}
+            <Filter size={15} /> {busy ? copy.searchingBtn : copy.searchBtn}
           </button>
         </div>
 
         <div className="mf-grid-3">
           <Field htmlFor="sr-lang" label="Language">
-            <input id="sr-lang" className="mf-input" placeholder="telugu, hindi, english" value={language} onChange={e => setLanguage(e.target.value)} />
+            <input id="sr-lang" className="mf-input" placeholder="telugu, hindi, english, tamil" value={language} onChange={(e) => setLanguage(e.target.value)} />
           </Field>
           <Field htmlFor="sr-reg" label="Region">
-            <input id="sr-reg" className="mf-input" placeholder="Hyderabad, Mumbai" value={region} onChange={e => setRegion(e.target.value)} />
+            <input id="sr-reg" className="mf-input" placeholder="Hyderabad, Mumbai, Chennai" value={region} onChange={(e) => setRegion(e.target.value)} />
           </Field>
           <div className="mf-grid-2">
             <Field htmlFor="sr-pay" label="Pay status">
-              <select id="sr-pay" className="mf-select" value={payStatus} onChange={e => setPayStatus(e.target.value)}>
+              <select id="sr-pay" className="mf-select" value={payStatus} onChange={(e) => setPayStatus(e.target.value)}>
                 <option value="">All</option>
                 <option value="PAID">Paid</option>
                 <option value="UNPAID">Unpaid</option>
               </select>
             </Field>
             <Field htmlFor="sr-fmt" label="Format">
-              <select id="sr-fmt" className="mf-select" value={format} onChange={e => setFormat(e.target.value)}>
+              <select id="sr-fmt" className="mf-select" value={format} onChange={(e) => setFormat(e.target.value)}>
                 <option value="">All</option>
                 <option value="film">Film</option>
                 <option value="short">Short</option>
@@ -137,51 +390,56 @@ export default function SearchPage() {
         </div>
 
         {expanded.length > 0 && (
-          <div className="mf-hint">Expanded multilingual terms: <code className="mf-mono">{expanded.slice(0, 8).join(', ')}</code></div>
+          <div className="mf-hint">Also matched: <span className="mf-mono">{expanded.slice(0, 8).join(', ')}</span></div>
         )}
       </form>
 
       <Tabs defaultValue="opportunities">
         <TabsList>
-          <TabsTrigger value="opportunities">Published Role Calls ({total})</TabsTrigger>
-          <TabsTrigger value="creators"><UserCircle2 size={15} /> Creators ({profiles.length})</TabsTrigger>
+          <TabsTrigger value="opportunities">{copy.tabRoleCalls} ({total})</TabsTrigger>
+          <TabsTrigger value="creators"><UserCircle2 size={15} /> {copy.tabCreators} ({profiles.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="opportunities">
           <div className="mf-stack">
-            {items.length === 0 ? (
-              <div className="mf-card mf-stack-sm">
-                <strong>No published role calls match yet.</strong>
-                <span className="mf-muted">Only role calls on reviewer-verified projects with approved evidence appear publicly. Check the Creators tab or draft a project in /projects.</span>
+            {!hasResolvedCurrent && (busy || searchState.isStale) ? (
+              <div className="mf-atelier-card">
+                <Skeleton count={3} label={t('loading')} />
               </div>
-            ) : items.map(item => (
+            ) : items.length === 0 ? (
+              <EmptyState title={copy.noCallsTitle} body={copy.noCallsBody} />
+            ) : items.map((item) => (
               <Link
                 key={item.id}
                 href={`/opportunities/${encodeURIComponent(item.id)}`}
-                className="mf-card mf-stack-sm"
-                style={{ textDecoration: 'none', color: 'inherit' }}
+                className="mf-atelier-listing-card"
               >
-                <div className="mf-row-between">
-                  <h2 className="mf-h3" style={{ margin: 0 }}>{item.title}</h2>
-                  <div className="mf-row">
+                <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <h2 className="mf-atelier-serif" style={{ margin: 0, fontSize: '1.45rem', color: 'var(--mf-ink)' }}>{item.title}</h2>
+                  <div className="mf-row" style={{ flexWrap: 'wrap' }}>
                     <Badge tone={item.payStatus === 'PAID' ? 'success' : 'warning'}>{item.payStatus} · {item.engagementType}</Badge>
                     <Badge tone="neutral">{item.projectFormat}</Badge>
                   </div>
                 </div>
-                <div className="mf-muted">{item.projectTitle} · {item.craftLabel} · {item.region} · {item.language}</div>
-                {item.duties && <p style={{ margin: 0, fontSize: '0.9rem' }}>{item.duties}</p>}
-                <div className="mf-row-between">
-                  <strong>{formatPay(item)}</strong>
-                  <span className="mf-row" style={{ color: 'var(--mf-primary)', fontSize: '0.86rem', fontWeight: 600 }}>
+                <div className="mf-row" style={{ flexWrap: 'wrap', gap: '0.4rem' }}>
+                  <span className="mf-atelier-chip-mono">{item.projectTitle}</span>
+                  <span className="mf-atelier-chip-mono">{item.craftLabel}</span>
+                  <span className="mf-atelier-chip-mono">{item.region}</span>
+                  <span className="mf-atelier-chip-mono">{item.language}</span>
+                </div>
+                {item.duties && <p className="mf-muted" style={{ margin: 0, fontSize: '0.9rem' }}>{item.duties}</p>}
+                <div className="mf-row-between" style={{ paddingTop: '0.55rem', borderTop: '1px solid var(--mf-border)', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <strong className="mf-atelier-mono" style={{ fontSize: '0.88rem' }}>{formatPay(item)}</strong>
+                  <span className="mf-row" style={{ color: 'var(--mf-primary)', fontSize: '0.84rem', fontWeight: 600 }}>
                     View &amp; draft application <ArrowRight size={14} />
                   </span>
                 </div>
               </Link>
             ))}
-            {nextCursor && (
+            {canShowMore && (
               <div style={{ textAlign: 'center' }}>
-                <button type="button" className="mf-btn mf-btn-secondary" disabled={busy} onClick={() => void runSearch(undefined, nextCursor)}>
-                  Load next page (keyset cursor)
+                <button type="button" className="mf-btn mf-btn-secondary" disabled={busy || !canShowMore} onClick={() => void runSearch(currentFilters, nextCursor)}>
+                  Show more
                 </button>
               </div>
             )}
@@ -189,29 +447,61 @@ export default function SearchPage() {
         </TabsContent>
 
         <TabsContent value="creators">
-          <div className="mf-grid-2">
-            {profiles.length === 0 ? (
-              <div className="mf-card mf-muted">No opted-in public creators match these filters yet. Only verified profiles with handles appear here (legal names &amp; contacts never exposed).</div>
-            ) : profiles.map(p => (
-              <Link
-                key={p.accountId}
-                href={`/u/${encodeURIComponent(p.handle)}`}
-                className="mf-card mf-stack-sm"
-                style={{ textDecoration: 'none', color: 'inherit' }}
-              >
-                <div className="mf-row-between">
-                  <strong>{p.stageName}</strong>
-                  <Badge tone="info">{p.craftLabel ?? p.craftId}</Badge>
-                </div>
-                <div className="mf-muted">@{p.handle}{p.region ? ` · ${p.region}` : ''}{p.workMode ? ` (${p.workMode})` : ''}</div>
-                {p.bio && <p style={{ margin: 0, fontSize: '0.9rem' }}>{p.bio}</p>}
-                <div className="mf-row-between">
-                  <span className="mf-hint">{p.languages.join(', ') || 'Languages not listed'}</span>
-                  <span className="mf-hint">{p.clearedPortfolioCount} cleared items</span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          {!hasResolvedCurrent && (busy || searchState.isStale) ? (
+            <div className="mf-atelier-card">
+              <Skeleton count={3} label={t('loading')} />
+            </div>
+          ) : profiles.length === 0 ? (
+            <EmptyState title={copy.noCreatorsTitle} body={copy.noCreatorsBody} />
+          ) : (
+            <div className="mf-atelier-crew-grid">
+              {profiles.map((p, idx) => {
+                const initials = extractInitials(p.stageName || p.handle || 'MF');
+                const avatarTone = idx % 3 === 1 ? 'prussian' : idx % 3 === 2 ? 'copper' : undefined;
+                return (
+                  <Link
+                    key={p.accountId}
+                    href={`/u/${encodeURIComponent(p.handle)}`}
+                    className="mf-atelier-crew-card"
+                  >
+                    <div className="mf-stack-sm">
+                      <div className="mf-row-between" style={{ alignItems: 'flex-start', gap: '0.6rem' }}>
+                        <div className="mf-row" style={{ gap: '0.75rem', minWidth: 0 }}>
+                          <span
+                            className="mf-atelier-avatar-tile"
+                            data-tone={avatarTone}
+                            data-script={/[\u0900-\u0d7f]/.test(initials) ? 'indic' : undefined}
+                            aria-hidden="true"
+                          >
+                            {initials}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <strong style={{ display: 'block', fontSize: '1rem', overflowWrap: 'anywhere' }}>{p.stageName}</strong>
+                            <span className="mf-hint mf-atelier-mono">@{p.handle}</span>
+                          </div>
+                        </div>
+                        <Badge tone="info">{p.craftLabel ?? p.craftId}</Badge>
+                      </div>
+                      <div className="mf-row" style={{ flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {p.region && <span className="mf-atelier-chip-mono">{p.region}</span>}
+                        {p.workMode && <span className="mf-atelier-chip-mono">{p.workMode}</span>}
+                        {p.languages.slice(0, 3).map((lang) => (
+                          <span key={lang} className="mf-atelier-chip-mono">{lang}</span>
+                        ))}
+                      </div>
+                      {p.bio && <p className="mf-muted" style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.48 }}>{p.bio}</p>}
+                    </div>
+                    <div className="mf-row-between" style={{ paddingTop: '0.65rem', borderTop: '1px solid var(--mf-border)', flexWrap: 'wrap', gap: '0.4rem' }}>
+                      <span className="mf-hint mf-atelier-mono">{p.clearedPortfolioCount} cleared items</span>
+                      <span className="mf-row" style={{ color: 'var(--mf-primary)', fontSize: '0.82rem', fontWeight: 600 }}>
+                        View card <ArrowRight size={13} />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>

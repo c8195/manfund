@@ -1,7 +1,7 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -28,11 +28,33 @@ export function clearAccountQueryCache() {
   browserQueryClient?.clear();
 }
 
-export function QueryProvider({ children }: { children: ReactNode }) {
-  const [client] = useState(() =>
-    typeof window === 'undefined'
-      ? makeQueryClient()
-      : (browserQueryClient ?? (browserQueryClient = makeQueryClient())),
+export function resetAccountQueryClient(): QueryClient {
+  browserQueryClient?.clear();
+  browserQueryClient = makeQueryClient();
+  return browserQueryClient;
+}
+
+export function QueryProvider({ children, accountKey = 'signed-out' }: { children: ReactNode; accountKey?: string }) {
+  const client = useMemo(() => {
+    if (typeof window === 'undefined') return makeQueryClient();
+    browserQueryClient?.clear();
+    browserQueryClient = makeQueryClient();
+    return browserQueryClient;
+    // Intentionally recreate a fresh QueryClient whenever accountKey changes (zero cross-account cache bleed).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountKey]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined') {
+        client.clear();
+      }
+    };
+  }, [client]);
+
+  return (
+    <QueryClientProvider key={accountKey} client={client}>
+      {children}
+    </QueryClientProvider>
   );
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

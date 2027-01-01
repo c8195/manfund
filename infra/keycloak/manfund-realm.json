@@ -7,6 +7,12 @@
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "verifyEmail": true,
+  "accessTokenLifespan": 3600,
+  "ssoSessionIdleTimeout": 43200,
+  "ssoSessionMaxLifespan": 86400,
+  "passwordPolicy": "hashAlgorithm(argon2) and hashIterations(5) and length(12)",
+  "actionTokenGeneratedByUserLifespan": 900,
+  "actionTokenGeneratedByAdminLifespan": 900,
   "smtpServer": {
     "host": "mailpit",
     "port": "1025",

@@ -16,7 +16,7 @@ PNG_BYTES = base64.b64decode(
 
 
 def check_a11y(page, route_label):
-    page.add_script_tag(content=axe_source)
+    page.evaluate(axe_source)
     result = page.evaluate("""async () => {
         const res = await axe.run(document);
         return res.violations.filter(v => v.impact === 'critical' || v.impact === 'serious')

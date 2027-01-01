@@ -5,6 +5,7 @@ import { createContextualHelp } from './contextual-help.mjs';
 import { createProfileStore } from './profiles.mjs';
 import { createBadgesAndTaxonomy } from './badges-taxonomy.mjs';
 import { postgresProfile } from './postgres-profile.mjs';
+import { resolveTraceId, sendApiResponse, sendProblem } from '../platform/http-middleware.mjs';
 
 const profileOpenApiRaw = readFileSync(new URL('../../openapi/profile.json', import.meta.url), 'utf8');
 
@@ -58,10 +59,12 @@ export function createProfileHttpHandler({ authPool } = {}) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const path = url.pathname;
     const method = (req.method || 'GET').toUpperCase();
+    const traceId = resolveTraceId(req);
+    const send = (status, body) => sendApiResponse(res, status, body, { traceId });
 
     try {
       if (method === 'GET' && path === '/api/v1/profile/openapi.json') {
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-correlation-id': traceId });
         res.end(profileOpenApiRaw);
         return;
       }
@@ -77,7 +80,7 @@ export function createProfileHttpHandler({ authPool } = {}) {
           handle: url.searchParams.get('handle'),
           department: url.searchParams.get('department'), q: url.searchParams.get('q'),
         });
-        return sendJson(res, status, data);
+        return send(status, data);
       }
       if (method === 'POST' && path === '/api/v1/profile/handles/reserve') {
         const body = await readJson(req);
@@ -86,7 +89,14 @@ export function createProfileHttpHandler({ authPool } = {}) {
       }
       if (method === 'POST' && path === '/api/v1/profile/onboarding/step') {
         const body = await readJson(req);
-        return sendJson(res, 200, wizard.saveStep({ accountId: body.accountId, step: body.step, data: body.data }));
+        const result = body.skip === true
+          ? wizard.skipStep({ accountId: body.accountId, step: body.step, data: body.data })
+          : wizard.saveStep({ accountId: body.accountId, step: body.step, data: body.data });
+        return sendJson(res, 200, result);
+      }
+      if (method === 'GET' && path === '/api/v1/profile/onboarding/resume') {
+        const accountId = url.searchParams.get('accountId') || '';
+        return sendJson(res, 200, wizard.resume({ accountId }));
       }
       if (method === 'POST' && path === '/api/v1/profile/help/case') {
         const body = await readJson(req);
@@ -108,7 +118,7 @@ export function createProfileHttpHandler({ authPool } = {}) {
     } catch (err) {
       const code = String(err?.message || 'INVALID_REQUEST');
       const status = code === 'PROFILE_NOT_FOUND' ? 404 : code === 'PRIVILEGE_ESCALATION_DENIED' ? 403 : 400;
-      return sendJson(res, status, { error: /^[A-Z_]+$/.test(code) ? code : 'INVALID_REQUEST' });
+      return sendProblem(res, { status, code, traceId });
     }
   };
 }

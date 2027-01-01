@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { databaseIdentityGuardSql } from '../platform/runtime-config.mjs';
 import sharp from 'sharp';
 import { getCraftById } from '../profile/craft-schemas.mjs';
 import { PROJECT_TYPES, validateCompensation } from './opportunities.mjs';
@@ -23,6 +24,103 @@ const ALLOWED_TRANSITIONS = {
   PAUSED: new Set(['PUBLISHED', 'CLOSED']),
   CLOSED: new Set([]),
 };
+
+export const ALLOWED_PAY_STATUSES = new Set(['PAID', 'UNPAID']);
+export const ALLOWED_PROJECT_FORMATS = new Set(PROJECT_TYPES);
+
+export function escapeLike(value) {
+  return String(value ?? '').replace(/[\\%_]/g, '\\$&');
+}
+
+function normalizeSearchParams(params) {
+  if (params instanceof URLSearchParams) return params;
+  if (params && typeof params === 'object') {
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null) sp.set(k, String(v));
+    }
+    return sp;
+  }
+  return new URLSearchParams();
+}
+
+export function validateOpportunitiesSearchParams(paramsInput) {
+  const params = normalizeSearchParams(paramsInput);
+  const q = String(params.get('q') ?? '').trim();
+  const craftId = String(params.get('craftId') ?? '').trim();
+  const department = String(params.get('department') ?? '').trim();
+  const language = String(params.get('language') ?? '').trim().toLowerCase();
+  const region = String(params.get('region') ?? '').trim();
+  const payStatus = String(params.get('payStatus') ?? '').trim().toUpperCase();
+  const format = String(params.get('format') ?? '').trim().toLowerCase();
+
+  if (payStatus && !ALLOWED_PAY_STATUSES.has(payStatus)) {
+    throw new Denied('INVALID_PAY_STATUS', 400);
+  }
+  if (format && !ALLOWED_PROJECT_FORMATS.has(format)) {
+    throw new Denied('INVALID_FORMAT', 400);
+  }
+
+  const rawLimit = params.get('limit');
+  let limit = 10;
+  if (rawLimit !== null && String(rawLimit).trim() !== '') {
+    const trimmed = String(rawLimit).trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Denied('INVALID_LIMIT', 400);
+    }
+    const parsedLimit = Number(trimmed);
+    if (!Number.isSafeInteger(parsedLimit) || parsedLimit < 1) {
+      throw new Denied('INVALID_LIMIT', 400);
+    }
+    limit = Math.min(parsedLimit, 50);
+  }
+
+  const cursorRaw = params.get('cursor');
+  return { q, craftId, department, language, region, payStatus, format, limit, cursorRaw };
+}
+
+export function buildOpportunitiesWhere({
+  craftId = '',
+  department = '',
+  language = '',
+  region = '',
+  payStatus = '',
+  format = '',
+  tsQueryText = '',
+  terms = [],
+} = {}) {
+  if (payStatus && !ALLOWED_PAY_STATUSES.has(payStatus)) {
+    throw new Denied('INVALID_PAY_STATUS', 400);
+  }
+  if (format && !ALLOWED_PROJECT_FORMATS.has(format)) {
+    throw new Denied('INVALID_FORMAT', 400);
+  }
+
+  const clauses = [];
+  const args = [];
+  const push = (val) => {
+    args.push(val);
+    return `$${args.length}`;
+  };
+
+  if (craftId) clauses.push(`craft_id = ${push(craftId)}`);
+  if (department) clauses.push(`department = ${push(department)}`);
+  if (language) clauses.push(`lower(language) = ${push(language)}`);
+  if (region) clauses.push(`lower(region) = lower(${push(region)})`);
+  if (payStatus) clauses.push(`pay_status = ${push(payStatus)}`);
+  if (format) clauses.push(`project_format = ${push(format)}`);
+
+  let rankExpr = '1.0::real';
+  if (tsQueryText) {
+    const qArg = push(tsQueryText);
+    const aliasArg = push(terms);
+    rankExpr = `GREATEST(ts_rank(search_vector, websearch_to_tsquery('simple', ${qArg})), CASE WHEN craft_aliases && ${aliasArg}::text[] OR craft_id = ANY(${aliasArg}::text[]) THEN 0.5 ELSE 0.0 END)::real`;
+    clauses.push(`(search_vector @@ websearch_to_tsquery('simple', ${qArg}) OR craft_aliases && ${aliasArg}::text[] OR craft_id = ANY(${aliasArg}::text[]))`);
+  }
+
+  const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  return { clauses, args, rankExpr, whereSql };
+}
 
 class Denied extends Error {
   constructor(code, status = 400) {
@@ -61,7 +159,7 @@ export async function postgresOpportunities(pool, request) {
     await client.query('BEGIN');
     await client.query('SET LOCAL search_path = pg_catalog, mf_opportunities, mf_assessments, mf_profile, mf_identity');
     await client.query("SET LOCAL statement_timeout = '3s'");
-    const guard = await client.query(`SELECT current_database()='manfund_synthetic'
+    const guard = await client.query(`SELECT ${databaseIdentityGuardSql()}
       AND current_user='mf_auth'
       AND row_security_active('mf_opportunities.project'::regclass)
       AND row_security_active('mf_opportunities.episode'::regclass)
@@ -82,6 +180,7 @@ export async function postgresOpportunities(pool, request) {
     if (error?.code === '22023') return [400, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'INVALID_REQUEST' }];
     if (error?.message?.includes('EPISODES_SERIES_ONLY')) return [400, { error: 'EPISODES_SERIES_ONLY' }];
     if (error?.code === '40001') return [409, { error: 'REVISION_CONFLICT' }];
+    if (error?.code === '23P01') return [409, { error: /^[A-Z0-9_]+$/.test(error.message) ? error.message : 'CONFLICT' }];
     if (error?.code === '23505') return [409, { error: 'DUPLICATE_RECORD' }];
     if (error?.code === '22P02') return [400, { error: 'INVALID_IDENTIFIER' }];
     return unavailable;
@@ -116,17 +215,27 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
   if (route === 'search' && method === 'GET') {
     const auth = token ? await resolveSession(client, token) : null;
     const scopeKey = auth ? auth.id : 'anon';
-    const q = String(params.get('q') ?? '').trim();
-    const craftId = String(params.get('craftId') ?? '').trim();
-    const department = String(params.get('department') ?? '').trim();
-    const language = String(params.get('language') ?? '').trim().toLowerCase();
-    const region = String(params.get('region') ?? '').trim();
-    const payStatus = String(params.get('payStatus') ?? '').trim().toUpperCase();
-    const format = String(params.get('format') ?? '').trim().toLowerCase();
-    const limit = Math.min(Math.max(Number(params.get('limit') ?? 10), 1), 50);
-    const cursorRaw = params.get('cursor');
+    const {
+      q,
+      craftId,
+      department,
+      language,
+      region,
+      payStatus,
+      format,
+      limit,
+      cursorRaw,
+    } = validateOpportunitiesSearchParams(params);
 
-    const filterKey = JSON.stringify({ q, craftId, department, language, region, payStatus, format });
+    const filterKey = JSON.stringify({
+      q: q.toLowerCase(),
+      craftId,
+      department,
+      language,
+      region: region.toLowerCase(),
+      payStatus,
+      format,
+    });
     let cursor = null;
     if (cursorRaw) {
       try {
@@ -138,26 +247,16 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
 
     const terms = expandMultilingualQuery(q);
     const tsQueryText = terms.length > 0 ? terms.map(t => t.replace(/[':&|!()]/g, '')).filter(Boolean).join(' OR ') : '';
-    const clauses = [];
-    const args = [];
-    const push = val => { args.push(val); return `$${args.length}`; };
-
-    if (craftId) clauses.push(`craft_id = ${push(craftId)}`);
-    if (department) clauses.push(`department = ${push(department)}`);
-    if (language) clauses.push(`lower(language) = ${push(language)}`);
-    if (region) clauses.push(`lower(region) = lower(${push(region)})`);
-    if (payStatus) clauses.push(`pay_status = ${push(payStatus)}`);
-    if (format) clauses.push(`project_format = ${push(format)}`);
-
-    let rankExpr = '1.0::real';
-    if (tsQueryText) {
-      const qArg = push(tsQueryText);
-      const aliasArg = push(terms);
-      rankExpr = `GREATEST(ts_rank(search_vector, websearch_to_tsquery('simple', ${qArg})), CASE WHEN craft_aliases && ${aliasArg}::text[] OR craft_id = ANY(${aliasArg}::text[]) THEN 0.5 ELSE 0.0 END)::real`;
-      clauses.push(`(search_vector @@ websearch_to_tsquery('simple', ${qArg}) OR craft_aliases && ${aliasArg}::text[] OR craft_id = ANY(${aliasArg}::text[]))`);
-    }
-
-    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const { clauses, args, rankExpr, whereSql } = buildOpportunitiesWhere({
+      craftId,
+      department,
+      language,
+      region,
+      payStatus,
+      format,
+      tsQueryText,
+      terms,
+    });
     const countRow = await one(`SELECT count(*)::int AS total FROM mf_opportunities.public_search_opportunities ${whereSql}`, ...args);
 
     let cursorSql = '';
@@ -202,8 +301,8 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (language) profClauses.push(`${pPush(language)} = ANY(languages)`);
     if (terms.length > 0) {
       const tArg = pPush(terms);
-      const qLike = pPush(`%${q.toLowerCase()}%`);
-      profClauses.push(`(craft_id = ANY(${tArg}::text[]) OR craft_aliases && ${tArg}::text[] OR lower(stage_name) LIKE ${qLike} OR lower(coalesce(bio, '')) LIKE ${qLike} OR lower(handle) LIKE ${qLike})`);
+      const qLike = pPush(`%${escapeLike(q.toLowerCase())}%`);
+      profClauses.push(`(craft_id = ANY(${tArg}::text[]) OR craft_aliases && ${tArg}::text[] OR lower(stage_name) LIKE ${qLike} ESCAPE '\\' OR lower(coalesce(bio, '')) LIKE ${qLike} ESCAPE '\\' OR lower(handle) LIKE ${qLike} ESCAPE '\\')`);
     }
     const profWhere = profClauses.length ? `WHERE ${profClauses.join(' AND ')}` : '';
     const profileRows = await run(
@@ -327,9 +426,9 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     }];
   }
 
-  // Real sharp watermark preview endpoint (MF-090) — distinct bytes + SHA-256 per evaluator
+  // Real sharp watermark preview endpoint (MF-090) — distinct bytes + SHA-256 per evaluator + optional DB persist (B-12)
   if (route === 'assessments/watermark' && method === 'POST') {
-    await resolveSession(client, token);
+    const auth = await resolveSession(client, token);
     const alias = String(body.evaluatorAlias ?? '').trim();
     if (!alias) throw new Denied('EVALUATOR_ALIAS_REQUIRED', 400);
     const base = await createSampleFixturePng();
@@ -337,11 +436,36 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
       evaluatorAlias: alias,
       projectLabel: String(body.projectLabel ?? 'MAN-FUND SAMPLE').slice(0, 48),
     });
+    let persisted = false;
+    const attemptId = String(body.attemptId ?? '').trim();
+    if (auth && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(attemptId)) {
+      const owned = await one(
+        `SELECT att.id FROM mf_assessments.attempt att
+         JOIN mf_assessments.assessment_task t ON t.id = att.task_id
+         WHERE att.id = $1 AND t.owner_id = $2`,
+        attemptId,
+        auth.id,
+      );
+      if (owned) {
+        await query(
+          `INSERT INTO mf_assessments.watermarked_sample (id, attempt_id, owner_id, evaluator_alias, derivative_sha256)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (attempt_id, evaluator_alias) DO UPDATE SET derivative_sha256 = EXCLUDED.derivative_sha256`,
+          randomUUID(),
+          attemptId,
+          auth.id,
+          marked.evaluatorAlias,
+          marked.sha256,
+        );
+        persisted = true;
+      }
+    }
     return [200, {
       evaluatorAlias: marked.evaluatorAlias,
       sha256: marked.sha256,
       contentType: marked.contentType,
       originalUrl: null,
+      persisted,
       dataUrl: `data:image/png;base64,${marked.bytes.toString('base64')}`,
     }];
   }
@@ -365,6 +489,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         publisherVerified: p.publisher_verified,
         photoIdLiveMatch: p.photo_id_live_match,
         evidenceStatus: p.evidence_status,
+        evidenceNote: p.evidence_note ?? '',
         evidenceRef: p.evidence_ref,
         requiresVault: false,
         version: p.version,
@@ -376,6 +501,22 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
   }
 
   if (route === 'projects' && method === 'POST') {
+    if (body.projectId && body.action) {
+      const action = String(body.action).trim().toUpperCase();
+      if (!['SUBMIT', 'APPEAL'].includes(action)) throw new Denied('INVALID_VERIFICATION_ACTION', 400);
+      if (!Number.isInteger(body.expectedVersion) || body.expectedVersion < 1) {
+        throw new Denied('EXPECTED_VERSION_REQUIRED', 400);
+      }
+      const res = await one(
+        'SELECT mf_opportunities.submit_project_verification($1, $2::uuid, $3::integer, $4, $5) AS result',
+        digest(token),
+        String(body.projectId).trim(),
+        body.expectedVersion,
+        action,
+        String(body.note ?? '').trim(),
+      );
+      return [200, res?.result ?? {}];
+    }
     if (!account.age_eligible || !account.email_verified_at || !account.phone_verified_at) {
       throw new Denied('REGISTRATION_INCOMPLETE', 403);
     }
@@ -515,6 +656,16 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
   if (route === 'assessments/tasks' && method === 'GET') {
     const tasks = await run('SELECT * FROM mf_assessments.assessment_task WHERE owner_id=$1 ORDER BY created_at DESC', id);
     const invites = await run('SELECT * FROM mf_assessments.room_invite WHERE owner_id=$1 OR applicant_id=$1 ORDER BY created_at DESC', id);
+    const attempts = await run(
+      `SELECT att.id, att.task_id, att.applicant_id, att.status, att.submission_summary,
+              hr.handle_canonical AS applicant_handle
+       FROM mf_assessments.attempt att
+       JOIN mf_assessments.assessment_task t ON t.id = att.task_id
+       LEFT JOIN mf_profile.handle_reservation hr ON hr.account_id = att.applicant_id
+       WHERE t.owner_id = $1 OR att.applicant_id = $1
+       ORDER BY att.created_at DESC`,
+      id,
+    );
     return [200, {
       tasks: tasks.map(t => ({
         id: t.id, opportunityId: t.opportunity_id, title: t.title, craftId: t.craft_id,
@@ -526,6 +677,11 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         id: inv.id, taskId: inv.task_id, applicantId: inv.applicant_id,
         assignedAssetIds: inv.assigned_asset_ids, expiresAt: inv.expires_at.getTime(),
         confersVaultMembership: false,
+      })),
+      attempts: attempts.map(att => ({
+        id: att.id, taskId: att.task_id, applicantId: att.applicant_id,
+        applicantHandle: att.applicant_handle ?? null,
+        status: att.status, submissionSummary: att.submission_summary,
       })),
     }];
   }
@@ -618,7 +774,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
         existing.id, coverNote, basis,
       );
     } else {
-      const visible = await one('SELECT id FROM mf_opportunities.published_role_calls WHERE id=$1', oppId);
+      const visible = await one('SELECT id FROM mf_opportunities.public_search_opportunities WHERE id=$1', oppId);
       if (!visible) throw new Denied('OPPORTUNITY_NOT_OPEN', 409);
       saved = await one(
         'INSERT INTO mf_opportunities.application_draft(id, opportunity_id, applicant_id, cover_note, qualifying_basis) VALUES ($1,$2,$3,$4,$5) RETURNING *',
@@ -634,7 +790,7 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (!draft) throw new Denied('DRAFT_NOT_FOUND', 404);
     // DEF-011: Prevent duplicate submission replay overwriting timestamps.
     if (draft.status !== 'DRAFT') throw new Denied('ALREADY_SUBMITTED', 409);
-    const open = await one('SELECT id FROM mf_opportunities.published_role_calls WHERE id=$1', draft.opportunity_id);
+    const open = await one('SELECT id FROM mf_opportunities.public_search_opportunities WHERE id=$1', draft.opportunity_id);
     if (!open) {
       // Preserve saved draft intact when role call pauses or closes (AT-MF-080)
       throw new Denied('OPPORTUNITY_NOT_OPEN', 409);
@@ -650,8 +806,13 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     const taskId = String(body.taskId ?? '').trim();
     const summary = String(body.submissionSummary ?? '').trim();
     if (!taskId || !summary) throw new Denied('INVALID_ATTEMPT', 400);
-    const t = await one('SELECT id, status FROM mf_assessments.assessment_task WHERE id=$1', taskId);
+    const t = await one('SELECT id, opportunity_id, status FROM mf_assessments.assessment_task WHERE id=$1', taskId);
     if (!t || t.status !== 'OPEN') throw new Denied('TASK_NOT_OPEN', 409);
+    const hidden = await one(
+      "SELECT mf_governance.is_target_hidden('OPPORTUNITY', $1::uuid) AS hidden",
+      t.opportunity_id,
+    );
+    if (hidden?.hidden) throw new Denied('TASK_NOT_OPEN', 409);
     const row = await one(
       'INSERT INTO mf_assessments.attempt(id, task_id, applicant_id, submission_summary) VALUES ($1,$2,$3,$4) RETURNING *',
       randomUUID(), taskId, id, summary,
@@ -714,6 +875,20 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     return [201, appeal.result];
   }
 
+  if (route === 'assessments/appeal/decide' && method === 'POST') {
+    const appealId = String(body.appealId ?? '').trim();
+    const decision = String(body.decision ?? '').trim().toUpperCase();
+    const note = String(body.note ?? '').trim();
+    if (!appealId || !['UPHELD', 'OVERTURNED', 'REMANDED'].includes(decision)) {
+      throw new Denied('INVALID_APPEAL_DECISION', 400);
+    }
+    const decided = await one(
+      'SELECT mf_assessments.decide_appeal($1, $2::uuid, $3, $4) AS result',
+      digest(token), appealId, decision, note,
+    );
+    return [200, decided.result];
+  }
+
   if (route === 'assessments/room-open' && method === 'POST') {
     const inviteId = String(body.inviteId ?? '').trim();
     const assetId = String(body.assetId ?? '').trim();
@@ -722,7 +897,19 @@ async function dispatch(client, { route, method = 'GET', token, body = {}, param
     if (inv.expires_at.getTime() <= Date.now()) throw new Denied('ROOM_EXPIRED', 403);
     if (body.listVault === true) throw new Denied('VAULT_ACCESS_DENIED', 403);
     if (!inv.assigned_asset_ids.includes(assetId)) throw new Denied('ASSET_NOT_ASSIGNED', 403);
-    return [200, { allowed: true, assetId, confersVaultMembership: false, expiresAt: inv.expires_at.getTime() }];
+    const alias = `MF-RM-${createHash('sha256').update(`${id}:${assetId}`).digest('hex').slice(0, 8).toUpperCase()}`;
+    const base = await createSampleFixturePng();
+    const marked = await watermarkWorkSample(base, { evaluatorAlias: alias, projectLabel: 'ASSESSMENT ROOM' });
+    return [200, {
+      allowed: true,
+      assetId,
+      confersVaultMembership: false,
+      expiresAt: inv.expires_at.getTime(),
+      viewerAlias: marked.evaluatorAlias,
+      sha256: marked.sha256,
+      contentType: marked.contentType,
+      imageDataUrl: `data:image/png;base64,${marked.bytes.toString('base64')}`,
+    }];
   }
 
   throw new Denied('NOT_FOUND', 404);

@@ -1,10 +1,14 @@
 'use client';
 
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Clock3, FileSignature, Lock } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge } from '../../components/ui';
-import { apiFetch, formatApiError } from '../../lib/api';
+import { useEffect } from 'react';
+import { Alert, Badge, EmptyState, Skeleton } from '../../components/ui';
+import { apiGet, formatApiError } from '../../lib/api';
+import { useAuth } from '../../lib/auth-context';
+import { useI18n } from '../../lib/i18n';
+import { formatOfferCompensation } from '../../lib/offer-diff';
 
 interface OfferSummary {
   id: string;
@@ -59,41 +63,56 @@ const ENG_TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger' | 'i
 };
 
 export default function EngagementsOverviewPage() {
-  const [offers, setOffers] = useState<OfferSummary[]>([]);
-  const [engagements, setEngagements] = useState<EngagementSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { account, addRealtimeListener } = useAuth();
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const accountId = account?.accountId ?? 'anon';
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    const [oRes, eRes] = await Promise.all([
-      apiFetch<{ offers: OfferSummary[] }>('engagements/offers'),
-      apiFetch<{ engagements: EngagementSummary[] }>('engagements/engagements'),
-    ]);
-    setLoading(false);
-    if (oRes.ok) setOffers(oRes.data.offers ?? []);
-    else setError(formatApiError(oRes.error, oRes.status));
-    if (eRes.ok) setEngagements(eRes.data.engagements ?? []);
-  }, []);
+  const engQuery = useQuery({
+    queryKey: ['engagements-overview', accountId],
+    queryFn: async () => {
+      const [oRes, eRes] = await Promise.all([
+        apiGet<'engagements/offers', { offers: OfferSummary[] }>('engagements/offers'),
+        apiGet<'engagements/engagements', { engagements: EngagementSummary[] }>('engagements/engagements'),
+      ]);
+      if (!oRes.ok) {
+        return {
+          offers: [] as OfferSummary[],
+          engagements: [] as EngagementSummary[],
+          error: formatApiError(oRes.error, oRes.status),
+        };
+      }
+      return {
+        offers: oRes.data.offers ?? [],
+        engagements: eRes.ok ? (eRes.data.engagements ?? []) : [],
+        error: null as string | null,
+      };
+    },
+  });
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    return addRealtimeListener((env) => {
+      if (env.event.startsWith('notification.')) {
+        void queryClient.invalidateQueries({ queryKey: ['engagements-overview', accountId] });
+      }
+    });
+  }, [accountId, addRealtimeListener, queryClient]);
+
+  const offers = engQuery.data?.offers ?? [];
+  const engagements = engQuery.data?.engagements ?? [];
+  const error = engQuery.data?.error ?? null;
 
   return (
     <div style={{ maxWidth: 960, margin: '0 auto' }} className="mf-stack">
       <div className="mf-row-between" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <p className="mf-eyebrow">B07 · Offers &amp; Studio Vault onboarding</p>
-          <h1 className="mf-h1">Offers &amp; Onboarding</h1>
-          <p className="mf-lead">
-            Negotiate exact offer terms outside Studio Vault, accept with cryptographic version checks, and complete all 8 onboarding steps before workspace access opens.
-          </p>
+          <h1 className="mf-h1">{t('engagementsTitle')}</h1>
+          <p className="mf-lead">{t('engagementsSubtitle')}</p>
         </div>
         <div className="mf-row">
-          <Link href="/applications" className="mf-btn mf-btn-secondary mf-btn-sm">Applications</Link>
-          <Link href="/vault" className="mf-btn mf-btn-primary mf-btn-sm">Studio Vault</Link>
+          <Link href="/applications" className="mf-btn mf-btn-secondary mf-btn-sm">{t('navApplications')}</Link>
+          <Link href="/vault" className="mf-btn mf-btn-primary mf-btn-sm">{t('navVault')}</Link>
         </div>
       </div>
 
@@ -104,8 +123,10 @@ export default function EngagementsOverviewPage() {
         Accepting an offer creates a <strong>pending onboarding case</strong> only. Zero protected script or Vault access is granted until all 8 steps and owner approval complete.
       </Alert>
 
-      {loading ? (
-        <div className="mf-card">Loading offers and onboarding cases…</div>
+      {engQuery.isLoading ? (
+        <div className="mf-card">
+          <Skeleton count={4} label={t('loading')} />
+        </div>
       ) : (
         <div className="mf-stack">
           <section className="mf-card mf-stack">
@@ -116,14 +137,16 @@ export default function EngagementsOverviewPage() {
               </h2>
             </div>
             {offers.length === 0 ? (
-              <div className="mf-card-subtle mf-stack-sm" style={{ textAlign: 'center', padding: '1.5rem' }}>
-                <strong>No offers yet</strong>
-                <p className="mf-hint" style={{ margin: 0 }}>Shortlisted or interviewing applications can move to an offer from the Applications page once verified identity and a READY Studio Vault exist.</p>
-                <div><Link href="/applications" className="mf-btn mf-btn-secondary mf-btn-sm">Open Applications</Link></div>
-              </div>
+              <EmptyState
+                title="No offers yet"
+                body="Shortlisted or interviewing applications can move to an offer from the Applications page once verified identity and a READY Studio Vault exist."
+                action={<Link href="/applications" className="mf-btn mf-btn-secondary mf-btn-sm">Open Applications</Link>}
+              />
             ) : (
               <div className="mf-stack-sm">
-                {offers.map((o) => (
+                {offers.map((o) => {
+                  const comp = formatOfferCompensation(o.comparison);
+                  return (
                   <div key={o.id} className="mf-card-subtle mf-row-between" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
                     <div>
                       <div className="mf-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -140,6 +163,11 @@ export default function EngagementsOverviewPage() {
                         {o.department} · Revision v{o.version}
                         {o.deadlineUtc ? ` · Deadline ${new Date(o.deadlineUtc).toLocaleString()}` : ''}
                       </div>
+                      {comp && (
+                        <div className="mf-hint" data-testid="offer-list-compensation">
+                          Original: {comp.advertised} · Negotiated: <strong>{comp.negotiated}</strong>
+                        </div>
+                      )}
                     </div>
                     <div className="mf-row">
                       {o.engagementId && (
@@ -152,7 +180,8 @@ export default function EngagementsOverviewPage() {
                       </Link>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -163,10 +192,10 @@ export default function EngagementsOverviewPage() {
               Onboarding cases ({engagements.length})
             </h2>
             {engagements.length === 0 ? (
-              <div className="mf-card-subtle mf-stack-sm" style={{ textAlign: 'center', padding: '1.5rem' }}>
-                <strong>No onboarding cases</strong>
-                <p className="mf-hint" style={{ margin: 0 }}>Accepted offers create a step-by-step onboarding case here.</p>
-              </div>
+              <EmptyState
+                title="No onboarding cases"
+                body="Accepted offers create a step-by-step onboarding case here."
+              />
             ) : (
               <div className="mf-stack-sm">
                 {engagements.map((e) => (

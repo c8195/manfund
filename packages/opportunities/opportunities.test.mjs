@@ -143,3 +143,46 @@ test('AT-MF-120 only series supports episode hierarchy; all formats enforce same
   assert.equal(ep.episodeNumber, 1);
   assert.equal(series.requiresVault, false);
 });
+
+test('J12 project verification state machine covers SUBMITTED, CORRECTION, APPROVED, REJECTED, and APPEAL without owner self-approval', () => {
+  const mgr = createProjectManager();
+  const project = mgr.createProject({ ownerId: 'owner-1', title: 'Delta Dawn', format: 'film', region: 'Hyderabad', primaryLanguage: 'telugu' });
+  assert.equal(project.evidenceStatus, 'PENDING');
+
+  // Owner cannot self-approve
+  assert.throws(
+    () => mgr.setProjectVerification({ projectId: project.id, publisherVerified: true, photoIdLiveMatch: true, evidenceStatus: 'APPROVED', reviewerRole: 'OWNER' }),
+    /REVIEWER_AUTHORITY_REQUIRED/,
+  );
+
+  // PENDING -> SUBMITTED -> CORRECTION -> SUBMITTED -> REJECTED -> APPEAL -> APPROVED
+  const sub1 = mgr.submitProjectVerification({ ownerId: 'owner-1', projectId: project.id, expectedVersion: 1, action: 'SUBMIT', note: 'Initial submission' });
+  assert.equal(sub1.evidenceStatus, 'SUBMITTED');
+
+  const corr = mgr.setProjectVerification({ projectId: project.id, publisherVerified: false, photoIdLiveMatch: false, evidenceStatus: 'CORRECTION', evidenceNote: 'Attach clearer call sheet.', reviewerRole: 'TRUST_OFFICER' });
+  assert.equal(corr.evidenceStatus, 'CORRECTION');
+
+  // Wrong owner cannot resubmit
+  assert.throws(
+    () => mgr.submitProjectVerification({ ownerId: 'other-owner', projectId: project.id, expectedVersion: corr.version, action: 'SUBMIT' }),
+    /FORBIDDEN/,
+  );
+
+  const sub2 = mgr.submitProjectVerification({ ownerId: 'owner-1', projectId: project.id, expectedVersion: corr.version, action: 'SUBMIT', note: 'Updated call sheet' });
+  assert.equal(sub2.evidenceStatus, 'SUBMITTED');
+
+  const rej = mgr.setProjectVerification({ projectId: project.id, publisherVerified: false, photoIdLiveMatch: false, evidenceStatus: 'REJECTED', evidenceNote: 'Incomplete proof.', reviewerRole: 'TRUST_OFFICER' });
+  assert.equal(rej.evidenceStatus, 'REJECTED');
+
+  assert.throws(
+    () => mgr.submitProjectVerification({ ownerId: 'owner-1', projectId: project.id, expectedVersion: rej.version, action: 'APPEAL', note: 'no' }),
+    /APPEAL_REASON_REQUIRED/,
+  );
+
+  const app = mgr.submitProjectVerification({ ownerId: 'owner-1', projectId: project.id, expectedVersion: rej.version, action: 'APPEAL', note: 'Providing secondary verifiable production memo.' });
+  assert.equal(app.evidenceStatus, 'APPEAL');
+
+  const approved = mgr.setProjectVerification({ projectId: project.id, publisherVerified: true, photoIdLiveMatch: true, evidenceStatus: 'APPROVED', evidenceRef: 'ev-j12-ok', reviewerRole: 'TRUST_OFFICER' });
+  assert.equal(approved.evidenceStatus, 'APPROVED');
+  assert.equal(approved.publisherVerified, true);
+});

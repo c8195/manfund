@@ -1,0 +1,314 @@
+# MAN-FUND Edge Gateway (Caddy v2) — Production-Hardened Reverse Proxy
+# Reference profile: auto-HTTPS, HSTS, compression, trusted_proxies, IPv6 /64 rate-limit grouping,
+# slowloris timeouts, body caps, /metrics block, admin-origin isolation, and optional Coraza OWASP CRS WAF.
+
+{
+	# Auto-HTTPS via ACME in staging/live (disabled only when MANFUND_PUBLIC_HOST is loopback/localhost)
+	email {$MANFUND_ACME_EMAIL:ops@manfund.invalid}
+
+	servers {
+		# Slowloris & slow-read/slow-write defenses
+		timeouts {
+			read_body 10s
+			read_header 5s
+			write 30s
+			idle 60s
+		}
+		max_header_size 16KB
+
+		# Only trust upstream load-balancer/CDN proxy CIDRs explicitly configured for this deployment.
+		# Never trust arbitrary public clients for X-Forwarded-For / X-Forwarded-Proto.
+		trusted_proxies static {$MANFUND_TRUSTED_PROXY_CIDRS:127.0.0.1/32 ::1/128}
+		client_ip_headers X-Forwarded-For X-Real-IP
+	}
+
+	# Optional Coraza WAF plugin ordering (enable when caddy-coraza build is active; see docs/security/edge-gateway-waf.md)
+	# order coraza_waf first
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+}
+
+(edge_rate_limit) {
+	# Group IPv6 clients by /64 prefix and IPv4 by /32 to prevent IPv6 /128 rotation bypasses.
+	# Requires caddy-ratelimit module when enforced at the edge; PostgreSQL check_rate_limit remains authoritative.
+	# rate_limit {
+	# 	zone dynamic_ipv6_64 {
+	# 		key {http.request.remote.host.cidr_64}
+	# 		events 120
+	# 		window 1m
+	# 	}
+	# 	zone auth_strict {
+	# 		match {
+	# 			path /api/auth/* /api/proxy/auth/* /api/v1/auth/*
+	# 		}
+	# 		key {http.request.remote.host.cidr_64}
+	# 		events 20
+	# 		window 1m
+	# 	}
+	# }
+}
+
+# Primary public web + API edge origin
+{$MANFUND_PUBLIC_HOST:localhost} {
+	import security_headers
+	# Stock caddy:2-alpine ships zstd and gzip built in; br requires a custom xcaddy build.
+	encode zstd gzip
+
+	# Optional Coraza OWASP CRS WAF profile (uncomment on caddy-coraza builds)
+	# coraza_waf {
+	# 	load_owasp_crs
+	# 	directives `
+	# 		Include @coraza.conf-recommended
+	# 		Include @crs-setup.conf.example
+	# 		Include @owasp_crs/*.conf
+	# 		SecRuleEngine On
+	# 	`
+	# }
+
+	# Mutually exclusive handle blocks guarantee deterministic top-to-bottom evaluation order.
+
+	# Fail-closed external block on internal telemetry on public origin
+	@blocked_internal path /metrics /metrics/*
+	handle @blocked_internal {
+		respond 403
+	}
+
+	# Reviewed public exceptions for apps/web/app/transparency/page.tsx (MF-055 / MF-151 / MF-183):
+	# allow only exact HTTP method + exact path for public policies and confidential whistleblower
+	# report filing/receipt lookup. All other /api/*/governance/* routes remain blocked below.
+	@public_governance_api_read {
+		method GET
+		path /api/v1/governance/transparency
+	}
+	handle @public_governance_api_read {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	@public_governance_api_whistleblower {
+		method POST
+		path /api/v1/governance/whistleblower/report /api/v1/governance/whistleblower/lookup
+	}
+	handle @public_governance_api_whistleblower {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	@public_governance_proxy_read {
+		method GET
+		path /api/proxy/governance/transparency
+	}
+	handle @public_governance_proxy_read {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy {$MANFUND_WEB_UPSTREAM:web:3000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	@public_governance_proxy_whistleblower {
+		method POST
+		path /api/proxy/governance/whistleblower/report /api/proxy/governance/whistleblower/lookup
+	}
+	handle @public_governance_proxy_whistleblower {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy {$MANFUND_WEB_UPSTREAM:web:3000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	# Block direct public access to governance/pilot/admin routes and decisions on the public origin;
+	# require the dedicated admin-origin gateway below.
+	@public_admin_blocked path /admin /admin/* /api/v1/governance /api/v1/governance/* /api/proxy/governance /api/proxy/governance/* /api/v1/pilot /api/v1/pilot/* /api/proxy/pilot /api/proxy/pilot/*
+	handle @public_admin_blocked {
+		respond 403
+	}
+
+	# Chunked media uploads use bounded 7MB edge caps; route BFF proxy to web and direct v1 to API.
+	@upload_chunks_proxy path /api/proxy/media/uploads/chunk
+	handle @upload_chunks_proxy {
+		request_body {
+			max_size 7MB
+		}
+		reverse_proxy {$MANFUND_WEB_UPSTREAM:web:3000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	@upload_chunks_api path /api/v1/media/uploads/chunk
+	handle @upload_chunks_api {
+		request_body {
+			max_size 7MB
+		}
+		reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	# Realtime WebSocket / SSE gateway
+	@realtime path /api/v1/realtime/*
+	handle @realtime {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy {$MANFUND_REALTIME_UPSTREAM:realtime:3002} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	# Public API health / OpenAPI / v1 routes
+	@api path /api/v1/*
+	handle @api {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	# Next.js web frontend + BFF proxy
+	handle {
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy {$MANFUND_WEB_UPSTREAM:web:3000} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+}
+
+# Dedicated Admin-Origin Access Gateway (separate host/origin, IP allowlist + optional mTLS)
+{$MANFUND_ADMIN_HOST:admin.localhost} {
+	import security_headers
+	# Stock caddy:2-alpine ships zstd and gzip built in; br requires a custom xcaddy build.
+	encode zstd gzip
+
+	# Optional mTLS client certificate enforcement for operator workstations / VPN bastion
+	# tls {
+	# 	client_auth {
+	# 		mode require_and_verify
+	# 		trusted_ca_cert_file {$MANFUND_ADMIN_CLIENT_CA_FILE:/etc/manfund/certs/admin-ca.crt}
+	# 	}
+	# }
+
+	@admin_allowed {
+		remote_ip {$MANFUND_ADMIN_ALLOWLIST_CIDRS:127.0.0.1/32 ::1/128 10.0.0.0/8}
+	}
+
+	handle @admin_allowed {
+		@metrics {
+			method GET
+			path /metrics
+		}
+		handle @metrics {
+			request_body {
+				max_size 16KB
+			}
+			reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+
+		@metrics_blocked path /metrics /metrics/*
+		handle @metrics_blocked {
+			respond 403
+		}
+
+		@gov_api path /api/v1/governance /api/v1/governance/* /api/v1/pilot /api/v1/pilot/*
+		handle @gov_api {
+			request_body {
+				max_size 2MB
+			}
+			reverse_proxy {$MANFUND_API_UPSTREAM:api:3001} {
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+
+		handle {
+			request_body {
+				max_size 2MB
+			}
+			reverse_proxy {$MANFUND_WEB_UPSTREAM:web:3000} {
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+	}
+
+	# Fail closed for any caller outside the admin allowlist
+	handle {
+		respond 403
+	}
+}
+
+# Dedicated OIDC Issuer Gateway (Keycloak included durable mode — R03).
+# If using an external managed issuer (e.g., Auth0 / managed Keycloak / Cognito), remove or disable
+# this site block and point OIDC_ISSUER to the managed issuer origin.
+{$MANFUND_AUTH_HOST:auth.localhost} {
+	import security_headers
+	encode zstd gzip
+
+	# Block Keycloak admin console on public callers; allow only admin allowlist CIDRs.
+	@kc_admin path /admin /admin/*
+	handle @kc_admin {
+		@kc_admin_allowed {
+			remote_ip {$MANFUND_ADMIN_ALLOWLIST_CIDRS:127.0.0.1/32 ::1/128 10.0.0.0/8}
+		}
+		handle @kc_admin_allowed {
+			reverse_proxy {$MANFUND_KEYCLOAK_UPSTREAM:keycloak:8080} {
+				header_up X-Forwarded-Proto {scheme}
+				header_up X-Forwarded-Host {host}
+			}
+		}
+		handle {
+			respond 403
+		}
+	}
+
+	# Public OIDC discovery, token, JWKS, auth, and static realm resources only.
+	@kc_public path /realms/* /resources/* /robots.txt
+	handle @kc_public {
+		request_body {
+			max_size 256KB
+		}
+		reverse_proxy {$MANFUND_KEYCLOAK_UPSTREAM:keycloak:8080} {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

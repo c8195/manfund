@@ -11,7 +11,7 @@ function discover(directory) {
     return entry.isDirectory() ? discover(path) : /\.test\.(mjs|cjs|js|mts|ts)$/.test(entry.name) ? [path] : [];
   });
 }
-const suites = ['apps', 'packages', 'tools', 'db'].flatMap(discover).sort();
+const suites = ['apps', 'packages', 'tools', 'db', 'infra'].flatMap(discover).sort();
 if (!suites.length) throw new Error('No first-party unit tests found');
 const result = spawnSync(process.execPath, ['--test', ...suites], { stdio: 'inherit' });
 if (result.error) throw result.error;

@@ -1,7 +1,11 @@
 /**
  * Pure domain helpers for Phase L3: Non-Transactional Vault Ops, Expenses,
- * Consent-First Attendance (ADR-019: zero biometrics), and EPK export marker.
+ * Consent-First Attendance (ADR-019: zero biometrics), Doc Change Approvals (MF-134),
+ * and EPK export marker.
  */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const DOC_APPROVAL_DECISIONS = Object.freeze(['APPROVED', 'REJECTED']);
+
 export function classifyExpenseAnomaly(amount, plannedAmount) {
   const amt = Number(amount);
   const plan = Number(plannedAmount);
@@ -15,6 +19,37 @@ export function classifyExpenseAnomaly(amount, plannedAmount) {
 export function assertConsentNoBiometric({ consentOptIn, biometricRequested }) {
   if (consentOptIn !== true) throw new Error('ATTENDANCE_CONSENT_REQUIRED');
   if (biometricRequested === true) throw new Error('BIOMETRICS_FORBIDDEN_ADR019');
+}
+
+export function validateDocChangeApprovalInput({ projectId, documentId, changeSummary } = {}) {
+  const pid = String(projectId ?? '').trim();
+  const did = String(documentId ?? '').trim();
+  if (!UUID_RE.test(pid) || !UUID_RE.test(did)) {
+    throw new Error('INVALID_ID');
+  }
+  if (typeof changeSummary !== 'string' || changeSummary.trim().length < 5 || changeSummary.trim().length > 4000) {
+    throw new Error('INVALID_CHANGE_SUMMARY');
+  }
+  return {
+    projectId: pid,
+    documentId: did,
+    changeSummary: changeSummary.trim(),
+  };
+}
+
+export function validateDocApprovalDecision({ approvalId, decision } = {}) {
+  const aid = String(approvalId ?? '').trim();
+  if (!UUID_RE.test(aid)) {
+    throw new Error('INVALID_ID');
+  }
+  const normalized = String(decision ?? '').trim().toUpperCase();
+  if (!DOC_APPROVAL_DECISIONS.includes(normalized)) {
+    throw new Error('INVALID_DECISION');
+  }
+  return {
+    approvalId: aid,
+    decision: normalized,
+  };
 }
 
 export function buildEpkExport({ projectTitle, baselines, lookbook, verifiedCredits }) {

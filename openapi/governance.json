@@ -5,28 +5,1107 @@
     "version": "1.0.0",
     "description": "Privacy export/withdrawal/deletion tombstones, rolling-window rate limits, independent whistleblower queue, moderation appeals, web-only privileged controls, leak/incident triage, cohort budgets, beta release gate, and public transparency policy."
   },
-  "servers": [{ "url": "/api/v1/governance" }],
+  "servers": [
+    {
+      "url": "/api/v1/governance"
+    }
+  ],
   "paths": {
-    "/capabilities": { "get": { "summary": "Read caller's active DB-backed admin_capability grants and fresh MFA status (MF-123)" } },
-    "/moderation/cases": { "get": { "summary": "List moderation hide actions and appeals (MF-056)" } },
-    "/incidents": { "get": { "summary": "List security/leak incidents (MF-149/174)" } },
-    "/incidents/resolve": { "post": { "summary": "Resolve incident after human attribution review (MF-149/174)" } },
-    "/transparency": { "get": { "summary": "Public versioned transparency policies (MF-183)" } },
-    "/rate-limit/check": { "post": { "summary": "Rolling-window API rate limit check returning 429 + Retry-After (MF-016)" } },
-    "/privacy/requests": { "get": { "summary": "List own privacy requests & retention matrix" }, "post": { "summary": "Queue export, withdraw sharing, or request deletion (MF-013)" } },
-    "/privacy/export/complete": { "post": { "summary": "Regenerate queued export against current sharing rights (MF-013)" } },
-    "/privacy/retention": { "post": { "summary": "7-day appeal hold or purge resolution (MF-176)" } },
-    "/whistleblower/report": { "post": { "summary": "File independent confidential report with 16-digit receipt (MF-055/151/183)" } },
-    "/whistleblower/lookup": { "post": { "summary": "Anonymous receipt status check (MF-055)" } },
-    "/whistleblower/queue": { "get": { "summary": "Conflict-filtered privileged whistleblower queue (MF-055/151)" } },
-    "/moderation/hide": { "post": { "summary": "Privileged temporary hide with reason and classifier separation (MF-056)" } },
-    "/moderation/appeal": { "post": { "summary": "User appeal against moderation decision (MF-056)" } },
-    "/moderation/appeal/decide": { "post": { "summary": "Independent appeal decision restoring authorized revision only (MF-056)" } },
-    "/incidents/leak": { "post": { "summary": "Open leak incident and revoke affected preview tokens without auto-ban (MF-149/174)" } },
-    "/budget": { "get": { "summary": "Read cohort budget watermark status (MF-178)" }, "post": { "summary": "Update cohort high-watermark metrics (MF-178)" } },
-    "/release/check": { "get": { "summary": "Check if beta enrollment is open for exact build SHA (MF-182)" } },
-    "/release/gate": { "post": { "summary": "Configure default-closed beta release gate (MF-182)" } },
-    "/release/approve": { "post": { "summary": "Record named release approval for exact build SHA (MF-182)" } },
-    "/release/revoke": { "post": { "summary": "Revoke release approval, closing gate immediately (MF-182)" } }
+    "/openapi.json": {
+      "get": {
+        "summary": "Governance OpenAPI 3.1 specification",
+        "operationId": "governanceGetOpenApiSpec",
+        "responses": {
+          "200": {
+            "description": "Governance OpenAPI 3.1 specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "summary": "Read caller's active DB-backed admin_capability grants and fresh MFA status (MF-123)",
+        "operationId": "getGovernanceCapabilities",
+        "responses": {
+          "200": {
+            "description": "Read caller's active DB-backed admin_capability grants and fresh MFA status (MF-123)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/cases": {
+      "get": {
+        "summary": "List moderation hide actions and appeals (MF-056)",
+        "operationId": "getGovernanceModerationCases",
+        "responses": {
+          "200": {
+            "description": "List moderation hide actions and appeals (MF-056)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents": {
+      "get": {
+        "summary": "List security/leak incidents (MF-149/174)",
+        "operationId": "getGovernanceIncidents",
+        "responses": {
+          "200": {
+            "description": "List security/leak incidents (MF-149/174)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/resolve": {
+      "post": {
+        "summary": "Resolve incident after human attribution review (MF-149/174)",
+        "operationId": "postGovernanceIncidentsResolve",
+        "responses": {
+          "200": {
+            "description": "Resolve incident after human attribution review (MF-149/174)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/transparency": {
+      "get": {
+        "summary": "Public versioned transparency policies (MF-183)",
+        "operationId": "getGovernanceTransparency",
+        "responses": {
+          "200": {
+            "description": "Public versioned transparency policies (MF-183)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rate-limit/check": {
+      "post": {
+        "summary": "Rolling-window API rate limit check returning 429 + Retry-After (MF-016)",
+        "operationId": "postGovernanceRateLimitCheck",
+        "responses": {
+          "200": {
+            "description": "Rolling-window API rate limit check returning 429 + Retry-After (MF-016)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/requests": {
+      "get": {
+        "summary": "List own privacy requests & retention matrix",
+        "operationId": "getGovernancePrivacyRequests",
+        "responses": {
+          "200": {
+            "description": "List own privacy requests & retention matrix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Queue export, withdraw sharing, or request deletion (MF-013)",
+        "operationId": "postGovernancePrivacyRequests",
+        "responses": {
+          "200": {
+            "description": "Queue export, withdraw sharing, or request deletion (MF-013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/export/complete": {
+      "post": {
+        "summary": "Regenerate queued export against current sharing rights (MF-013)",
+        "operationId": "postGovernancePrivacyExportComplete",
+        "responses": {
+          "200": {
+            "description": "Regenerate queued export against current sharing rights (MF-013)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy/retention": {
+      "post": {
+        "summary": "7-day appeal hold or purge resolution (MF-176)",
+        "operationId": "postGovernancePrivacyRetention",
+        "responses": {
+          "200": {
+            "description": "7-day appeal hold or purge resolution (MF-176)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whistleblower/report": {
+      "post": {
+        "summary": "File independent confidential report with 16-digit receipt (MF-055/151/183)",
+        "operationId": "postGovernanceWhistleblowerReport",
+        "responses": {
+          "200": {
+            "description": "File independent confidential report with 16-digit receipt (MF-055/151/183)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whistleblower/lookup": {
+      "post": {
+        "summary": "Anonymous receipt status check (MF-055)",
+        "operationId": "postGovernanceWhistleblowerLookup",
+        "responses": {
+          "200": {
+            "description": "Anonymous receipt status check (MF-055)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/whistleblower/queue": {
+      "get": {
+        "summary": "Conflict-filtered privileged whistleblower queue (MF-055/151)",
+        "operationId": "getGovernanceWhistleblowerQueue",
+        "responses": {
+          "200": {
+            "description": "Conflict-filtered privileged whistleblower queue (MF-055/151)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/hide": {
+      "post": {
+        "summary": "Privileged temporary hide with reason and classifier separation (MF-056)",
+        "operationId": "postGovernanceModerationHide",
+        "responses": {
+          "200": {
+            "description": "Privileged temporary hide with reason and classifier separation (MF-056)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/appeal": {
+      "post": {
+        "summary": "User appeal against moderation decision (MF-056)",
+        "operationId": "postGovernanceModerationAppeal",
+        "responses": {
+          "200": {
+            "description": "User appeal against moderation decision (MF-056)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/moderation/appeal/decide": {
+      "post": {
+        "summary": "Independent appeal decision restoring authorized revision only (MF-056)",
+        "operationId": "postGovernanceModerationAppealDecide",
+        "responses": {
+          "200": {
+            "description": "Independent appeal decision restoring authorized revision only (MF-056)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/leak": {
+      "post": {
+        "summary": "Open leak incident and revoke affected preview tokens without auto-ban (MF-149/174)",
+        "operationId": "postGovernanceIncidentsLeak",
+        "responses": {
+          "200": {
+            "description": "Open leak incident and revoke affected preview tokens without auto-ban (MF-149/174)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget": {
+      "get": {
+        "summary": "Read cohort budget watermark status (MF-178)",
+        "operationId": "getGovernanceBudget",
+        "responses": {
+          "200": {
+            "description": "Read cohort budget watermark status (MF-178)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Update cohort high-watermark metrics (MF-178)",
+        "operationId": "postGovernanceBudget",
+        "responses": {
+          "200": {
+            "description": "Update cohort high-watermark metrics (MF-178)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release/check": {
+      "get": {
+        "summary": "Check if beta enrollment is open for exact build SHA (MF-182)",
+        "operationId": "getGovernanceReleaseCheck",
+        "responses": {
+          "200": {
+            "description": "Check if beta enrollment is open for exact build SHA (MF-182)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release/gate": {
+      "post": {
+        "summary": "Configure default-closed beta release gate (MF-182)",
+        "operationId": "postGovernanceReleaseGate",
+        "responses": {
+          "200": {
+            "description": "Configure default-closed beta release gate (MF-182)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release/approve": {
+      "post": {
+        "summary": "Record named release approval for exact build SHA (MF-182)",
+        "operationId": "postGovernanceReleaseApprove",
+        "responses": {
+          "200": {
+            "description": "Record named release approval for exact build SHA (MF-182)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release/revoke": {
+      "post": {
+        "summary": "Revoke release approval, closing gate immediately (MF-182)",
+        "operationId": "postGovernanceReleaseRevoke",
+        "responses": {
+          "200": {
+            "description": "Revoke release approval, closing gate immediately (MF-182)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient governance authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1.7
+# Digest-pinning policy (#112): node:26.15.1-alpine pins the exact Node v26.15.1
+# runtime tag; immutable @sha256: multi-arch digest pinning is applied during
+# connected registry release builds (offline build environments cannot resolve
+# remote registry manifest digests).
+FROM node:26.15.1-alpine AS builder
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable && corepack prepare pnpm@12.30.1 --activate
+ENV COREPACK_ENABLE_NETWORK=0
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/realtime/package.json apps/realtime/package.json
+COPY apps/worker/package.json apps/worker/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages ./packages
+COPY tools ./tools
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/api ./apps/api
+COPY clients ./clients
+COPY openapi ./openapi
+COPY tsconfig.health-client.json ./
+RUN pnpm --filter @manfund/api run build
+
+FROM node:26.15.1-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production \
+    API_HOST=0.0.0.0 \
+    API_PORT=3001
+RUN addgroup -S manfund && adduser -S -G manfund manfund
+COPY --from=builder --chown=manfund:manfund /app/node_modules ./node_modules
+COPY --from=builder --chown=manfund:manfund /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=builder --chown=manfund:manfund /app/package.json ./package.json
+COPY --from=builder --chown=manfund:manfund /app/apps/api/dist ./apps/api/dist
+COPY --from=builder --chown=manfund:manfund /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder --chown=manfund:manfund /app/packages ./packages
+COPY --from=builder --chown=manfund:manfund /app/tools ./tools
+COPY --from=builder --chown=manfund:manfund /app/openapi ./openapi
+USER manfund
+EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/api/v1/health/live || exit 1
+CMD ["node", "apps/api/dist/main.js"]

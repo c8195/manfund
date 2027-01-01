@@ -353,8 +353,31 @@ test('B07 T08/T09/T10/T12 end-to-end: offers, idempotency, 8-step onboarding, de
     body: { previewToken: tok.previewToken, page: 1 },
   });
   assert.equal(pg1St, 200);
-  assert.ok(pg1.imageDataUrl.startsWith('data:image/png;base64,'));
+  const pngPrefix = 'data:image/png;base64,';
+  assert.ok(pg1.imageDataUrl.startsWith(pngPrefix));
   assert.match(pg1.viewerAlias, /^MF-/);
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const pg1Buf = Buffer.from(pg1.imageDataUrl.slice(pngPrefix.length), 'base64');
+  assert.ok(Buffer.isBuffer(pg1Buf) && pg1Buf.length > pngMagic.length);
+  assert.deepEqual(pg1Buf.subarray(0, 8), pngMagic);
+
+  // Verify a second viewer receives distinct decoded watermarked PNG bytes for the same page
+  const [ownerTokSt, ownerTok] = await postgresEngagements(authPool, {
+    route: 'docs/preview-token', method: 'POST', token: owner.token,
+    body: { documentVersionId: revB.version.id, ttlSeconds: 120 },
+  });
+  assert.equal(ownerTokSt, 201);
+  const [ownerPg1St, ownerPg1] = await postgresEngagements(authPool, {
+    route: 'docs/preview-page', method: 'POST', token: owner.token,
+    body: { previewToken: ownerTok.previewToken, page: 1 },
+  });
+  assert.equal(ownerPg1St, 200);
+  assert.ok(ownerPg1.imageDataUrl.startsWith(pngPrefix));
+  const ownerPg1Buf = Buffer.from(ownerPg1.imageDataUrl.slice(pngPrefix.length), 'base64');
+  assert.ok(Buffer.isBuffer(ownerPg1Buf) && ownerPg1Buf.length > pngMagic.length);
+  assert.deepEqual(ownerPg1Buf.subarray(0, 8), pngMagic);
+  assert.notEqual(ownerPg1.viewerAlias, pg1.viewerAlias);
+  assert.notEqual(Buffer.compare(pg1Buf, ownerPg1Buf), 0);
 
   // Move doc to OWNER_ONLY folder -> page 2 MUST immediately fail even with unexpired token!
   assert.equal((await postgresEngagements(authPool, { route: 'docs/move', method: 'POST', token: owner.token, body: { documentId: doc.document.id, targetFolderId: fOwner.id } }))[0], 200);

@@ -1,0 +1,413 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MAN-FUND Long-Form Publishing & Feeds API (M5)",
+    "version": "1.0.0",
+    "description": "Forem-class long-form articles, AST-safe Markdown rendering with TOC and reading time, article series, organization/space-scoped co-authors, community context notes, and public RSS 2.0 / Atom 1.0 feeds."
+  },
+  "paths": {
+    "/api/v1/articles/openapi.json": {
+      "get": {
+        "summary": "Articles OpenAPI 3.1 specification",
+        "responses": { "200": { "description": "OpenAPI JSON specification" } }
+      }
+    },
+    "/api/v1/articles/list": {
+      "get": {
+        "summary": "List published articles (with tag, seriesSlug, authorHandle, organizationId, subcommunityId, q filters) or caller drafts/articles (?mine=1)",
+        "parameters": [
+          { "name": "tag", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "seriesSlug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "authorHandle", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "organizationId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "subcommunityId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "mine", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1", "true", "false"] } },
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "UNLISTED", "ARCHIVED"] } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Article summary list and nextCursor" },
+          "401": { "description": "Authentication required when mine=1" }
+        }
+      }
+    },
+    "/api/v1/articles/detail": {
+      "get": {
+        "summary": "Get single article detail with AST-rendered HTML, TOC, reading time, co-authors, series navigation, and context notes",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "authorHandle", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "id", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Full article detail payload" },
+          "404": { "description": "Article not found" }
+        }
+      }
+    },
+    "/api/v1/articles/create": {
+      "post": {
+        "summary": "Create a draft, unlisted, or published long-form article",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title", "bodyMarkdown"],
+                "properties": {
+                  "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+                  "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,119}$" },
+                  "summary": { "type": "string", "maxLength": 300 },
+                  "bodyMarkdown": { "type": "string", "minLength": 1, "maxLength": 100000 },
+                  "tags": { "type": "array", "maxItems": 4, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$" } },
+                  "canonicalUrl": { "type": ["string", "null"], "format": "uri" },
+                  "coverImageUrl": { "type": ["string", "null"], "format": "uri" },
+                  "coverMediaId": { "type": ["string", "null"], "format": "uuid" },
+                  "aiDisclosureLevel": { "type": "string", "enum": ["NONE", "ASSISTED_EDITING", "CO_GENERATED", "FULL_GENERATED"] },
+                  "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "UNLISTED", "ARCHIVED"] },
+                  "seriesId": { "type": ["string", "null"], "format": "uuid" },
+                  "seriesPosition": { "type": ["integer", "null"], "minimum": 1 },
+                  "organizationId": { "type": ["string", "null"], "format": "uuid" },
+                  "subcommunityId": { "type": ["string", "null"], "format": "uuid" },
+                  "coauthorHandles": { "type": "array", "items": { "type": "string" } },
+                  "coauthorIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created article" },
+          "400": { "description": "Validation error (e.g. TOO_MANY_TAGS)" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Forbidden or COAUTHOR_NOT_MEMBER" }
+        }
+      }
+    },
+    "/api/v1/articles/update": {
+      "post": {
+        "summary": "Update an owned article with optimistic revision check and AST HTML/TOC regeneration",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["articleId"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "expectedRevision": { "type": "integer", "minimum": 1 },
+                  "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+                  "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,119}$" },
+                  "summary": { "type": "string", "maxLength": 300 },
+                  "bodyMarkdown": { "type": "string", "minLength": 1, "maxLength": 100000 },
+                  "tags": { "type": "array", "maxItems": 4, "items": { "type": "string" } },
+                  "canonicalUrl": { "type": ["string", "null"] },
+                  "coverImageUrl": { "type": ["string", "null"] },
+                  "coverMediaId": { "type": ["string", "null"], "format": "uuid" },
+                  "aiDisclosureLevel": { "type": "string", "enum": ["NONE", "ASSISTED_EDITING", "CO_GENERATED", "FULL_GENERATED"] },
+                  "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "UNLISTED", "ARCHIVED"] },
+                  "seriesId": { "type": ["string", "null"], "format": "uuid" },
+                  "seriesPosition": { "type": ["integer", "null"], "minimum": 1 },
+                  "organizationId": { "type": ["string", "null"], "format": "uuid" },
+                  "subcommunityId": { "type": ["string", "null"], "format": "uuid" },
+                  "coauthorHandles": { "type": "array", "items": { "type": "string" } },
+                  "coauthorIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Updated article" },
+          "403": { "description": "Author required or COAUTHOR_NOT_MEMBER" },
+          "404": { "description": "Article not found" },
+          "409": { "description": "Revision or slug conflict" }
+        }
+      }
+    },
+    "/api/v1/articles/delete": {
+      "post": {
+        "summary": "Archive or delete an owned article",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["articleId"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "hardDelete": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Article archived or deleted" },
+          "403": { "description": "Author required" },
+          "404": { "description": "Article not found" }
+        }
+      }
+    },
+    "/api/v1/articles/preview": {
+      "post": {
+        "summary": "Render AST-sanitized HTML, TOC, word count, reading time, and BIDI-strip telemetry",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["bodyMarkdown"],
+                "properties": {
+                  "bodyMarkdown": { "type": "string", "maxLength": 100000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Preview payload" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/v1/articles/series": {
+      "get": {
+        "summary": "List article series and ordered member articles",
+        "parameters": [
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "authorHandle", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "seriesId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "mine", "in": "query", "required": false, "schema": { "type": "string", "enum": ["0", "1", "true", "false"] } }
+        ],
+        "responses": {
+          "200": { "description": "Series list and ordered articles" },
+          "401": { "description": "Authentication required when mine=1" }
+        }
+      }
+    },
+    "/api/v1/articles/series/upsert": {
+      "post": {
+        "summary": "Create or update an article series and reorder owned articles",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "seriesId": { "type": "string", "format": "uuid" },
+                  "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+                  "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,80}$" },
+                  "description": { "type": "string", "maxLength": 500 },
+                  "organizationId": { "type": ["string", "null"], "format": "uuid" },
+                  "subcommunityId": { "type": ["string", "null"], "format": "uuid" },
+                  "orderedArticleIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Series updated" },
+          "201": { "description": "Series created" },
+          "403": { "description": "Forbidden" }
+        }
+      }
+    },
+    "/api/v1/articles/coauthors/invite": {
+      "post": {
+        "summary": "Invite a co-author by handle or accountId (rejects non-members of article organization/space with 403)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["articleId"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "coauthorHandle": { "type": "string" },
+                  "coauthorId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Co-author invited" },
+          "403": { "description": "COAUTHOR_NOT_MEMBER or FORBIDDEN" }
+        }
+      }
+    },
+    "/api/v1/articles/coauthors/respond": {
+      "post": {
+        "summary": "Accept or decline a co-author invitation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["articleId"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "decision": { "type": "string", "enum": ["ACCEPTED", "DECLINED"] },
+                  "status": { "type": "string", "enum": ["ACCEPTED", "DECLINED"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Co-author response recorded" },
+          "403": { "description": "COAUTHOR_NOT_MEMBER" },
+          "404": { "description": "Invitation not found" }
+        }
+      }
+    },
+    "/api/v1/articles/coauthors/remove": {
+      "post": {
+        "summary": "Remove a co-author credit (article author or co-author self-removal)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["articleId"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "coauthorId": { "type": "string", "format": "uuid" },
+                  "coauthorHandle": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Co-author removed" },
+          "403": { "description": "Forbidden" }
+        }
+      }
+    },
+    "/api/v1/articles/context-notes": {
+      "get": {
+        "summary": "List visible context notes for an article",
+        "parameters": [
+          { "name": "articleId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "slug", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "authorHandle", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Context notes list" },
+          "404": { "description": "Article not found" }
+        }
+      }
+    },
+    "/api/v1/articles/context-notes/create": {
+      "post": {
+        "summary": "Submit a proposed context note on an article (any authenticated non-blocked member)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["noteText"],
+                "properties": {
+                  "articleId": { "type": "string", "format": "uuid" },
+                  "slug": { "type": "string" },
+                  "authorHandle": { "type": "string" },
+                  "noteKind": { "type": "string", "enum": ["CONTEXT", "CORRECTION", "SOURCE"] },
+                  "noteText": { "type": "string", "minLength": 10, "maxLength": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Proposed context note created" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Blocked user or forbidden" }
+        }
+      }
+    },
+    "/api/v1/articles/context-notes/moderate": {
+      "post": {
+        "summary": "Publish or dismiss a proposed context note (article author only)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["noteId"],
+                "properties": {
+                  "noteId": { "type": "string", "format": "uuid" },
+                  "decision": { "type": "string", "enum": ["PUBLISHED", "DISMISSED", "PROPOSED"] },
+                  "status": { "type": "string", "enum": ["PUBLISHED", "DISMISSED", "PROPOSED"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Context note moderated" },
+          "403": { "description": "Article author required" },
+          "404": { "description": "Context note not found" }
+        }
+      }
+    },
+    "/api/v1/articles/orgs": {
+      "get": {
+        "summary": "Lookup caller organizations, spaces, and active members with @handle for zero-UUID pickers",
+        "responses": {
+          "200": { "description": "Organizations, spaces, and members" },
+          "401": { "description": "Authentication required" }
+        }
+      }
+    },
+    "/api/v1/articles/feed.rss": {
+      "get": {
+        "summary": "Public RSS 2.0 XML feed of published articles",
+        "parameters": [
+          { "name": "tag", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "series", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "author", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "RSS 2.0 XML feed",
+            "content": { "application/rss+xml": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/articles/feed.atom": {
+      "get": {
+        "summary": "Public Atom 1.0 XML feed of published articles",
+        "parameters": [
+          { "name": "tag", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "series", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "author", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 50 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Atom 1.0 XML feed",
+            "content": { "application/atom+xml": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    }
+  }
+}

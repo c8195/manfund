@@ -75,9 +75,108 @@ export function validateOfferDraft(input) {
   };
 }
 
+const LOCAL_DT_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+function readZonedWallParts(epochMs, formatter) {
+  const parts = formatter.formatToParts(new Date(epochMs));
+  const map = {};
+  for (const part of parts) {
+    if (part.type !== 'literal') map[part.type] = Number(part.value);
+  }
+  const hour = map.hour === 24 ? 0 : map.hour;
+  return {
+    year: map.year,
+    month: map.month,
+    day: map.day,
+    hour,
+    minute: map.minute,
+    second: map.second ?? 0,
+  };
+}
+
+/**
+ * Converts a wall-clock `datetime-local` string (`YYYY-MM-DDTHH:mm[:ss]`) in an
+ * explicit IANA timezone to an authoritative UTC ISO-8601 instant.
+ * Rejects invalid dates, invalid timezones, and nonexistent DST gap times.
+ */
+export function zonedLocalToUtcIso(localValue, timeZone) {
+  const trimmedLocal = String(localValue ?? '').trim();
+  const trimmedTz = String(timeZone ?? '').trim();
+  const match = LOCAL_DT_RE.exec(trimmedLocal);
+  if (!match) throw new Error('INVALID_LOCAL_DEADLINE');
+  if (!trimmedTz) throw new Error('INVALID_TIMEZONE');
+
+  let formatter;
+  try {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: trimmedTz,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  } catch {
+    throw new Error('INVALID_TIMEZONE');
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    calendarCheck.getUTCFullYear() !== year
+    || calendarCheck.getUTCMonth() !== month - 1
+    || calendarCheck.getUTCDate() !== day
+    || calendarCheck.getUTCHours() !== hour
+    || calendarCheck.getUTCMinutes() !== minute
+    || calendarCheck.getUTCSeconds() !== second
+  ) {
+    throw new Error('INVALID_LOCAL_DEADLINE');
+  }
+
+  const wallAsUtcMs = calendarCheck.getTime();
+  let guess = wallAsUtcMs;
+  for (let i = 0; i < 3; i += 1) {
+    const parts = readZonedWallParts(guess, formatter);
+    const renderedWallMs = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+    );
+    const next = wallAsUtcMs - (renderedWallMs - guess);
+    if (next === guess) break;
+    guess = next;
+  }
+
+  const verified = readZonedWallParts(guess, formatter);
+  if (
+    verified.year !== year
+    || verified.month !== month
+    || verified.day !== day
+    || verified.hour !== hour
+    || verified.minute !== minute
+    || verified.second !== second
+  ) {
+    throw new Error('DST_NONEXISTENT_LOCAL_TIME');
+  }
+
+  return new Date(guess).toISOString();
+}
+
 /**
  * Parses explicit local deadline + IANA timezone + UTC instant (MASTER.md:100).
- * Accepts either explicit `deadlineUtc` ISO string or validates all three fields.
+ * Accepts explicit `deadlineUtc` ISO string or derives it accurately from
+ * `localDeadline` + `deadlineTimezone` when `deadlineUtc` is omitted.
  */
 export function parseOnboardingDeadline(input) {
   const localDeadline = input?.localDeadline ? String(input.localDeadline).trim() : null;
@@ -86,7 +185,7 @@ export function parseOnboardingDeadline(input) {
   if (!rawUtc && !localDeadline && !deadlineTimezone) {
     return { localDeadline: null, deadlineTimezone: null, deadlineUtc: null };
   }
-  if (!rawUtc || !localDeadline || !deadlineTimezone) {
+  if (!localDeadline || !deadlineTimezone) {
     throw new Error('ONBOARDING_DEADLINE_REQUIRED');
   }
   // Verify IANA timezone validity using built-in Intl
@@ -95,9 +194,14 @@ export function parseOnboardingDeadline(input) {
   } catch {
     throw new Error('INVALID_TIMEZONE');
   }
-  const dt = new Date(rawUtc);
-  if (Number.isNaN(dt.getTime())) throw new Error('INVALID_DEADLINE');
-  return { localDeadline, deadlineTimezone, deadlineUtc: dt.toISOString() };
+  const deadlineUtc = rawUtc
+    ? (() => {
+        const dt = new Date(rawUtc);
+        if (Number.isNaN(dt.getTime())) throw new Error('INVALID_DEADLINE');
+        return dt.toISOString();
+      })()
+    : zonedLocalToUtcIso(localDeadline, deadlineTimezone);
+  return { localDeadline, deadlineTimezone, deadlineUtc };
 }
 
 /**
@@ -118,10 +222,12 @@ export function compareCompensation(offer) {
 
   let variance = 'MATCHED';
   if (advStatus !== negStatus) variance = 'STATUS_CHANGED';
-  else if (advStatus === 'PAID' && negAmt != null && advMin != null && advMax != null) {
+  else if (advStatus === 'PAID') {
     if (advCurr !== negCurr || advBasis !== negBasis) variance = 'BASIS_OR_CURRENCY_CHANGED';
-    else if (negAmt < advMin) variance = 'BELOW_RANGE';
-    else if (negAmt > advMax) variance = 'ABOVE_RANGE';
+    else if (negAmt == null) variance = 'RANGE_UNSPECIFIED';
+    else if (advMin != null && negAmt < advMin) variance = 'BELOW_RANGE';
+    else if (advMax != null && negAmt > advMax) variance = 'ABOVE_RANGE';
+    else if (advMin == null && advMax == null) variance = 'RANGE_UNSPECIFIED';
     else variance = 'WITHIN_RANGE';
   }
   return {

@@ -4,8 +4,10 @@ import { ArrowLeft, CheckCircle2, Clock3, KeyRound, Lock, ShieldCheck, Smartphon
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Disclosure, Field } from '../../../components/ui';
-import { apiFetch, formatApiError } from '../../../lib/api';
+import { Alert, Badge, Disclosure, Field, Skeleton } from '../../../components/ui';
+import { apiFetch, apiGet, apiPost, formatApiError } from '../../../lib/api';
+import { zonedLocalToUtcIso } from '../../../lib/deadline-time';
+import { useI18n } from '../../../lib/i18n';
 import { resolveEngagementStep } from '../../../lib/workflow-machine';
 
 interface StepMeta {
@@ -28,6 +30,7 @@ interface EngagementDetail {
   state: string;
   current_step: number;
   nextStep: number | null;
+  confidential_required?: boolean;
   confidential_capability: string;
   deadline_local: string;
   deadline_timezone: string;
@@ -48,6 +51,7 @@ function EngagementWizardContent() {
   const searchParams = useSearchParams();
   const engagementId = params.id;
   const rawStep = searchParams.get('step');
+  const { t } = useI18n();
 
   const [eng, setEng] = useState<EngagementDetail | null>(null);
   const [steps, setSteps] = useState<StepMeta[]>([]);
@@ -66,18 +70,21 @@ function EngagementWizardContent() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const res = await apiFetch<{
+    const res = await apiGet<'engagements/engagements/detail', {
       engagement: EngagementDetail;
       steps: StepMeta[];
       capabilityMatrix: CapRow[];
       memberRole: { id: string; status: string; access_tier: string; department: string } | null;
-    }>(`engagements/engagements/detail?id=${encodeURIComponent(engagementId)}`);
+    }>('engagements/engagements/detail', { id: engagementId });
     setLoading(false);
     if (!res.ok) {
       setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
       return;
     }
     setEng(res.data.engagement);
+    if (res.data.engagement?.deadline_timezone) {
+      setDlNewTz(res.data.engagement.deadline_timezone);
+    }
     setSteps(res.data.steps ?? []);
     setMatrix(res.data.capabilityMatrix ?? []);
     setMemberRole(res.data.memberRole ?? null);
@@ -104,9 +111,13 @@ function EngagementWizardContent() {
 
     // Step 6: owner first authorizes project_member_role grant (MF-100).
     if (stepNum === 6 && eng.isOwner) {
-      const roleRes = await apiFetch('engagements/members/authorize', {
-        method: 'POST',
-        body: { engagementId: eng.id, accessTier: 'ROUTINE', scopes: ['READ_METADATA'] },
+      const accessTier = eng.confidential_required && eng.confidential_capability === 'CONFIDENTIAL_READY'
+        ? 'CONFIDENTIAL'
+        : 'ROUTINE';
+      const roleRes = await apiPost('engagements/members/authorize', {
+        engagementId: eng.id,
+        accessTier,
+        scopes: accessTier === 'CONFIDENTIAL' ? ['READ_METADATA', 'READ_CONFIDENTIAL'] : ['READ_METADATA'],
       });
       if (!roleRes.ok) {
         setBusy(false);
@@ -117,16 +128,13 @@ function EngagementWizardContent() {
 
     // Step 8: owner assigns first responsibility task directly to the candidate (MF-136) before emitting MemberReady.v1.
     if (stepNum === 8 && eng.isOwner && firstTaskTitle.trim()) {
-      const taskRes = await apiFetch('engagements/tasks', {
-        method: 'POST',
-        body: {
-          projectId: eng.project_id,
-          assigneeMemberId: eng.candidate_id,
-          department: eng.department,
-          title: firstTaskTitle.trim(),
-          isFirstResponsibility: true,
-          dueDate: firstTaskDue || null,
-        },
+      const taskRes = await apiPost('engagements/tasks', {
+        projectId: eng.project_id,
+        assigneeMemberId: eng.candidate_id,
+        department: eng.department,
+        title: firstTaskTitle.trim(),
+        isFirstResponsibility: true,
+        dueDate: firstTaskDue || null,
       });
       if (!taskRes.ok) {
         setBusy(false);
@@ -144,7 +152,7 @@ function EngagementWizardContent() {
         outcome,
         expectedVersion: eng.version,
         isMobile: typeof window !== 'undefined' ? window.innerWidth < 768 : false,
-        detail: extra ?? {},
+        detail: stepNum === 7 ? { ...(extra ?? {}), projectId: eng.project_id } : (extra ?? {}),
       },
     });
     setBusy(false);
@@ -156,6 +164,8 @@ function EngagementWizardContent() {
       setNotice({ tone: 'warning', text: 'Onboarding deadline passed. Case moved to owner review without cancelling the accepted offer.' });
     } else if (res.data.pendingReason === 'CONSENT_DECLINED') {
       setNotice({ tone: 'info', text: 'Agreement declined. Onboarding stays pending — you can retry until the deadline.' });
+    } else if (res.data.pendingReason === 'LOCKDOWN_PROOF_REQUIRED') {
+      setNotice({ tone: 'warning', text: 'Confidential access requires approved lockdown proof (Safe Exam Browser). Essential confidential work stays held at Step 5 until proof is verified.' });
     } else if (stepNum === 8) {
       setNotice({ tone: 'success', text: 'All 8 steps completed. MemberReady.v1 emitted and role-scoped dashboard unlocked.' });
     } else {
@@ -169,9 +179,25 @@ function EngagementWizardContent() {
 
   async function handleDeadlineDecision() {
     if (!eng) return;
+    let newDeadlineUtc: string | undefined;
+    if (dlDecision === 'EXTEND_DEADLINE') {
+      try {
+        newDeadlineUtc = zonedLocalToUtcIso(dlNewLocal, dlNewTz);
+      } catch (err) {
+        const code = err instanceof Error ? err.message : 'INVALID_DEADLINE';
+        setNotice({
+          tone: 'danger',
+          text: code === 'DST_NONEXISTENT_LOCAL_TIME'
+            ? 'That local time does not exist in the selected timezone (DST spring-forward gap).'
+            : code === 'INVALID_TIMEZONE'
+              ? 'Enter a valid IANA timezone (for example, Asia/Kolkata or America/New_York).'
+              : 'Enter a valid local deadline date and time.',
+        });
+        return;
+      }
+    }
     setBusy(true);
     setNotice(null);
-    const dt = new Date(dlNewLocal);
     const res = await apiFetch('engagements/engagements/deadline', {
       method: 'POST',
       headers: { 'if-match': `"${eng.version}"` },
@@ -181,7 +207,7 @@ function EngagementWizardContent() {
         expectedVersion: eng.version,
         newDeadlineLocal: dlDecision === 'EXTEND_DEADLINE' ? dlNewLocal : undefined,
         newDeadlineTimezone: dlDecision === 'EXTEND_DEADLINE' ? dlNewTz : undefined,
-        newDeadlineUtc: dlDecision === 'EXTEND_DEADLINE' && !Number.isNaN(dt.getTime()) ? dt.toISOString() : undefined,
+        newDeadlineUtc,
         reason: dlReason || 'Owner deadline review decision',
       },
     });
@@ -212,8 +238,12 @@ function EngagementWizardContent() {
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
-      {loading || !eng ? (
-        <div className="mf-card">{loading ? 'Loading onboarding case…' : 'Onboarding case unavailable.'}</div>
+      {loading ? (
+        <div className="mf-card">
+          <Skeleton count={4} label={t('loading')} />
+        </div>
+      ) : !eng ? (
+        <div className="mf-card">{t('emptyTitle')}</div>
       ) : (
         <div className="mf-stack">
           <section className="mf-card mf-stack">
@@ -223,13 +253,18 @@ function EngagementWizardContent() {
                 <h1 className="mf-h1" style={{ margin: 0 }}>{eng.role_title}</h1>
                 <p className="mf-hint">
                   <Clock3 size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-                  Step {eng.current_step} of 8 · Deadline {eng.deadline_local} ({eng.deadline_timezone})
+                  Step {eng.current_step} of 8 · Deadline {eng.deadline_local} ({eng.deadline_timezone} · UTC {eng.deadline_utc})
                 </p>
               </div>
               <div className="mf-row">
                 <Badge tone={eng.state === 'MEMBER_READY' ? 'success' : eng.state === 'DEADLINE_REVIEW' ? 'warning' : 'info'}>
                   {eng.state.replaceAll('_', ' ')}
                 </Badge>
+                {eng.confidential_capability && eng.confidential_capability !== 'NOT_CHECKED' && (
+                  <Badge tone={eng.confidential_capability === 'CONFIDENTIAL_READY' ? 'success' : eng.confidential_capability === 'GAP_PENDING' ? 'warning' : 'neutral'}>
+                    {eng.confidential_capability.replaceAll('_', ' ')}
+                  </Badge>
+                )}
                 {memberRole && <Badge tone={memberRole.status === 'ACTIVE' ? 'success' : 'neutral'}>Role: {memberRole.status}</Badge>}
               </div>
             </div>
@@ -294,7 +329,17 @@ function EngagementWizardContent() {
             </section>
           )}
 
-          {eng.state === 'MEMBER_READY' ? (
+          {eng.state === 'ONBOARDING_CLOSED' ? (
+            <section className="mf-card mf-stack">
+              <h2 className="mf-h2" style={{ margin: 0 }}>Onboarding closed</h2>
+              <p className="mf-muted">Active role grants and preview tokens have been revoked. The accepted offer record remains preserved — expiry or closure never triggers automatic cancellation.</p>
+            </section>
+          ) : eng.state === 'ESCALATED' ? (
+            <section className="mf-card mf-stack">
+              <h2 className="mf-h2" style={{ margin: 0 }}>Escalated to MAN-FUND review</h2>
+              <p className="mf-muted">This onboarding case has been escalated after deadline review. Protected access remains blocked and the accepted offer record remains preserved.</p>
+            </section>
+          ) : eng.state === 'MEMBER_READY' ? (
             <section className="mf-card mf-stack">
               <div className="mf-row" style={{ gap: '0.5rem' }}>
                 <ShieldCheck size={20} color="#065f46" />

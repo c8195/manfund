@@ -1,9 +1,24 @@
+import { cookies } from 'next/headers';
+import { resolveServiceUrl } from '../../../packages/platform/service-discovery.mjs';
 import { createHealthClient } from '../.generated/health.mjs';
 import { HomeEntry } from '../components/home-entry';
+import { resolveLocale, type Locale } from '../lib/i18n-catalog';
 
 export const dynamic = 'force-dynamic';
 
-const translations = {
+const translations: Record<
+  Locale,
+  {
+    eyebrow: string;
+    heroTitle: string;
+    heroLead: string;
+    statusLabel: string;
+    up: string;
+    down: string;
+    ctaStart: string;
+    ctaSignIn: string;
+  }
+> = {
   en: {
     eyebrow: 'Verified Film Crew Platform',
     heroTitle: 'Build a verified film crew identity you control.',
@@ -34,6 +49,16 @@ const translations = {
     ctaStart: 'खाता बनाएँ',
     ctaSignIn: 'साइन इन',
   },
+  ta: {
+    eyebrow: 'சரிபார்க்கப்பட்ட திரைப்படக் குழு தளம்',
+    heroTitle: 'உங்கள் கட்டுப்பாட்டில் உள்ள சரிபார்க்கப்பட்ட திரைப்படக் குழு அடையாளத்தை உருவாக்குங்கள்.',
+    heroLead: '18+ சரிபார்க்கப்பட்ட கணக்கை உருவாக்கி, படிப்படியாகத் தொடக்க வழிகாட்டியை முடித்து, 11 திரைப்படத் துறைகள் மற்றும் 55 கலைகளில் இருந்து தேர்ந்தெடுக்கவும்.',
+    statusLabel: 'சேவை நிலை',
+    up: 'தயார்',
+    down: 'கிடைக்கவில்லை',
+    ctaStart: 'கணக்கு உருவாக்கு',
+    ctaSignIn: 'உள்ள அமர்வில் உள்நுழைக',
+  },
 };
 
 export default async function Page({
@@ -42,13 +67,19 @@ export default async function Page({
   searchParams: Promise<{ lang?: string }>;
 }) {
   const { lang } = await searchParams;
-  const locale = lang === 'te' || lang === 'hi' ? lang : 'en';
+  const cookieStore = await cookies();
+  const locale = resolveLocale(lang ?? cookieStore.get('mf_lang')?.value);
   const copy = translations[locale];
-  const port = Number(process.env.API_PORT ?? 3001);
-  const client = createHealthClient(`http://127.0.0.1:${port}`, (url, init) =>
-    fetch(url, { ...init, signal: AbortSignal.timeout(2000) }),
-  );
-  const ready = await client.getReadiness().then((r) => r.code === 200, () => false);
+  let ready = false;
+  try {
+    const apiBase = resolveServiceUrl('api');
+    const client = createHealthClient(apiBase, (url, init) =>
+      fetch(url, { ...init, signal: AbortSignal.timeout(2000) }),
+    );
+    ready = await client.getReadiness().then((r) => r.code === 200, () => false);
+  } catch {
+    ready = false;
+  }
 
   return (
     <HomeEntry

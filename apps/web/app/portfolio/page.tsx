@@ -5,9 +5,10 @@ import XHRUpload from '@uppy/xhr-upload';
 import { FileCheck2, Lock, UploadCloud } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Badge, Field, ToggleSwitch } from '../../components/ui';
-import { apiFetch, formatApiError } from '../../lib/api';
+import { Alert, Badge, EmptyState, Field, Skeleton, ToggleSwitch } from '../../components/ui';
+import { apiGet, apiPost, formatApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth-context';
+import { useI18n, type Locale } from '../../lib/i18n';
 
 interface PortfolioItem {
   id: string;
@@ -27,9 +28,116 @@ interface MePortfolio {
 
 const MAX_PNG_BYTES = 40960;
 
+const PF_COPY: Record<
+  Locale,
+  {
+    eyebrow: string;
+    title: string;
+    subtitle: string;
+    quarantineBadge: string;
+    addItem: string;
+    itemTitle: string;
+    choosePng: string;
+    rightsLabel: string;
+    rightsHint: string;
+    reelUrl: string;
+    submitReel: string;
+    reviewsLink: string;
+    uploadBtn: string;
+    submitMetaBtn: string;
+    quotaTitle: string;
+    yourItems: string;
+    noItemsTitle: string;
+    noItemsBody: string;
+  }
+> = {
+  en: {
+    eyebrow: 'B04 · Safe Media Quarantine (Uppy + Sharp Worker)',
+    title: 'Portfolio',
+    subtitle: 'Every upload enters private quarantine (`PENDING_SCAN`). A rights declaration never bypasses malware scanning or approval.',
+    quarantineBadge: 'Quarantine enforced',
+    addItem: 'Add portfolio item',
+    itemTitle: 'Item title',
+    choosePng: 'Choose PNG file',
+    rightsLabel: 'I own the rights to this portfolio example',
+    rightsHint: 'Required before submission. Does not replace malware scanning.',
+    reelUrl: 'Showreel URL',
+    submitReel: 'Submit reel for review',
+    reviewsLink: 'Craft and reel reviews',
+    uploadBtn: 'Upload to private quarantine',
+    submitMetaBtn: 'Submit metadata item',
+    quotaTitle: 'Storage quota',
+    yourItems: 'Your items',
+    noItemsTitle: 'No portfolio items submitted yet',
+    noItemsBody: 'Upload a synthetic PNG or metadata entry to verify quarantine state.',
+  },
+  hi: {
+    eyebrow: 'B04 · सुरक्षित मीडिया क्वारंटाइन (Uppy + Sharp Worker)',
+    title: 'पोर्टफोलियो',
+    subtitle: 'हर अपलोड निजी क्वारंटाइन (`PENDING_SCAN`) में जाता है। अधिकार घोषणा कभी भी मैलवेयर स्कैनिंग को बायपास नहीं करती।',
+    quarantineBadge: 'क्वारंटाइन लागू',
+    addItem: 'पोर्टफोलियो आइटम जोड़ें',
+    itemTitle: 'आइटम शीर्षक',
+    choosePng: 'PNG फ़ाइल चुनें',
+    rightsLabel: 'इस पोर्टफोलियो उदाहरण के अधिकार मेरे पास हैं',
+    rightsHint: 'सबमिशन से पहले आवश्यक। मैलवेयर स्कैनिंग की जगह नहीं लेता।',
+    reelUrl: 'शोरील URL',
+    submitReel: 'समीक्षा के लिए रील सबमिट करें',
+    reviewsLink: 'कौशल और रील समीक्षाएँ',
+    uploadBtn: 'निजी क्वारंटाइन में अपलोड करें',
+    submitMetaBtn: 'मेटाडेटा आइटम सबमिट करें',
+    quotaTitle: 'स्टोरेज कोटा',
+    yourItems: 'आपके आइटम',
+    noItemsTitle: 'अभी तक कोई पोर्टफोलियो आइटम सबमिट नहीं हुआ',
+    noItemsBody: 'क्वारंटाइन स्थिति जांचने के लिए एक सिंथेटिक PNG या मेटाडेटा प्रविष्टि अपलोड करें।',
+  },
+  te: {
+    eyebrow: 'B04 · సురక్షిత మీడియా క్వారంటైన్ (Uppy + Sharp Worker)',
+    title: 'పోర్ట్‌ఫోలియో',
+    subtitle: 'ప్రతి అప్‌లోడ్ ప్రైవేట్ క్వారంటైన్ (`PENDING_SCAN`) లోకి వెళ్తుంది. హక్కుల ప్రకటన మాల్వేర్ స్కానింగ్‌ను దాటవేయదు.',
+    quarantineBadge: 'క్వారంటైన్ అమలులో ఉంది',
+    addItem: 'పోర్ట్‌ఫోలియో అంశం జోడించండి',
+    itemTitle: 'అంశం శీర్షిక',
+    choosePng: 'PNG ఫైల్ ఎంచుకోండి',
+    rightsLabel: 'ఈ పోర్ట్‌ఫోలియో ఉదాహరణపై నాకు హక్కులు ఉన్నాయి',
+    rightsHint: 'సమర్పణకు ముందు అవసరం. మాల్వేర్ స్కానింగ్‌కు ప్రత్యామ్నాయం కాదు.',
+    reelUrl: 'షోరీల్ URL',
+    submitReel: 'సమీక్ష కోసం రీల్ సమర్పించండి',
+    reviewsLink: 'క్రాఫ్ట్ మరియు రీల్ సమీక్షలు',
+    uploadBtn: 'ప్రైవేట్ క్వారంటైన్‌కు అప్‌లోడ్ చేయండి',
+    submitMetaBtn: 'మెటాడేటా అంశం సమర్పించండి',
+    quotaTitle: 'నిల్వ కోటా',
+    yourItems: 'మీ అంశాలు',
+    noItemsTitle: 'ఇంకా పోర్ట్‌ఫోలియో అంశాలు సమర్పించబడలేదు',
+    noItemsBody: 'క్వారంటైన్ స్థితిని ధృవీకరించడానికి సింథటిక్ PNG లేదా మెటాడేటా ఎంట్రీని అప్‌లోడ్ చేయండి.',
+  },
+  ta: {
+    eyebrow: 'B04 · பாதுகாப்பான ஊடக தனிமைப்படுத்தல் (Uppy + Sharp Worker)',
+    title: 'பணித்தொகுப்பு',
+    subtitle: 'ஒவ்வொரு பதிவேற்றமும் தனிப்பட்ட தனிமைப்படுத்தலில் (`PENDING_SCAN`) நுழைகிறது. உரிமை அறிவிப்பு தீம்பொருள் சோதனையைத் தவிர்க்காது.',
+    quarantineBadge: 'தனிமைப்படுத்தல் கட்டாயம்',
+    addItem: 'பணித்தொகுப்பு உருப்படியைச் சேர்',
+    itemTitle: 'உருப்படி தலைப்பு',
+    choosePng: 'PNG கோப்பைத் தேர்ந்தெடு',
+    rightsLabel: 'இந்தப் பணித்தொகுப்பு மாதிரியின் உரிமைகள் என்னிடம் உள்ளன',
+    rightsHint: 'சமர்ப்பிக்கும் முன் தேவை. தீம்பொருள் சோதனையை மாற்றாது.',
+    reelUrl: 'ஷோரீல் URL',
+    submitReel: 'மதிப்பாய்வுக்கு ரீலைச் சமர்ப்பி',
+    reviewsLink: 'கலை & ரீல் மதிப்பாய்வுகள்',
+    uploadBtn: 'தனிப்பட்ட தனிமைப்படுத்தலுக்கு பதிவேற்று',
+    submitMetaBtn: 'மெட்டாடேட்டா உருப்படியைச் சமர்ப்பி',
+    quotaTitle: 'சேமிப்பக அளவு',
+    yourItems: 'உங்கள் உருப்படிகள்',
+    noItemsTitle: 'இன்னும் பணித்தொகுப்பு உருப்படிகள் சமர்ப்பிக்கப்படவில்லை',
+    noItemsBody: 'தனிமைப்படுத்தல் நிலையைச் சரிபார்க்க செயற்கை PNG அல்லது மெட்டாடேட்டாவைப் பதிவேற்றவும்.',
+  },
+};
+
 export default function PortfolioPage() {
   const { account, loading } = useAuth();
-  const [reelUrl,setReelUrl]=useState('');
+  const { locale, t } = useI18n();
+  const copy = PF_COPY[locale] ?? PF_COPY.en;
+  const [reelUrl, setReelUrl] = useState('');
   const [title, setTitle] = useState('Night Shoot Still 2026');
   const [rightsDeclared, setRightsDeclared] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -44,7 +152,7 @@ export default function PortfolioPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadPortfolio = useCallback(async () => {
-    const res = await apiFetch<MePortfolio>('profile/me');
+    const res = await apiGet<'profile/me', MePortfolio>('profile/me');
     if (res.ok) {
       setItems(res.data.portfolio ?? []);
       setUploadBytes(res.data.uploadBytes ?? 0);
@@ -71,10 +179,16 @@ export default function PortfolioPage() {
   async function submitReel() {
     setBusy(true);
     try {
-      const result=await apiFetch('profile/portfolio/reel',{method:'POST',body:{title,url:reelUrl,rightsDeclared}});
-      if(result.ok){await loadPortfolio();setNotice({tone:'success',text:'Reel submitted for review. It remains private until approved.'});}
-      else setNotice({tone:'danger',text:formatApiError(result.error,result.status)});
-    } finally {setBusy(false);}
+      const result = await apiPost('profile/portfolio/reel', { title, url: reelUrl, rightsDeclared });
+      if (result.ok) {
+        await loadPortfolio();
+        setNotice({ tone: 'success', text: 'Reel submitted for review. It remains private until approved.' });
+      } else {
+        setNotice({ tone: 'danger', text: formatApiError(result.error, result.status) });
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleUpload() {
@@ -91,11 +205,7 @@ export default function PortfolioPage() {
     setNotice(null);
 
     if (!selectedFile) {
-      // Metadata-only submission
-      const res = await apiFetch('profile/portfolio', {
-        method: 'POST',
-        body: { title: title.trim(), rightsDeclared: true },
-      });
+      const res = await apiPost('profile/portfolio', { title: title.trim(), rightsDeclared: true });
       setBusy(false);
       if (!res.ok) {
         setNotice({ tone: 'danger', text: formatApiError(res.error, res.status) });
@@ -107,7 +217,6 @@ export default function PortfolioPage() {
       return;
     }
 
-    // Real Uppy + XHRUpload flow targeting /api/upload (HttpOnly cookie + CSRF)
     setUploadProgress(5);
     const uppy = new Uppy({
       autoProceed: false,
@@ -158,7 +267,13 @@ export default function PortfolioPage() {
     }
   }
 
-  if (loading) return <div className="mf-card">Loading portfolio…</div>;
+  if (loading) {
+    return (
+      <div className="mf-card">
+        <Skeleton count={4} label={t('loading')} />
+      </div>
+    );
+  }
   if (!account || account.status !== 'CONTACTS_VERIFIED' || !account.ageEligible) {
     return (
       <div className="mf-card mf-stack" style={{ maxWidth: 640, margin: '0 auto' }}>
@@ -175,19 +290,19 @@ export default function PortfolioPage() {
     <div className="mf-stack">
       <div className="mf-page-head">
         <div>
-          <p className="mf-eyebrow">B04 · Safe Media Quarantine (Uppy + Sharp Worker)</p>
-          <h1 className="mf-h1">Portfolio</h1>
-          <p className="mf-lead">Every upload enters private quarantine (`PENDING_SCAN`). A rights declaration never bypasses malware scanning or approval.</p>
+          <p className="mf-eyebrow">{copy.eyebrow}</p>
+          <h1 className="mf-h1">{copy.title}</h1>
+          <p className="mf-lead">{copy.subtitle}</p>
         </div>
-        <Badge tone="warning"><Lock size={12} /> Quarantine enforced</Badge>
+        <Badge tone="warning"><Lock size={12} /> {copy.quarantineBadge}</Badge>
       </div>
 
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
 
       <div className="mf-grid-2">
         <div className="mf-card mf-stack">
-          <h2 className="mf-h2">Add portfolio item</h2>
-          <Field htmlFor="pf-title" label="Item title">
+          <h2 className="mf-h2">{copy.addItem}</h2>
+          <Field htmlFor="pf-title" label={copy.itemTitle}>
             <input id="pf-title" className="mf-input" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
 
@@ -213,7 +328,7 @@ export default function PortfolioPage() {
               ref={fileInputRef}
               type="file"
               accept="image/png"
-              aria-label="Choose PNG file"
+              aria-label={copy.choosePng}
               onChange={(e) => handlePickFile(e.target.files?.[0] ?? null)}
             />
           </div>
@@ -230,24 +345,29 @@ export default function PortfolioPage() {
               id="pf-rights"
               checked={rightsDeclared}
               onCheckedChange={setRightsDeclared}
-              label="I own the rights to this portfolio example"
-              hint="Required before submission. Does not replace malware scanning."
+              label={copy.rightsLabel}
+              hint={copy.rightsHint}
             />
           </div>
 
-          <label>Showreel URL<input className="mf-input" aria-label="Showreel URL" value={reelUrl} onChange={e=>setReelUrl(e.target.value)} placeholder="https://vimeo.com/…" /></label>
+          <label>
+            {copy.reelUrl}
+            <input className="mf-input" aria-label={copy.reelUrl} value={reelUrl} onChange={(e) => setReelUrl(e.target.value)} placeholder="https://vimeo.com/…" />
+          </label>
           <p className="mf-hint">YouTube and Vimeo references require a rights declaration and independent review. No video is uploaded.</p>
-          <button type="button" className="mf-btn mf-btn-secondary" disabled={busy||!rightsDeclared||!reelUrl||!title.trim()} onClick={submitReel}>Submit reel for review</button>
-          <Link href="/reviews/profile">Craft and reel reviews</Link>
+          <button type="button" className="mf-btn mf-btn-secondary" disabled={busy || !rightsDeclared || !reelUrl || !title.trim()} onClick={submitReel}>
+            {copy.submitReel}
+          </button>
+          <Link href="/reviews/profile">{copy.reviewsLink}</Link>
           <button type="button" className="mf-btn mf-btn-primary" disabled={busy || !rightsDeclared || !title.trim()} onClick={handleUpload}>
-            {busy ? 'Uploading…' : selectedFile ? 'Upload to private quarantine' : 'Submit metadata item'}
+            {busy ? 'Uploading…' : selectedFile ? copy.uploadBtn : copy.submitMetaBtn}
           </button>
         </div>
 
         <div className="mf-stack">
           <div className="mf-card mf-stack-sm">
             <div className="mf-row-between">
-              <h2 className="mf-h3">Storage quota</h2>
+              <h2 className="mf-h3">{copy.quotaTitle}</h2>
               <span className="mf-mono mf-muted">{(uploadBytes / 1024).toFixed(1)} KiB / {(quotaBytes / (1024 * 1024)).toFixed(0)} MiB</span>
             </div>
             <div className="mf-progress-track">
@@ -258,11 +378,11 @@ export default function PortfolioPage() {
 
           <div className="mf-card mf-stack">
             <div className="mf-row-between">
-              <h2 className="mf-h2">Your items ({items.length})</h2>
+              <h2 className="mf-h2">{copy.yourItems} ({items.length})</h2>
               <Badge tone="neutral">Private until CLEAN</Badge>
             </div>
             {items.length === 0 ? (
-              <p className="mf-muted" style={{ margin: 0 }}>No portfolio items submitted yet. Upload a synthetic PNG or metadata entry to verify quarantine state.</p>
+              <EmptyState title={copy.noItemsTitle} body={copy.noItemsBody} />
             ) : (
               items.map((item) => (
                 <div key={item.id} className="mf-card-subtle mf-row-between">

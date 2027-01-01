@@ -1,6 +1,7 @@
 'use client';
 
 import { ShieldCheck } from 'lucide-react';
+import { useI18n, type Locale } from '../lib/i18n';
 
 export function GoogleMark() {
   return (
@@ -13,10 +14,46 @@ export function GoogleMark() {
   );
 }
 
+const SOCIAL_COPY: Record<
+  Locale,
+  { googleSignup: string; googleSignin: string; keycloakSignup: string; keycloakSignin: string; pkceHint: string }
+> = {
+  en: {
+    googleSignup: 'Sign up with Google',
+    googleSignin: 'Continue with Google',
+    keycloakSignup: 'Sign up with Keycloak',
+    keycloakSignin: 'Sign in with Keycloak',
+    pkceHint: 'Secured with OAuth 2.0 + PKCE (S256). Private details are never shared without your consent.',
+  },
+  hi: {
+    googleSignup: 'Google से साइन अप करें',
+    googleSignin: 'Google के साथ जारी रखें',
+    keycloakSignup: 'Keycloak से साइन अप करें',
+    keycloakSignin: 'Keycloak से साइन इन करें',
+    pkceHint: 'OAuth 2.0 + PKCE (S256) से सुरक्षित। आपकी सहमति के बिना निजी विवरण साझा नहीं किए जाते।',
+  },
+  te: {
+    googleSignup: 'Google తో సైన్ అప్ చేయండి',
+    googleSignin: 'Google తో కొనసాగించండి',
+    keycloakSignup: 'Keycloak తో సైన్ అప్ చేయండి',
+    keycloakSignin: 'Keycloak తో సైన్ ఇన్ చేయండి',
+    pkceHint: 'OAuth 2.0 + PKCE (S256) తో భద్రపరచబడింది. మీ సమ్మతి లేకుండా ప్రైవేట్ వివరాలు పంచబడవు.',
+  },
+  ta: {
+    googleSignup: 'Google மூலம் பதிவு செய்க',
+    googleSignin: 'Google உடன் தொடரவும்',
+    keycloakSignup: 'Keycloak மூலம் பதிவு செய்க',
+    keycloakSignin: 'Keycloak மூலம் உள்நுழைக',
+    pkceHint: 'OAuth 2.0 + PKCE (S256) மூலம் பாதுகாக்கப்பட்டது. உங்கள் ஒப்புதலின்றி தனிப்பட்ட விவரங்கள் பகிரப்படாது.',
+  },
+};
+
 export function SocialAuthButtons({ mode = 'signin', next }: { mode?: 'signin' | 'signup'; next?: string }) {
+  const { locale } = useI18n();
+  const copy = SOCIAL_COPY[locale] ?? SOCIAL_COPY.en;
   const suffix = next ? '&next=' + encodeURIComponent(next) : '';
-  const googleLabel = mode === 'signup' ? 'Sign up with Google' : 'Continue with Google';
-  const keycloakLabel = mode === 'signup' ? 'Sign up with Keycloak' : 'Sign in with Keycloak';
+  const googleLabel = mode === 'signup' ? copy.googleSignup : copy.googleSignin;
+  const keycloakLabel = mode === 'signup' ? copy.keycloakSignup : copy.keycloakSignin;
 
   return (
     <div className="mf-stack-sm">
@@ -37,7 +74,7 @@ export function SocialAuthButtons({ mode = 'signin', next }: { mode?: 'signin' |
         <span>{keycloakLabel}</span>
       </a>
       <p className="mf-hint" style={{ margin: '0.15rem 0 0', textAlign: 'center' }}>
-        Secured with OAuth 2.0 + PKCE (S256). Private details are never shared without your consent.
+        {copy.pkceHint}
       </p>
     </div>
   );

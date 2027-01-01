@@ -5,6 +5,13 @@
 #     docker compose -f docker-compose.local-services.yml --profile clamav up -d
 #   Tear down:
 #     docker compose -f docker-compose.local-services.yml --profile clamav down -v
+#
+# Network isolation (#88):
+#   - Local dev attaches loopback-bound services to `manfund_local_edge` so
+#     `127.0.0.1:*` host bindings remain reachable without altering dev workflows.
+#   - `manfund_internal` (`internal: true`) demonstrates the production/staging
+#     no-egress internal tier (DB, API, workers) documented in
+#     `docs/security/mtls-and-egress.md`.
 
 services:
   mailpit:
@@ -17,6 +24,8 @@ services:
       MP_MAX_MESSAGES: "500"
       MP_SMTP_DISABLE_RDNS: "true"
       MP_SMTP_AUTH_ACCEPT_ANY: "0"
+    networks:
+      - manfund_local_edge
     restart: unless-stopped
 
   keycloak:
@@ -34,6 +43,8 @@ services:
       GOOGLE_IDP_ENABLED: "${GOOGLE_IDP_ENABLED:-false}"
     volumes:
       - ./infra/keycloak/manfund-realm.json:/opt/keycloak/data/import/manfund-realm.json:ro
+    networks:
+      - manfund_local_edge
     restart: unless-stopped
 
   clamav:
@@ -44,7 +55,18 @@ services:
       - "127.0.0.1:3310:3310"   # TCP clamd zINSTREAM (loopback only)
     volumes:
       - manfund-clamav-db:/var/lib/clamav
+    networks:
+      - manfund_local_edge
     restart: unless-stopped
+
+networks:
+  manfund_local_edge:
+    driver: bridge
+  # Opt-in air-gapped internal network for staging/prod database & worker tiers
+  # (no default route / no direct internet egress; see docs/security/mtls-and-egress.md).
+  manfund_internal:
+    driver: bridge
+    internal: true
 
 volumes:
   manfund-clamav-db:

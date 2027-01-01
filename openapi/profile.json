@@ -16,45 +16,319 @@
       "get": {
         "summary": "List all 11 film departments, 55 roles, localized labels (en/te/hi), aliases, and per-department attribute schemas (MF-022/040)",
         "parameters": [
-          { "name": "department", "in": "query", "schema": { "type": "string" } },
-          { "name": "q", "in": "query", "schema": { "type": "string" } }
+          {
+            "name": "department",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
-        "responses": { "200": { "description": "Department taxonomy catalog" }, "503": { "description": "Storage unavailable" } }
+        "responses": {
+          "200": {
+            "description": "Department taxonomy catalog"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "operationId": "getProfileTaxonomy"
       }
     },
     "/api/v1/profile/crafts/details": {
       "get": {
         "summary": "Read owner-only per-craft structured details across all personas (MF-019/022)",
-        "security": [{ "session": [] }],
-        "responses": { "200": { "description": "Owner craft details" }, "401": { "description": "Session missing or expired" }, "503": { "description": "Storage unavailable" } }
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner craft details"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "operationId": "getProfileCraftsDetails"
       },
       "post": {
         "summary": "Save schema-validated department-specific craft attributes with explicit public field allowlist (MF-019/020/022)",
-        "security": [{ "session": [] }],
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "example": {
                 "craftId": "cinematographer",
-                "attributes": { "cameraSystems": ["ARRI Alexa Mini LF"], "reelUrl": "https://example.invalid/dp-reel" },
-                "publicFields": ["cameraSystems", "reelUrl"]
+                "attributes": {
+                  "cameraSystems": [
+                    "ARRI Alexa Mini LF"
+                  ],
+                  "reelUrl": "https://example.invalid/dp-reel"
+                },
+                "publicFields": [
+                  "cameraSystems",
+                  "reelUrl"
+                ]
               }
             }
           }
         },
-        "responses": { "200": { "description": "Saved" }, "400": { "description": "Validation error" }, "401": { "description": "Session missing or expired" }, "403": { "description": "Registration incomplete" }, "503": { "description": "Storage unavailable" } }
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "403": {
+            "description": "Registration incomplete"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "operationId": "postProfileCraftsDetails"
       }
     },
-    "/api/v1/profile/availability": { "post": { "summary": "Save city, work mode and timezone availability (MF-024)", "responses": { "200": { "description": "Saved" } } } },
-    "/api/v1/profile/skills": { "post": { "summary": "Save stable craft IDs and normalized languages (MF-022)", "responses": { "200": { "description": "Saved" } } } },
-    "/api/v1/profile/block": { "post": { "summary": "Block discovery and contact reveals (MF-038)", "responses": { "200": { "description": "Blocked" } } } },
-    "/api/v1/profile/credential": { "post": { "summary": "Record a self-reported credential (MF-025)", "responses": { "201": { "description": "Recorded" } } } },
-    "/api/v1/profile/taxonomy/admin": { "post": { "summary": "B04 taxonomy/admin", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
-    "/api/v1/profile/portfolio/reel": { "post": { "summary": "B04 portfolio/reel", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
-    "/api/v1/profile/portfolio/review": { "post": { "summary": "B04 portfolio/review", "responses": { "200": {"description":"Saved or listed"}, "201":{"description":"Submitted"}, "403":{"description":"Authority required"}, "409":{"description":"Revision conflict"} } } },
-    "/api/v1/profile/badge/review": { "post": { "summary": "Assigned reviewer issues or withdraws a scoped claim", "responses": { "200": { "description": "Decision persisted" }, "403": { "description": "Active assignment required" } } } },
-    "/api/v1/profile/badge": { "post": { "summary": "Badge issuance requires privileged review (MF-028)", "responses": { "403": { "description": "Ordinary accounts cannot issue trust badges" } } } },
+    "/api/v1/profile/availability": {
+      "post": {
+        "summary": "Save city, work mode and timezone availability (MF-024)",
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postProfileAvailability"
+      }
+    },
+    "/api/v1/profile/skills": {
+      "post": {
+        "summary": "Save stable craft IDs and normalized languages (MF-022)",
+        "responses": {
+          "200": {
+            "description": "Saved"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postProfileSkills"
+      }
+    },
+    "/api/v1/profile/block": {
+      "post": {
+        "summary": "Block discovery and contact reveals (MF-038)",
+        "responses": {
+          "200": {
+            "description": "Blocked"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postProfileBlock"
+      }
+    },
+    "/api/v1/profile/credential": {
+      "post": {
+        "summary": "Record a self-reported credential (MF-025)",
+        "responses": {
+          "201": {
+            "description": "Recorded"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "postProfileCredential"
+      }
+    },
+    "/api/v1/profile/taxonomy/admin": {
+      "post": {
+        "summary": "B04 taxonomy/admin",
+        "responses": {
+          "200": {
+            "description": "Saved or listed"
+          },
+          "201": {
+            "description": "Submitted"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority required"
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "operationId": "postProfileTaxonomyAdmin"
+      }
+    },
+    "/api/v1/profile/portfolio/reel": {
+      "post": {
+        "summary": "B04 portfolio/reel",
+        "responses": {
+          "200": {
+            "description": "Saved or listed"
+          },
+          "201": {
+            "description": "Submitted"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority required"
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "operationId": "postProfilePortfolioReel"
+      }
+    },
+    "/api/v1/profile/portfolio/review": {
+      "post": {
+        "summary": "B04 portfolio/review",
+        "responses": {
+          "200": {
+            "description": "Saved or listed"
+          },
+          "201": {
+            "description": "Submitted"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authority required"
+          },
+          "409": {
+            "description": "Revision conflict"
+          }
+        },
+        "operationId": "postProfilePortfolioReview"
+      }
+    },
+    "/api/v1/profile/badge/review": {
+      "post": {
+        "summary": "Assigned reviewer issues or withdraws a scoped claim",
+        "responses": {
+          "200": {
+            "description": "Decision persisted"
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active assignment required"
+          }
+        },
+        "operationId": "postProfileBadgeReview"
+      }
+    },
+    "/api/v1/profile/badge": {
+      "post": {
+        "summary": "Badge issuance requires privileged review (MF-028)",
+        "responses": {
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ordinary accounts cannot issue trust badges"
+          }
+        },
+        "operationId": "postProfileBadge"
+      }
+    },
     "/api/v1/profile/openapi.json": {
       "get": {
         "summary": "Download B04 OpenAPI 3.1 JSON (import into Postman or Swagger Editor)",
@@ -62,25 +336,49 @@
           "200": {
             "description": "OpenAPI JSON"
           }
-        }
+        },
+        "operationId": "profileGetOpenApiSpec"
       }
     },
     "/api/v1/profile/handles/rename": {
       "post": {
         "summary": "Rename canonical handle after cooldown period and retire previous alias (MF-008)",
-        "security": [{ "session": [] }],
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "example": { "newHandle": "FilmCrew2027" } } }
+          "content": {
+            "application/json": {
+              "example": {
+                "newHandle": "FilmCrew2027"
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "Renamed" },
-          "400": { "description": "Invalid or unchanged handle" },
-          "401": { "description": "Session missing or expired" },
-          "404": { "description": "No reserved handle yet" },
-          "409": { "description": "Cooldown active, taken, or retired" },
-          "503": { "description": "Storage unavailable" }
-        }
+          "200": {
+            "description": "Renamed"
+          },
+          "400": {
+            "description": "Invalid or unchanged handle"
+          },
+          "401": {
+            "description": "Session missing or expired"
+          },
+          "404": {
+            "description": "No reserved handle yet"
+          },
+          "409": {
+            "description": "Cooldown active, taken, or retired"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        },
+        "operationId": "postProfileHandlesRename"
       }
     },
     "/api/v1/profile/handles/reserve": {
@@ -90,9 +388,6 @@
           "201": {
             "description": "Reserved"
           },
-          "409": {
-            "description": "Taken or retired"
-          },
           "400": {
             "description": "Invalid request"
           },
@@ -101,6 +396,9 @@
           },
           "403": {
             "description": "Account or permission denied"
+          },
+          "409": {
+            "description": "Taken or retired"
           },
           "503": {
             "description": "Storage unavailable"
@@ -120,7 +418,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfileHandlesReserve"
       }
     },
     "/api/v1/profile/onboarding/step": {
@@ -160,7 +459,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfileOnboardingStep"
       }
     },
     "/api/v1/profile/help/case": {
@@ -198,7 +498,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfileHelpCase"
       }
     },
     "/api/v1/profile/public": {
@@ -208,9 +509,6 @@
           "200": {
             "description": "Public bundle"
           },
-          "404": {
-            "description": "Not found"
-          },
           "400": {
             "description": "Invalid request"
           },
@@ -219,6 +517,9 @@
           },
           "403": {
             "description": "Account or permission denied"
+          },
+          "404": {
+            "description": "Not found"
           },
           "503": {
             "description": "Storage unavailable"
@@ -248,7 +549,8 @@
           {
             "session": []
           }
-        ]
+        ],
+        "operationId": "getProfilePublic"
       }
     },
     "/api/v1/profile/safety/report": {
@@ -286,7 +588,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfileSafetyReport"
       }
     },
     "/api/v1/profile/create": {
@@ -326,7 +629,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfileCreate"
       }
     },
     "/api/v1/profile/portfolio": {
@@ -364,7 +668,8 @@
               }
             }
           }
-        }
+        },
+        "operationId": "postProfilePortfolio"
       }
     },
     "/api/v1/profile/me": {
@@ -391,7 +696,8 @@
           {
             "session": []
           }
-        ]
+        ],
+        "operationId": "getProfileMe"
       }
     },
     "/api/v1/profile/onboarding/resume": {
@@ -399,13 +705,27 @@
         "summary": "Resume saved onboarding choices.",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Current server-persisted onboarding resume state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResumeResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
           },
           "401": {
-            "description": "Session missing or expired"
+            "description": "Session required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "403": {
             "description": "Account or permission denied"
@@ -418,7 +738,8 @@
           {
             "session": []
           }
-        ]
+        ],
+        "operationId": "getProfileOnboardingResume"
       }
     }
   },
@@ -427,6 +748,123 @@
       "session": {
         "type": "http",
         "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "traceId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "OnboardingResumeResponse": {
+        "type": "object",
+        "required": [
+          "completedSteps",
+          "skippedSteps",
+          "languages",
+          "goals"
+        ],
+        "properties": {
+          "craftId": {
+            "type": "string",
+            "nullable": true
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skippedSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "completedSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "creditsDecision": {
+            "type": "string",
+            "nullable": true
+          },
+          "creditId": {
+            "type": "string",
+            "nullable": true
+          },
+          "credit": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "reservedHandle": {
+            "type": "string",
+            "nullable": true
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isStaff": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

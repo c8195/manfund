@@ -1,0 +1,286 @@
+# Staging deployment template for MAN-FUND (H4 — zero secrets committed)
+# Supply all secrets via external secret manager or untracked `.env.staging`.
+# Profiles:
+#   default: caddy + web + api + realtime + worker + clamd + postgres + keycloak
+#   --profile valkey: adds optional Valkey L2 cache / Pub/Sub
+#   --profile observability: adds self-hosted GlitchTip (MIT) & OTel collector placeholder
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MANFUND_PUBLIC_HOST: "${MANFUND_PUBLIC_HOST:?Required}"
+      MANFUND_ADMIN_HOST: "${MANFUND_ADMIN_HOST:?Required}"
+      MANFUND_AUTH_HOST: "${MANFUND_AUTH_HOST:-auth.localhost}"
+      MANFUND_ACME_EMAIL: "${MANFUND_ACME_EMAIL:-ops@manfund.invalid}"
+      MANFUND_TRUSTED_PROXY_CIDRS: "${MANFUND_TRUSTED_PROXY_CIDRS:-127.0.0.1/32 ::1/128}"
+      MANFUND_ADMIN_ALLOWLIST_CIDRS: "${MANFUND_ADMIN_ALLOWLIST_CIDRS:-127.0.0.1/32 ::1/128 10.0.0.0/8}"
+      MANFUND_WEB_UPSTREAM: "${MANFUND_WEB_UPSTREAM:-web:3000}"
+      MANFUND_API_UPSTREAM: "${MANFUND_API_UPSTREAM:-api:3001}"
+      MANFUND_REALTIME_UPSTREAM: "${MANFUND_REALTIME_UPSTREAM:-realtime:3002}"
+      MANFUND_KEYCLOAK_UPSTREAM: "${MANFUND_KEYCLOAK_UPSTREAM:-keycloak:8080}"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+      - realtime
+    networks:
+      - manfund_edge
+      - manfund_internal
+
+  postgres:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-manfund_staging}"
+      POSTGRES_USER: "${POSTGRES_USER:?Required}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Required}"
+      # Official postgres:19 image uses PGDATA=/var/lib/postgresql/19/docker and VOLUME /var/lib/postgresql.
+      # Mount pg_data at /var/lib/postgresql so the cluster never lands in an anonymous volume (R02).
+      PGDATA: "/var/lib/postgresql/19/docker"
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks:
+      - manfund_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    # Option A (included durable issuer): backed by dedicated PostgreSQL DB + persistent keycloak_data volume.
+    # Option B (external managed issuer): omit this service via override and set OIDC_ISSUER/OIDC_CLIENT_ID
+    # to the managed issuer URL. Keep admin console restricted at Caddy (never exposed publicly).
+    image: quay.io/keycloak/keycloak:26.8.3
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: "postgres"
+      KC_DB_URL: "${KC_DB_URL:?Required}"
+      KC_DB_USERNAME: "${KC_DB_USERNAME:?Required}"
+      KC_DB_PASSWORD: "${KC_DB_PASSWORD:?Required}"
+      KC_HOSTNAME: "${KC_HOSTNAME:?Required}"
+      # TLS is terminated at Caddy; HTTP listener on keycloak:8080 is internal-proxy terminated.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: "xforwarded"
+      KC_PROXY_TRUSTED_ADDRESSES: "${KC_PROXY_TRUSTED_ADDRESSES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KC_BOOTSTRAP_ADMIN_USERNAME:?Required}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KC_BOOTSTRAP_ADMIN_PASSWORD:?Required}"
+      MANFUND_PUBLIC_ORIGIN: "${MANFUND_PUBLIC_ORIGIN:?Required}"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./infra/keycloak/manfund-realm.prod.json:/opt/keycloak/data/import/manfund-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - manfund_edge
+      - manfund_internal
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: "production"
+      MANFUND_MODE: "staging"
+      API_HOST: "0.0.0.0"
+      PORT: "3001"
+      API_PORT: "3001"
+      DATABASE_URL: "${DATABASE_URL:?Required}"
+      DATABASE_READ_URL: "${DATABASE_READ_URL:-}"
+      OIDC_COOKIE_SECRET: "${OIDC_COOKIE_SECRET:?Required}"
+      OIDC_ISSUER: "${OIDC_ISSUER:?Required}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-manfund-web}"
+      OIDC_BRIDGE_SECRET: "${OIDC_BRIDGE_SECRET:?Required}"
+      MANFUND_PUBLIC_ORIGIN: "${MANFUND_PUBLIC_ORIGIN:?Required}"
+      REALTIME_ALLOWED_ORIGINS: "${REALTIME_ALLOWED_ORIGINS:-${MANFUND_PUBLIC_ORIGIN:?Required}}"
+      MANFUND_VAULT_BLOB_KEY: "${MANFUND_VAULT_BLOB_KEY:?Required}"
+      S3_ENDPOINT: "${S3_ENDPOINT:-}"
+      R2_ACCOUNT_ID: "${R2_ACCOUNT_ID:-}"
+      S3_REGION: "${S3_REGION:-}"
+      S3_FORCE_PATH_STYLE: "${S3_FORCE_PATH_STYLE:-}"
+      S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID:?Required}"
+      S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY:?Required}"
+      S3_QUARANTINE_BUCKET: "${S3_QUARANTINE_BUCKET:?Required}"
+      S3_DERIVATIVES_BUCKET: "${S3_DERIVATIVES_BUCKET:?Required}"
+      S3_UPLOAD_TTL_SECONDS: "${S3_UPLOAD_TTL_SECONDS:-300}"
+      S3_DOWNLOAD_TTL_SECONDS: "${S3_DOWNLOAD_TTL_SECONDS:-900}"
+      VALKEY_URL: "${VALKEY_URL:-}"
+      METRICS_BEARER_TOKEN: "${METRICS_BEARER_TOKEN:?Required}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}"
+      OTEL_ALLOWED_HOSTS: "${OTEL_ALLOWED_HOSTS:-}"
+      GLITCHTIP_DSN: "${GLITCHTIP_DSN:-}"
+      ERROR_TRACKER_ALLOWED_HOSTS: "${ERROR_TRACKER_ALLOWED_HOSTS:-}"
+      TRUST_PROXY: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - manfund_internal
+
+  realtime:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.realtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: "production"
+      MANFUND_MODE: "staging"
+      REALTIME_HOST: "0.0.0.0"
+      REALTIME_PORT: "3002"
+      MANFUND_PUBLIC_ORIGIN: "${MANFUND_PUBLIC_ORIGIN:?Required}"
+      REALTIME_ALLOWED_ORIGINS: "${REALTIME_ALLOWED_ORIGINS:-${MANFUND_PUBLIC_ORIGIN:?Required}}"
+      DATABASE_URL: "${DATABASE_URL:?Required}"
+      VALKEY_URL: "${VALKEY_URL:-}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - manfund_internal
+
+  clamd:
+    # Isolated TCP zINSTREAM scanner service (internal network only; no host ports, no Docker socket).
+    # Digest matches the verified local clamav/clamav:latest image; pre-seed clamav_db with main.cvd
+    # and refresh signatures via an approved mirror/volume because manfund_internal has no internet egress.
+    image: clamav/clamav@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    restart: unless-stopped
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "${CLAMAV_NO_FRESHCLAMD:-true}"
+    volumes:
+      - clamav_db:/var/lib/clamav
+    networks:
+      - manfund_internal
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 360s
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: "production"
+      MANFUND_MODE: "staging"
+      DATABASE_URL: "${WORKER_DATABASE_URL:?Required}"
+      CLAMD_HOST: "${CLAMD_HOST:-clamd}"
+      CLAMD_PORT: "${CLAMD_PORT:-3310}"
+      CLAMD_URL: "${CLAMD_URL:-}"
+      CLAMD_TIMEOUT_MS: "${CLAMD_TIMEOUT_MS:-5000}"
+      S3_ENDPOINT: "${S3_ENDPOINT:-}"
+      R2_ACCOUNT_ID: "${R2_ACCOUNT_ID:-}"
+      S3_REGION: "${S3_REGION:-}"
+      S3_FORCE_PATH_STYLE: "${S3_FORCE_PATH_STYLE:-}"
+      S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID:?Required}"
+      S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY:?Required}"
+      S3_QUARANTINE_BUCKET: "${S3_QUARANTINE_BUCKET:?Required}"
+      S3_DERIVATIVES_BUCKET: "${S3_DERIVATIVES_BUCKET:?Required}"
+      S3_UPLOAD_TTL_SECONDS: "${S3_UPLOAD_TTL_SECONDS:-300}"
+      S3_DOWNLOAD_TTL_SECONDS: "${S3_DOWNLOAD_TTL_SECONDS:-900}"
+      MAIL_MODE: "${MAIL_MODE:-DISABLED}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      WORKER_SMTP_URL: "${WORKER_SMTP_URL:-}"
+      ALLOW_NON_LOOPBACK_SMTP: "${ALLOW_NON_LOOPBACK_SMTP:-0}"
+      WORKER_HEALTH_HOST: "0.0.0.0"
+      WORKER_HEALTH_PORT: "${WORKER_HEALTH_PORT:-3003}"
+      GLITCHTIP_DSN: "${GLITCHTIP_DSN:-}"
+      ERROR_TRACKER_ALLOWED_HOSTS: "${ERROR_TRACKER_ALLOWED_HOSTS:-}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}"
+      OTEL_ALLOWED_HOSTS: "${OTEL_ALLOWED_HOSTS:-}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamd:
+        condition: service_healthy
+    networks:
+      - manfund_internal
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: "production"
+      MANFUND_MODE: "staging"
+      OIDC_COOKIE_SECRET: "${OIDC_COOKIE_SECRET:?Required}"
+      OIDC_ISSUER: "${OIDC_ISSUER:?Required}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:-manfund-web}"
+      OIDC_BRIDGE_SECRET: "${OIDC_BRIDGE_SECRET:?Required}"
+      MANFUND_PUBLIC_ORIGIN: "${MANFUND_PUBLIC_ORIGIN:?Required}"
+      PUBLIC_REALTIME_ORIGIN: "${PUBLIC_REALTIME_ORIGIN:-${MANFUND_PUBLIC_ORIGIN:?Required}}"
+      API_INTERNAL_URL: "http://api:3001"
+      # Legacy rollout alias (keep equal to API_INTERNAL_URL during transition)
+      API_BASE_URL: "http://api:3001"
+      REALTIME_INTERNAL_URL: "http://realtime:3002"
+      # Legacy rollout alias (keep equal to REALTIME_INTERNAL_URL during transition)
+      REALTIME_BASE_URL: "http://realtime:3002"
+      GLITCHTIP_DSN: "${GLITCHTIP_DSN:-}"
+      ERROR_TRACKER_ALLOWED_HOSTS: "${ERROR_TRACKER_ALLOWED_HOSTS:-}"
+      TRUST_PROXY: "1"
+    depends_on:
+      - api
+      - realtime
+    networks:
+      - manfund_edge
+      - manfund_internal
+
+  valkey:
+    profiles: ["valkey"]
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - manfund_internal
+
+  glitchtip:
+    profiles: ["observability"]
+    image: glitchtip/glitchtip:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "${GLITCHTIP_DATABASE_URL:-}"
+      SECRET_KEY: "${GLITCHTIP_SECRET_KEY:-}"
+      ENABLE_OPEN_USER_REGISTRATION: "false"
+    networks:
+      - manfund_internal
+
+  mailpit:
+    profiles: ["staging-sink"]
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    networks:
+      - manfund_internal
+
+networks:
+  manfund_edge:
+    driver: bridge
+  # Strictly isolated internal network (no internet egress).
+  # External SMTP, R2/S3, OTLP/GlitchTip, and freshclam mirrors MUST be reached via an explicit
+  # operator-approved egress proxy or dedicated overlay network — never remove `internal: true` here.
+  manfund_internal:
+    driver: bridge
+    internal: true
+
+volumes:
+  pg_data:
+  keycloak_data:
+  clamav_db:
+  caddy_data:
+  caddy_config:

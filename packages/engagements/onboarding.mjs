@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { detectLockdownDeviceSupport, verifySebHeaders } from './seb-lockdown.mjs';
 
 /**
  * Authoritative 8-step Studio Vault onboarding metadata (MASTER.md:224-238, MF-094).
@@ -15,71 +15,70 @@ export const ONBOARDING_STEPS = Object.freeze([
 ]);
 
 /**
- * DLP operation-by-device capability matrix (MF-148).
- * Routine coordination works on ordinary desktop & mobile browsers.
- * Confidential operations (scripts/footage/full project controls) require lockdown attestation.
+ * Honest DLP operation-by-device capability matrix (MF-148, H6).
+ * Explicitly documents what SEB enforces vs what cannot be stopped (camera/secondary phone photo).
  */
 export const CAPABILITY_MATRIX = Object.freeze([
-  { operation: 'Onboarding Steps 1–8 (routine)', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false },
-  { operation: 'Crew Roster & First Task Board', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false },
-  { operation: 'Call Sheets & Schedules (routine folder)', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false },
-  { operation: 'Confidential Scripts & Footage Preview', desktop: 'LOCKDOWN_REQUIRED', mobile: 'BLOCKED_ALTERNATIVE_OFFERED', requiresLockdown: true },
-  { operation: 'Full Project Vault Administration', desktop: 'LOCKDOWN_REQUIRED', mobile: 'BLOCKED_ALTERNATIVE_OFFERED', requiresLockdown: true },
+  { operation: 'Onboarding Steps 1–8 (routine)', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false, limitNote: 'Ordinary browsers allowed for routine steps.' },
+  { operation: 'Crew Roster & First Task Board', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false, limitNote: 'Scoped to active role only.' },
+  { operation: 'Call Sheets & Schedules (routine folder)', desktop: 'SUPPORTED', mobile: 'SUPPORTED', requiresLockdown: false, limitNote: 'Non-confidential folders only.' },
+  { operation: 'Confidential Scripts & PDF Preview', desktop: 'SEB_WIN_MAC_REQUIRED', mobile: 'IOS_SEB_OR_ALTERNATIVE', requiresLockdown: true, limitNote: 'Watermarking deters leaks; external camera photos cannot be prevented by software.' },
+  { operation: 'Short Watermarked Video Preview', desktop: 'SEB_WIN_MAC_REQUIRED', mobile: 'BLOCKED_ALTERNATIVE_OFFERED', requiresLockdown: true, limitNote: 'Android/Linux users receive supervised or non-confidential alternatives without penalty.' },
+  { operation: 'Full Project Vault Administration', desktop: 'SEB_WIN_MAC_REQUIRED', mobile: 'BLOCKED_ALTERNATIVE_OFFERED', requiresLockdown: true, limitNote: 'Requires fresh MFA + approved SEB ConfigKey/BEK.' },
 ]);
 
 /**
- * Server-side lockdown attestation port (clean-room pattern inspired by Safe Exam Browser
- * X-SafeExamBrowser-RequestHash, MPL-2.0 — zero code copied).
- * Refuses sandbox fixture keys when MANFUND_ENV === 'live' (MASTER.md:102).
+ * Server-side lockdown attestation using constant-time Safe Exam Browser verification (R33).
+ * Refuses sandbox fixture keys and spoof-friendly legacy alias headers in `live` mode.
  */
 export function verifyLockdownAttestation({
   requestUrl,
   requestHashHeader,
+  headers,
   configKey = process.env.MANFUND_LOCKDOWN_CONFIG_KEY || '',
+  browserExamKey = process.env.MANFUND_LOCKDOWN_BROWSER_EXAM_KEY || '',
   mode = process.env.MANFUND_ENV || 'local-synthetic',
+  requireBrowserExamKey = mode === 'live',
+  userAgent = '',
 } = {}) {
-  const isLocalFixture = mode !== 'live';
-  if (!isLocalFixture && configKey.startsWith('local-lockdown-fixture')) {
-    throw new Error('TEST_LOCKDOWN_KEY_FORBIDDEN_IN_LIVE_MODE');
-  }
-  if (!requestHashHeader || typeof requestHashHeader !== 'string' || !configKey) {
-    return {
-      verified: false,
-      capability: 'ROUTINE_ONLY',
-      mode,
-      reason: 'NO_LOCKDOWN_PROOF',
-      alternative: 'Non-confidential summary and routine coordination remain available.',
-    };
-  }
-  const expected = createHash('sha256').update(`${requestUrl || ''}${configKey}`, 'utf8').digest('hex');
-  const provided = requestHashHeader.trim().toLowerCase();
-  const matched = expected.length === provided.length && expected === provided;
-  return matched
-    ? { verified: true, capability: 'CONFIDENTIAL_READY', mode, reason: 'ATTESTED' }
-    : {
-        verified: false,
-        capability: 'GAP_PENDING',
-        mode,
-        reason: 'LOCKDOWN_HASH_MISMATCH',
-        alternative: 'Use an approved lockdown browser or request a non-confidential summary.',
-      };
+  const effectiveHeaders = headers && typeof headers === 'object'
+    ? headers
+    : (requestHashHeader ? { 'x-safeexambrowser-requesthash': requestHashHeader } : {});
+  return verifySebHeaders({
+    fullUrl: requestUrl,
+    headers: effectiveHeaders,
+    configKey,
+    browserExamKey,
+    mode,
+    strict: mode === 'live',
+    requireBrowserExamKey,
+    requireFullUrl: mode === 'live',
+    userAgent,
+  });
 }
 
 /**
- * Evaluates Step 5 browser capability check using explicit zero-sensor defaults (MF-147).
+ * Evaluates Step 5 browser capability check using explicit zero-sensor defaults (MF-147)
+ * and honest Android/Linux SEB support guidance.
  */
-export function evaluateBrowserCapability({ isMobile = false, lockdownProof } = {}) {
+export function evaluateBrowserCapability({ isMobile = false, userAgent = '', lockdownProof } = {}) {
+  const device = detectLockdownDeviceSupport(userAgent);
   const attestation = lockdownProof?.verified
     ? lockdownProof
     : { verified: false, capability: 'ROUTINE_ONLY', reason: lockdownProof?.reason || 'STANDARD_BROWSER' };
+  const effectiveMobile = Boolean(userAgent ? device.isMobile : isMobile);
   return {
     capability: attestation.verified ? 'CONFIDENTIAL_READY' : 'ROUTINE_ONLY',
-    isMobile: Boolean(isMobile),
+    isMobile: effectiveMobile,
+    platform: device.platform,
+    sebSupported: device.sebSupported,
     requiresCamera: false,
     requiresMicrophone: false,
     requiresGeolocation: false,
     lockdownVerified: attestation.verified,
     reason: attestation.reason,
-    alternative: attestation.verified ? null : 'Confidential scripts stay protected; non-confidential coordination works cleanly on mobile and desktop.',
+    alternative: attestation.verified
+      ? null
+      : (device.alternative || 'Confidential scripts stay protected; non-confidential coordination works cleanly on mobile and desktop without penalty.'),
   };
 }
