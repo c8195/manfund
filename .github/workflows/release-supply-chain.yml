@@ -48,7 +48,7 @@ jobs:
 
       - name: Install Cosign (keyless signing ready)
         if: inputs.sign_images == true && env.REGISTRY_IMAGE != ''
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Sign container image with Cosign (opt-in when registry configured)
         if: inputs.sign_images == true && env.REGISTRY_IMAGE != ''
